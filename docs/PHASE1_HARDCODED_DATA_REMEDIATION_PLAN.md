@@ -577,15 +577,9 @@ For any failure:
 - School ID dev defaults and district fallback maps (Phase 2).
 - Grading-mode cutover year config (Phase 2).
 - Seed script hardening (Phase 3).
-- **Pre-existing harness bug:** `server/scripts/wipe.ts` keeps `ExcelTemplate`
-  by default (`keepTemplates: true`) but deletes `User`; once the rig server
-  creates the SF6 template, the next rig run fails on
-  `ExcelTemplate_uploadedBy_fkey`. Worked around by clearing only the test DB
-  template row. Fix separately (out of Phase 1 scope).
-- **Pre-existing rig failures (baseline, untouched):**
-  `offline-grading-mode.spec.ts` fails on `/api/integration/media/photo-urls`
-  502; `offline-zz-rollover.spec.ts` times out. Phase 1 did not change either.
-  The new spec explicitly allowlists only the photo-urls 502 with a comment.
+- **Rig harness issues (fixed after Phase 1):** the ExcelTemplate/`wipe.ts`
+  FK loop, the photo-urls 502 stub gap, and the stale rollover spec were fixed
+  on `fix/rig-harness`; the full offline suite is now **14/14 green**. See §12.
 
 ---
 
@@ -609,7 +603,8 @@ Branch `fix/phase1-service-config`, based on `main` @ `0214be7`.
 - `pnpm --prefix server test`: **635 passed / 77 skipped**, 0 failed.
 - `pnpm run typecheck`: 0; root build: 0; server build: 0.
 - `pnpm run lint`: **0 errors / 1259 warnings**.
-- Offline rig: **8 passed / 2 failed** — the two pre-existing failures above.
+- Offline rig: **8 passed / 2 failed** — the two pre-existing failures above
+  (both fixed later in §12; the final suite is 14/14).
 - `server/.env` URL key pairs equal (values not printed); `DEFAULT_SYNC_PASSWORD`
   absent (expected).
 - PM2 `server` online, 0 restarts; no error signatures in the baseline log.
@@ -680,6 +675,24 @@ Branch `fix/phase1-service-config`, based on `main` @ `0214be7`.
 - No old `*_URL ?? *_BASE_URL` ternaries or `DEFAULT_AIMS_BASE` left.
 - File sizes: new files are 13–200 lines; `enrollproSync.ts` +12 lines,
   `enrollproClient.ts` +1 line (both pre-existing >1000, under the +100 rule).
+
+## 12. Follow-up — offline rig harness (2026-11-27)
+
+Branch `fix/rig-harness`, merged into `main` (`eec51a3`).
+
+- `e2e/offline/run-playwright.mjs` now runs `scripts/wipe.ts --wipe-templates`.
+  The rig server creates the SF6 `ExcelTemplate` on boot; keeping templates on
+  the next wipe hit the `ExcelTemplate_uploadedBy_fkey` FK. A full rig wipe is
+  the correct semantics.
+- `e2e/offline/enrollpro-stub.mjs` now serves the media endpoints
+  (`/api/v1/media/signed-urls` and single `signed-url` 404), removing the
+  pre-existing photo-urls 502.
+- `e2e/offline/specs/offline-zz-rollover.spec.ts` was rewritten to assert the
+  **documented rollover guard** (old year stays active, rollover reported
+  blocked, new year not activated) instead of the obsolete "activate the new
+  year despite an unfinalized section" expectation. It runs one deterministic
+  admin sync and checks the registrar orientation.
+- Result: `pnpm run test:e2e:offline` → **14/14 passed**.
 
 ### Deviations recorded
 
