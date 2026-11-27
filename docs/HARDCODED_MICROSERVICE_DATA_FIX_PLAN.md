@@ -126,7 +126,7 @@ Work top-to-bottom. Each item is self-contained so it can ship as its own small 
 
 ## P3 — Seed / tooling data
 
-### [ ] 8. Harden the seed script
+### [x] 8. Harden the seed script
 
 - **Where:** `server/prisma/seed.ts:36-37` (admin/registrar passwords),
   `:69-73` (Hinigaran school identity).
@@ -139,7 +139,7 @@ Work top-to-bottom. Each item is self-contained so it can ship as its own small 
   - Keep school identity empty so EnrollPro branding sync populates it.
 - **Done when:** Seed cannot run accidentally against production.
 
-### [ ] 9. Review legacy identity placeholders
+### [x] 9. Review legacy identity placeholders
 
 - **Where:** `server/src/lib/schoolSettingsSnapshot.ts:95-100`
 - **What:** `"Sample High School"`, `"123456"`, etc. are treated as placeholders.

@@ -1,3 +1,13 @@
+/**
+ * prisma/seed.ts — bootstrap only. DESTRUCTIVE: wipes all domain tables.
+ *
+ * Required env (no compiled-in credentials):
+ *   SEED_ADMIN_USERNAME, SEED_ADMIN_PASSWORD, SEED_ADMIN_EMAIL
+ *   SEED_REGISTRAR_USERNAME, SEED_REGISTRAR_PASSWORD, SEED_REGISTRAR_EMAIL
+ *
+ * Production guard: refuses to run with NODE_ENV=production unless
+ * SEED_ALLOW_PRODUCTION=yes is explicitly set.
+ */
 import "dotenv/config";
 import { PrismaClient, Role, Term } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -9,7 +19,48 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString }),
 });
 
+function requireSeedEnv(name: string): string {
+  const value = (process.env[name] ?? "").trim();
+  if (!value) {
+    throw new Error(
+      `[seed] Missing required env var ${name}. Set it before running this destructive seed.`,
+    );
+  }
+  return value;
+}
+
+function requireSeedPassword(name: string): string {
+  const value = requireSeedEnv(name);
+  if (value.length < 8) {
+    throw new Error(`[seed] ${name} must be at least 8 characters.`);
+  }
+  return value;
+}
+
+function buildSeedAccount(prefix: "ADMIN" | "REGISTRAR", role: Role) {
+  return {
+    username: requireSeedEnv(`SEED_${prefix}_USERNAME`),
+    password: requireSeedPassword(`SEED_${prefix}_PASSWORD`),
+    email: requireSeedEnv(`SEED_${prefix}_EMAIL`),
+    firstName: prefix === "ADMIN" ? "Admin" : "Registrar",
+    lastName: "User",
+    role,
+  };
+}
+
 async function main() {
+  // Guard and validate BEFORE the first deleteMany. A bad invocation must
+  // never wipe the database.
+  if (process.env.NODE_ENV === "production" && process.env.SEED_ALLOW_PRODUCTION !== "yes") {
+    throw new Error(
+      "[seed] Refusing to run with NODE_ENV=production. " +
+        "This script deletes all domain tables. Set SEED_ALLOW_PRODUCTION=yes only if you intend to wipe this database.",
+    );
+  }
+
+  const admin = buildSeedAccount("ADMIN", Role.ADMIN);
+  const registrar = buildSeedAccount("REGISTRAR", Role.REGISTRAR);
+
   console.log("Starting DB seeding...");
 
   console.log("Cleaning up existing tables...");
@@ -33,30 +84,30 @@ async function main() {
   console.log("Tables cleaned.");
 
   const saltRounds = 10;
-  const adminPasswordHash = bcrypt.hashSync("AdminPassword123!", saltRounds);
-  const registrarPasswordHash = bcrypt.hashSync("RegistrarPassword123!", saltRounds);
+  const adminPasswordHash = bcrypt.hashSync(admin.password, saltRounds);
+  const registrarPasswordHash = bcrypt.hashSync(registrar.password, saltRounds);
 
   console.log("Seeding Admin User...");
   await prisma.user.create({
     data: {
-      username: "admin",
+      username: admin.username,
       password: adminPasswordHash,
-      role: Role.ADMIN,
-      firstName: "Admin",
-      lastName: "User",
-      email: "admin@school.edu.ph",
+      role: admin.role,
+      firstName: admin.firstName,
+      lastName: admin.lastName,
+      email: admin.email,
     },
   });
 
   console.log("Seeding Registrar User...");
   await prisma.user.create({
     data: {
-      username: "registrar",
+      username: registrar.username,
       password: registrarPasswordHash,
-      role: Role.REGISTRAR,
-      firstName: "Registrar",
-      lastName: "User",
-      email: "registrar@school.edu.ph",
+      role: registrar.role,
+      firstName: registrar.firstName,
+      lastName: registrar.lastName,
+      email: registrar.email,
     },
   });
 
@@ -66,11 +117,13 @@ async function main() {
     update: {},
     create: {
       id: "main",
-      schoolName: "Hinigaran National High School",
-      schoolId: "300847",
-      division: "Division of Negros Occidental",
-      region: "Region VI - Western Visayas",
-      district: "Hinigaran I",
+      // Identity is populated by EnrollPro branding sync or an admin edit.
+      // Never hardcode one school's identity in the bootstrap seed.
+      schoolName: "",
+      schoolId: "",
+      division: "",
+      region: "",
+      district: "",
       currentSchoolYear: "",
       currentTerm: Term.T1,
     },
