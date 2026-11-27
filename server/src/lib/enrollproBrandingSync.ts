@@ -18,7 +18,6 @@ import http from "http";
 import { createHash } from "crypto";
 import { prisma } from "./prisma";
 import { getEnrollProPublicSettings, getEnrollProPublicConfig, getIntegrationV1ActiveTerm, getIntegrationV1ActiveSchoolYear, getEnrollProSchoolYearWithTerms, getEnrollProEffectiveBaseUrl } from "./enrollproClient";
-import { resolveDistrictFallback } from "./schoolIdentityText";
 import { getEnrollProBaseUrl } from "../config/services";
 import { ensureSchoolYearFromEnrollPro, invalidateSchoolYearCache } from "./schoolYearResolver";
 import { broadcastSettingsUpdate } from "./sseManager";
@@ -187,10 +186,8 @@ export async function syncEnrollProBranding(uploadDir?: string): Promise<object>
       logger.warn(`[BrandingSync] Failed to fetch district from /system/public-config: ${err.message}`);
     }
   }
-  if (!identityUpdate.district) {
-    const fallbackDistrict = resolveDistrictFallback(epSettings.depedSchoolId, epSettings.schoolName);
-    if (fallbackDistrict) identityUpdate.district = fallbackDistrict;
-  }
+  // No district map: EnrollPro/public-config is the source of truth. When both
+  // omit it, leave identityUpdate.district unset so the stored value survives.
 
   const updateData: Record<string, any> = {
     primaryColor: colors.primary,

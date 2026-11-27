@@ -13,7 +13,6 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { logger } from "./logger";
 import { invalidateSchoolYearCache } from "./schoolYearResolver";
-import { resolveDistrictFallback } from "./schoolIdentityText";
 
 // ---------------------------------------------------------------------------
 // Schema
@@ -33,15 +32,6 @@ export type SchoolSettingsSnapshot = z.infer<typeof SchoolSettingsSnapshotSchema
 
 /** Response shape consumed by SF forms. */
 export type SchoolIdentity = SchoolSettingsSnapshot;
-
-/** Fill a missing district from the documented per-school mapping. */
-export function applyDistrictFallback<T extends Pick<SchoolSettingsSnapshot, "schoolId" | "schoolName" | "district">>(
-  identity: T
-): T {
-  if (identity.district.trim()) return identity;
-  const district = resolveDistrictFallback(identity.schoolId, identity.schoolName);
-  return district ? { ...identity, district } : identity;
-}
 
 // Select clause for live fallback queries
 const LIVE_SELECT = {
@@ -153,7 +143,7 @@ export async function readLiveSnapshot(): Promise<SchoolSettingsSnapshot> {
     where: { id: "main" },
     select: LIVE_SELECT,
   });
-  return applyDistrictFallback(captureSchoolSettingsSnapshot(settings));
+  return captureSchoolSettingsSnapshot(settings);
 }
 
 // ---------------------------------------------------------------------------
