@@ -220,8 +220,24 @@ export function evaluateCompleteness(input: CompletenessInput): CompletenessRepo
   };
 }
 
+/** Short, stable sentence for the audit log and scheduler output. */
+export function completenessAuditMessage(report: CompletenessReport): string {
+  const sections = new Set(report.gaps.map((gap) => gap.sectionId)).size;
+  const missing = report.gaps.reduce((sum, gap) => sum + gap.missingStudents, 0);
+  const duplicateActive = report.gaps.filter(
+    (gap) => gap.code === "DUPLICATE_ACTIVE_ASSIGNMENT",
+  ).length;
+  const parts = [
+    `${report.gaps.length} grade gap(s) across ${sections} section(s) in ${report.schoolYear}`,
+    `${missing} missing learner-term record(s)`,
+  ];
+  if (duplicateActive > 0) parts.push(`${duplicateActive} duplicate active assignment(s)`);
+  return `${parts.join("; ")}.`;
+}
+
 export async function buildGradeCompletenessReport(
   schoolYear: string,
+  opts?: { terms?: Term[] },
 ): Promise<CompletenessReport> {
   const empty: CompletenessReport = {
     generatedAt: new Date().toISOString(),
@@ -232,22 +248,31 @@ export async function buildGradeCompletenessReport(
     metrics: { sectionsChecked: 0, subjectsChecked: 0, termsChecked: 0, gaps: 0 },
   };
 
-  const year = await prisma.schoolYear.findUnique({
-    where: { label: schoolYear },
-    select: { id: true },
-  });
-  if (!year) return empty;
+  let completedTerms: Term[];
 
-  const locks = await prisma.termGradeLock.findMany({
-    where: {
-      schoolYearId: year.id,
-      // A term is "completed" once the scheduler/admin ever locked it. Rows
-      // created for a future term have neither flag and must not raise alarms.
-      OR: [{ isLocked: true }, { lockedAt: { not: null } }],
-    },
-    select: { term: true },
-  });
-  const completedTerms = sortTerms(locks.map((lock) => lock.term));
+  if (opts?.terms && opts.terms.length > 0) {
+    // Caller knows which term is being reviewed (e.g. the registrar is about to
+    // finalize it). Evaluate that term even if it has not been locked yet.
+    completedTerms = sortTerms(opts.terms);
+  } else {
+    const year = await prisma.schoolYear.findUnique({
+      where: { label: schoolYear },
+      select: { id: true },
+    });
+    if (!year) return empty;
+
+    const locks = await prisma.termGradeLock.findMany({
+      where: {
+        schoolYearId: year.id,
+        // A term is "completed" once the scheduler/admin ever locked it. Rows
+        // created for a future term have neither flag and must not raise alarms.
+        OR: [{ isLocked: true }, { lockedAt: { not: null } }],
+      },
+      select: { term: true },
+    });
+    completedTerms = sortTerms(locks.map((lock) => lock.term));
+  }
+
   if (completedTerms.length === 0) return empty;
 
   const [enrollments, assignments, grades] = await Promise.all([

@@ -566,6 +566,39 @@ export default function TermFinalization() {
                 className="border border-border bg-muted/30 shadow-none"
               />
             </div>
+            {overview.gradeCompleteness && !overview.gradeCompleteness.ok && (
+              <div
+                className="mt-3 rounded-xl border border-destructive/30 bg-destructive/5 p-3"
+                data-testid="term-finalization-completeness"
+              >
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+                  <div className="space-y-1">
+                    <p className="text-sm font-semibold text-foreground">
+                      {overview.gradeCompleteness.gaps.length} grade gap(s) for {overview.term}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      These learners have no {overview.term} grade for an offered subject. Finalizing is
+                      still allowed, but the gap stays visible on Admin → System Health.
+                    </p>
+                    <ul className="space-y-0.5 text-xs text-muted-foreground">
+                      {overview.gradeCompleteness.gaps.slice(0, 6).map((gap, index) => (
+                        <li key={`${gap.sectionId}-${gap.subjectCode}-${gap.term ?? "duplicate"}-${index}`}>
+                          {gap.code === "DUPLICATE_ACTIVE_ASSIGNMENT"
+                            ? `${gap.sectionName} · ${gap.subjectName}: more than one active class`
+                            : `${gap.sectionName} · ${gap.subjectName}: ${gap.missingStudents} of ${gap.enrolledStudents} learner(s) missing`}
+                        </li>
+                      ))}
+                    </ul>
+                    {overview.gradeCompleteness.gaps.length > 6 && (
+                      <p className="text-xs text-muted-foreground">
+                        +{overview.gradeCompleteness.gaps.length - 6} more
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </Card>

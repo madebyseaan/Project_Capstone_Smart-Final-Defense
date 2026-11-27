@@ -9,6 +9,7 @@
 
 import { describe, it, expect } from "vitest";
 import {
+  completenessAuditMessage,
   evaluateCompleteness,
   type CompletenessAssignment,
   type CompletenessGrade,
@@ -146,5 +147,32 @@ describe("evaluateCompleteness", () => {
 
     expect(result.ok).toBe(true);
     expect(result.gaps).toEqual([]);
+  });
+});
+
+describe("completenessAuditMessage", () => {
+  it("summarizes gaps, sections, and missing records", () => {
+    const result = report([grade("s1", CHEM.id, "T1")]);
+    const message = completenessAuditMessage(result);
+
+    expect(message).toContain("1 grade gap(s)");
+    expect(message).toContain("1 section(s)");
+    expect(message).toContain("1 missing learner-term record(s)");
+    expect(message).toContain("2026-2027");
+  });
+
+  it("reports duplicate active assignments separately", () => {
+    const duplicate: CompletenessAssignment = { ...CHEM, id: "ca-chem-new" };
+    const result = report(
+      [
+        grade("s1", CHEM.id, "T1"),
+        grade("s2", CHEM.id, "T1"),
+        grade("s1", duplicate.id, "T1"),
+        grade("s2", duplicate.id, "T1"),
+      ],
+      [CHEM, duplicate],
+    );
+
+    expect(completenessAuditMessage(result)).toContain("1 duplicate active assignment(s)");
   });
 });

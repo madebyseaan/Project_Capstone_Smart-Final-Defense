@@ -545,7 +545,7 @@ pnpm exec playwright test e2e/teacher-archives.spec.ts
 PM2: online, clean (checked HH:MM) · Playwright: x/x (targeted: teacher-archives) · Drill: pass
 ```
 
-**Backup:** Phase 1 adds a mandatory backup before a confirmed destructive clear. For the Phase 4 repair script, take a backup before `--apply`.
+**Backup:** not required for the current demo dataset (decision 2026-11-27) — the default preserve path means a confirmed wipe is the only destructive route, and it logs exactly what it erased. Revisit before real learner grades are in scope. For the Phase 4 repair script, take a manual backup before `--apply`.
 
 **Rollback:** every phase is code-revertible. The only schema changes are additive columns (safe to leave in place if the code is reverted). The partial index is the only structural rollback; drop it if data conflicts appear.
 
@@ -621,7 +621,7 @@ The plan is complete when all of the following are true:
 |---|---|---|
 | 1 — Clear/Seed safety | **Implemented** (environment gate deferred) | Clear preserves archived grades by default, reports `archivedGradesAtRisk` / `archivedGradesKept`; `confirmArchivedGrades: true` opts into the full wipe. Seed script keeps archived grades unless `--force-clear-archived`. |
 | 2 — Deterministic publish | **Implemented** | `server/src/lib/enrollproPublish.ts`: active assignment wins, archived fills gaps, total ordering independent of DB read order. Wired into `sync-grades`. |
-| 3 — Missing-grade detection | **Implemented** | `server/src/lib/gradeCompleteness.ts`, wired into the admin sync-verification report. Completed terms come from `TermGradeLock` (`isLocked` or ever `lockedAt`), so future terms do not raise alarms. |
+| 3 — Missing-grade detection | **Implemented** | `server/src/lib/gradeCompleteness.ts`, wired into the admin sync-verification report and the registrar term-finalization overview (additive `gradeCompleteness` field + warning card). A daily scheduler audits gaps once per day. Completed terms come from `TermGradeLock`; the registrar view evaluates the selected term even before it is locked. |
 | 4 — Handoff invariants | **Partial** | Duplicate-active detection shipped inside the completeness report. Sync preflight, partial unique index, and the repair script are **not** shipped (need a data audit + migration approval). |
 | 5 — ATLAS cover | **Deferred** | Requires a Prisma migration and the ATLAS field. No code shipped, to avoid schema drift before ATLAS confirms the rollout. |
 | 6 — Drill/runbook | **Partial** | Unit-level drill coverage shipped via the precedence + completeness suites. The DB drill script and runbook are still open. |
@@ -629,7 +629,7 @@ The plan is complete when all of the following are true:
 ### 13.1 Verification (this run)
 
 - `tsc --noEmit` (server) and `tsc -b` (root): clean.
-- New vitest suites: **24 passed** (`enrollpro-publish-precedence`, `grade-completeness`, `grade-safety`).
+- New vitest suites: **26 passed** (`enrollpro-publish-precedence`, `grade-completeness`, `grade-safety`).
 - Existing schedule suites: **33 passed** (`atlas-breaks`, `atlas-schedule-contract`).
 - PM2: `server` + `client` online, restart count stable after reload; `pm2 logs server --err` shows no boot/runtime errors (only pre-existing EnrollPro/ATLAS warnings).
 - Playwright:
@@ -641,5 +641,6 @@ The plan is complete when all of the following are true:
 - **Clear Grades preserves by default instead of returning 409.** A 409 would block the demo workflow and invite workarounds; preserving archived rows is strictly less destructive, keeps seeding usable, and still reports every protected class. The explicit opt-in remains for intentional resets.
 - **No backup-on-clear in this pass.** Preserving the rows removes the data-loss path without adding a synchronous `pg_dump` to a request. A backup remains recommended for the opt-in wipe (runbook item).
 - **Cover deferred entirely.** Shipping half a contract (fields without ATLAS data) adds migration risk with no user value.
-- **Completeness uses term locks, not calendar dates.** It cannot flag a term that was never locked, which avoids false alarms on future terms.
+- **Completeness uses term locks, not calendar dates.** It cannot flag a term that was never locked, which avoids false alarms on future terms. The registrar view passes the selected term explicitly so the pre-finalization warning still works before a lock exists.
+- **No automatic backup before a confirmed wipe** (2026-11-27, user decision). The dataset is demo data; the preserve-by-default path already removes the accidental-loss route. Revisit before real grades are loaded.
 

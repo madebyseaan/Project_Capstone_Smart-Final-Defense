@@ -34,6 +34,20 @@ export interface TermFinalizationSection {
   canFinalize: boolean;
 }
 
+export interface TermCompletenessGap {
+  code: "ENROLLED_SUBJECT_WITHOUT_GRADES" | "DUPLICATE_ACTIVE_ASSIGNMENT";
+  severity: "WARNING" | "CRITICAL";
+  message: string;
+  sectionId: string;
+  sectionName: string;
+  gradeLevel: string;
+  subjectCode: string;
+  subjectName: string;
+  term: TermName | null;
+  enrolledStudents: number;
+  missingStudents: number;
+}
+
 export interface TermFinalizationOverview {
   schoolYear: string;
   term: TermName;
@@ -41,6 +55,10 @@ export interface TermFinalizationOverview {
   yearStatus: string | null;
   canFinalize: boolean;
   deadline: string | null;
+  gradeCompleteness?: {
+    ok: boolean;
+    gaps: TermCompletenessGap[];
+  };
   termLock: {
     isLocked: boolean;
     lockedBy: string | null;

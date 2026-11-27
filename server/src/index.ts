@@ -267,6 +267,8 @@ const server = app.listen(PORT, async () => {
   startAutoTermScheduler();
   // Start retention cleanup scheduler
   startRetentionCleanupScheduler();
+  // Start daily grade-completeness check
+  startGradeCompletenessScheduler();
   // Retry teacher archive bundles that were queued but not completed.
   void resumePendingTeacherArchives().catch((err) => {
     console.error("[TeacherArchive] Startup resume failed:", err);
@@ -489,6 +491,50 @@ function startAutoTermScheduler() {
   // Then run every hour
   setInterval(checkAndAdvanceTerm, CHECK_INTERVAL_MS);
   console.log("[Scheduler] Auto-term advancement scheduler started (checks every 1 hour)");
+}
+
+function startGradeCompletenessScheduler() {
+  const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+  const runCheck = async () => {
+    try {
+      const { getActiveSchoolYearLabel } = await import("./lib/schoolYearResolver");
+      const { buildGradeCompletenessReport, completenessAuditMessage } = await import(
+        "./lib/gradeCompleteness"
+      );
+
+      const schoolYear = await getActiveSchoolYearLabel();
+      if (!schoolYear) return;
+
+      const report = await buildGradeCompletenessReport(schoolYear);
+      if (report.gaps.length === 0) {
+        console.log(`[GradeCompleteness] ${schoolYear}: no gaps`);
+        return;
+      }
+
+      const message = completenessAuditMessage(report);
+      console.warn(`[GradeCompleteness] ${message}`);
+
+      const { createAuditLog } = await import("./lib/audit");
+      const { AuditAction, AuditSeverity } = await import("@prisma/client");
+      await createAuditLog(
+        AuditAction.UPDATE,
+        { id: null, role: "SYSTEM", firstName: "Grade", lastName: "Completeness" },
+        message,
+        "Grade",
+        JSON.stringify(report.gaps.slice(0, 20)),
+        undefined,
+        AuditSeverity.CRITICAL,
+      );
+    } catch (err: any) {
+      console.error("[GradeCompleteness] Daily check failed:", err?.message ?? err);
+    }
+  };
+
+  // Let the stack settle after boot, then check once a day.
+  setTimeout(runCheck, 2 * 60 * 1000);
+  setInterval(runCheck, CHECK_INTERVAL_MS);
+  console.log("[Scheduler] Grade completeness scheduler started (runs daily)");
 }
 
 function startRetentionCleanupScheduler() {

@@ -26,6 +26,7 @@ import {
   type TermFinalizationActionResult,
   type TermName,
 } from "../../lib/termFinalization";
+import { buildGradeCompletenessReport } from "../../lib/gradeCompleteness";
 
 function asTermName(value: unknown, fallback: TermName): TermName {
   if (typeof value === "string" && (TERMS as readonly string[]).includes(value)) {
@@ -88,7 +89,19 @@ export default function registerTermFinalizationRoutes(router: Router): void {
           return;
         }
 
-        res.json(overview);
+        // Completed-term gaps for this term, plus duplicate-active records
+        // (term: null). Additive field: older clients ignore it.
+        const completeness = await buildGradeCompletenessReport(schoolYear, {
+          terms: [term],
+        });
+
+        res.json({
+          ...overview,
+          gradeCompleteness: {
+            ok: completeness.gaps.length === 0,
+            gaps: completeness.gaps,
+          },
+        });
       } catch (error) {
         logger.error("Error loading term finalization overview:", error);
         res.status(500).json({ message: "Failed to load term finalization overview" });
