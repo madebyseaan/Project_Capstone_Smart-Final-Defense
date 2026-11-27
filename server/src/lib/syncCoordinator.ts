@@ -26,6 +26,7 @@ import { invalidatePrefix, warmEosyCaches } from './syncCache';
 import { runWithSyncTimeout } from './enrollproClient';
 import { setExternalRecoveryHandler } from './externalState';
 import { broadcastSseEvent } from './sseManager';
+import { getAtlasBaseUrl, getEnrollProBaseUrl } from '../config/services';
 
 // ---------------------------------------------------------------------------
 // P2-2: EnrollPro recovery guard.
@@ -57,8 +58,6 @@ const SYNC_INTERVAL_MINUTES = Math.round(SYNC_INTERVAL_MS / 60000);
 const BRANDING_SYNC_EVERY_N_CYCLES = parseInt(process.env.BRANDING_SYNC_EVERY_N_CYCLES ?? '12', 10); // 12 × 5min = 60min
 const STUDENT_PROFILE_SYNC_EVERY_N_CYCLES = parseInt(process.env.STUDENT_PROFILE_SYNC_EVERY_N_CYCLES ?? '12', 10); // 12 × 5min = 60min
 const INITIAL_DELAY_MS = parseInt(process.env.SYNC_INITIAL_DELAY_MS ?? '5000', 10); // 5s after boot
-const ENROLLPRO_BASE = (process.env.ENROLLPRO_URL ?? process.env.ENROLLPRO_BASE_URL ?? 'https://dev-jegs.buru-degree.ts.net/api').replace(/\/$/, '');
-const ATLAS_BASE = (process.env.ATLAS_URL ?? process.env.ATLAS_BASE_URL ?? 'https://njgrm.buru-degree.ts.net/api/v1').replace(/\/$/, '');
 const CIRCUIT_BREAKER_FAILURE_THRESHOLD = parseInt(process.env.SYNC_CIRCUIT_BREAKER_FAILURE_THRESHOLD ?? '3', 10);
 const CIRCUIT_BREAKER_COOLDOWN_MS = parseInt(process.env.SYNC_CIRCUIT_BREAKER_COOLDOWN_MS ?? '300000', 10);
 
@@ -732,8 +731,8 @@ export async function checkCriticalDependencies(): Promise<DependencyHealthSnaps
     ? { 'X-Integration-Key': process.env.ENROLLPRO_INTEGRATION_KEY }
     : undefined;
   const [enrollpro, atlas] = await Promise.all([
-    pingUrl(buildUrl(ENROLLPRO_BASE, '/integration/v1/health'), 'EnrollPro', epHeaders),
-    pingUrl(buildUrl(ATLAS_BASE, '/health'), 'Atlas'),
+    pingUrl(buildUrl(getEnrollProBaseUrl(), '/integration/v1/health'), 'EnrollPro', epHeaders),
+    pingUrl(buildUrl(getAtlasBaseUrl(), '/health'), 'Atlas'),
   ]);
 
   return {

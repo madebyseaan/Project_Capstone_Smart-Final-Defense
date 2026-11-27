@@ -12,6 +12,7 @@
  */
 
 import crypto from "crypto";
+import { getEnrollProBaseUrl } from "../config/services";
 
 export const SMART_SYSTEM = "SMART";
 export const SMART_SYSTEM_SLUG = "smart";
@@ -26,8 +27,6 @@ export const SSO_CODE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 export function isAcceptedEnrollProClientId(value: unknown): boolean {
   return typeof value === "string" && ENROLLPRO_CLIENT_ID_ALIASES.includes(value);
 }
-
-const DEFAULT_ENROLLPRO_BASE = "https://dev-jegs.buru-degree.ts.net/api";
 
 /**
  * Stable public error codes shared with EnrollPro and the SMART SPA.
@@ -74,11 +73,7 @@ export class CompanionSsoError extends Error {
 export function getEnrollProPublicUrl(): string {
   const explicit = (process.env.ENROLLPRO_PUBLIC_URL ?? "").trim();
   if (explicit) return explicit.replace(/\/+$/, "");
-  const base = (
-    process.env.ENROLLPRO_BASE_URL
-    || process.env.ENROLLPRO_URL
-    || DEFAULT_ENROLLPRO_BASE
-  ).trim();
+  const base = getEnrollProBaseUrl();
   return base.replace(/\/api\/?$/, "").replace(/\/+$/, "");
 }
 

@@ -9,7 +9,7 @@ import {
   secretsMatch,
 } from "../lib/companionSso";
 
-const DEFAULT_AIMS_BASE = "http://100.92.245.14:5000/api/v1";
+import { getAimsBaseUrl } from "../config/services";
 const AIMS_REVERSE_AUDIENCE = "aims";
 
 export class AimsReverseSsoError extends Error {
@@ -47,8 +47,7 @@ export interface AimsReverseExchangeResponse {
 }
 
 function aimsBaseUrl(): string {
-  const configured = (process.env.AIMS_URL ?? process.env.AIMS_BASE_URL ?? DEFAULT_AIMS_BASE).trim();
-  return configured.replace(/\/+$/, "");
+  return (getAimsBaseUrl() ?? "").replace(/\/+$/, "");
 }
 
 function isValidUrl(value: string): boolean {
@@ -68,7 +67,8 @@ export function getAimsReverseConfig(): {
   configured: boolean;
 } {
   const explicitCallback = (process.env.AIMS_SSO_REVERSE_CALLBACK_URL ?? "").trim();
-  const callbackCandidate = explicitCallback || `${aimsBaseUrl()}/auth/smart/callback`;
+  const base = aimsBaseUrl();
+  const callbackCandidate = explicitCallback || (base ? `${base}/auth/smart/callback` : "");
   const callbackUrl = callbackCandidate && isValidUrl(callbackCandidate) ? callbackCandidate : null;
   const clientId = (process.env.AIMS_SSO_REVERSE_CLIENT_ID ?? "aims").trim() || "aims";
   const clientSecret = (process.env.AIMS_SSO_REVERSE_CLIENT_SECRET ?? "").trim() || null;

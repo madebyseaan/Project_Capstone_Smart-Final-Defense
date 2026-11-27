@@ -19,6 +19,7 @@ import { reportExternalSuccess, reportExternalFailure, getExternalState } from '
 import { getActiveSchoolYearLabel, getActiveSchoolYear } from './schoolYearResolver';
 import { prisma } from './prisma';
 import { getEnrollProSchoolYearId } from '../config/schoolEnv';
+import { getEnrollProBaseUrl } from '../config/services';
 
 // Cached EnrollPro credentials from DB (re-fetched periodically)
 let _cachedCredentials: {
@@ -49,7 +50,7 @@ async function getEnrollProCredentials(): Promise<{
     const settings = await prisma.systemSettings.findUnique({ where: { id: 'main' } });
     if (settings) {
       _cachedCredentials = {
-        url: settings.enrollproUrl || process.env.ENROLLPRO_URL || process.env.ENROLLPRO_BASE_URL || 'https://dev-jegs.buru-degree.ts.net/api',
+        url: settings.enrollproUrl || getEnrollProBaseUrl(),
         accountName: settings.enrollproAccountName || process.env.ENROLLPRO_ACCOUNT_NAME || '',
         password: settings.enrollproPassword || process.env.ENROLLPRO_PASSWORD || '',
         integrationKey: settings.enrollproIntegrationKey || process.env.ENROLLPRO_INTEGRATION_KEY || '',
@@ -63,7 +64,7 @@ async function getEnrollProCredentials(): Promise<{
 
   // Fallback to env vars
   _cachedCredentials = {
-    url: process.env.ENROLLPRO_URL || process.env.ENROLLPRO_BASE_URL || 'https://dev-jegs.buru-degree.ts.net/api',
+    url: getEnrollProBaseUrl(),
     accountName: process.env.ENROLLPRO_ACCOUNT_NAME || '',
     password: process.env.ENROLLPRO_PASSWORD || '',
     integrationKey: process.env.ENROLLPRO_INTEGRATION_KEY || '',
@@ -79,7 +80,7 @@ export function invalidateEnrollProCredentials(): void {
 }
 
 function getEnrollProBaseSync(): string {
-  const base = process.env.ENROLLPRO_URL ?? process.env.ENROLLPRO_BASE_URL ?? 'https://dev-jegs.buru-degree.ts.net/api';
+  const base = getEnrollProBaseUrl();
   return base.replace(/\/$/, '');
 }
 

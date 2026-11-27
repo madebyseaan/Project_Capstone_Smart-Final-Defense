@@ -5,7 +5,7 @@ import { logger } from "../lib/logger";
 import { getActiveSchoolYear } from "../lib/schoolYearResolver";
 import { normalizeSubjectName } from "../lib/aimsCourseMatch";
 
-const DEFAULT_AIMS_BASE = "http://100.92.245.14:5000/api/v1";
+import { getAimsBaseUrl } from "../config/services";
 
 export interface AimsIdentitySummary {
   id: string | null;
@@ -91,8 +91,7 @@ export interface AimsExchangeResult {
 }
 
 function aimsBaseUrl(): string {
-  const configured = (process.env.AIMS_URL ?? process.env.AIMS_BASE_URL ?? DEFAULT_AIMS_BASE).trim();
-  return configured.replace(/\/+$/, "");
+  return (getAimsBaseUrl() ?? "").replace(/\/+$/, "");
 }
 
 function isValidUrl(value: string): boolean {
@@ -111,7 +110,8 @@ export function getAimsSsoConfig(): {
   configured: boolean;
 } {
   const explicit = (process.env.AIMS_SSO_EXCHANGE_URL ?? "").trim();
-  const candidate = explicit || `${aimsBaseUrl()}/integrations/smart/sso/exchange`;
+  const base = aimsBaseUrl();
+  const candidate = explicit || (base ? `${base}/integrations/smart/sso/exchange` : "");
   const exchangeUrl = candidate && isValidUrl(candidate) ? candidate : null;
   const clientId = (process.env.AIMS_SSO_CLIENT_ID ?? "smart").trim() || "smart";
   const clientSecret = (process.env.AIMS_SSO_CLIENT_SECRET ?? "").trim() || null;

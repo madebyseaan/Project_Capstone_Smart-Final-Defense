@@ -11,6 +11,7 @@ import {
 import { runAtlasSync } from '../lib/atlasSync';
 import { prisma } from '../lib/prisma';
 import { logger } from '../lib/logger';
+import { getAtlasBaseUrl, getEnrollProBaseUrl } from '../config/services';
 
 const router = Router();
 
@@ -52,8 +53,8 @@ router.get('/status', authenticateToken, requireAdmin, async (_req: AuthRequest,
       syncStatus: getUnifiedSyncStatus(),
       liveCounts: { studentCount, enrollmentCount, sectionCount, assignmentCount },
       sources: {
-        enrollpro: process.env.ENROLLPRO_URL || process.env.ENROLLPRO_BASE_URL || 'https://dev-jegs.buru-degree.ts.net/api',
-        atlas: process.env.ATLAS_URL || process.env.ATLAS_BASE_URL || 'https://njgrm.buru-degree.ts.net/api/v1',
+        enrollpro: getEnrollProBaseUrl(),
+        atlas: getAtlasBaseUrl(),
       },
     });
   } catch (error: any) {

@@ -3,6 +3,8 @@
  * Runs at startup — crashes the process if required vars are missing.
  */
 
+import { validateServiceEnv } from "./services";
+
 function requireEnv(name: string): string {
   const value = process.env[name];
   if (!value) {
@@ -48,6 +50,18 @@ export function validateEnv(): void {
       console.error("Wrong values = wrong students silently synced.\n");
       process.exit(1);
     }
+  }
+
+  // Microservice URLs: EnrollPro and ATLAS are required in production.
+  // AIMS is required only when AIMS_API_KEY is configured (optional by design).
+  validateServiceEnv();
+
+  // Defense in depth: JWT_SECRET is already required above, but CSRF tokens must
+  // never fall back to a literal secret.
+  if (!process.env.CSRF_SECRET && !process.env.JWT_SECRET) {
+    console.error("\n[FATAL] CSRF_SECRET or JWT_SECRET must be set.");
+    console.error("CSRF tokens must be signed with a real secret.\n");
+    process.exit(1);
   }
 }
 
