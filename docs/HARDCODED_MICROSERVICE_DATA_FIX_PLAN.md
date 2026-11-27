@@ -2,13 +2,16 @@
 
 Audit date: 2026-11-27
 Scope: EnrollPro / ATLAS / AIMS integration code, school-scoped defaults, seed data.
-Status: planning only — no code changed yet.
+Status: **items 1–10 implemented and merged to `main` (2026-11-27).**
 
-Phase 1 (items 1–4) has its own execution plan with gates, Playwright checks, and
-PM2 log protocol: `docs/PHASE1_HARDCODED_DATA_REMEDIATION_PLAN.md`.
+Phase plans / evidence:
+- Phase 1 (items 1–4): `docs/PHASE1_HARDCODED_DATA_REMEDIATION_PLAN.md`
+- Phase 2 (items 5, 6, 7, 10): `docs/PHASE2_SCHOOL_CONFIG_REMEDIATION_PLAN.md`
+- Phase 3 (items 8, 9 + default-password audit):
+  `docs/PHASE3_SEED_HARDENING_PLAN.md`
 
-**Phase 1 status (2026-11-27): IMPLEMENTED on `fix/phase1-service-config`.**
-All gates passed; see the Phase 1 plan's Execution log for evidence.
+One open item: 45 live accounts still match `password123`; reset awaits explicit
+approval (see Phase 3 plan §3).
 
 Work top-to-bottom. Each item is self-contained so it can ship as its own small PR.
 
