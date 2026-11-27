@@ -54,7 +54,14 @@ export function validateEnv(): void {
 
   // Microservice URLs: EnrollPro and ATLAS are required in production.
   // AIMS is required only when AIMS_API_KEY is configured (optional by design).
-  validateServiceEnv();
+  // Catch here so a misconfigured deployment exits with one clear line instead
+  // of an uncaught stack trace in the PM2 log.
+  try {
+    validateServiceEnv();
+  } catch (error) {
+    console.error(`\n${error instanceof Error ? error.message : String(error)}\n`);
+    process.exit(1);
+  }
 
   // Defense in depth: JWT_SECRET is already required above, but CSRF tokens must
   // never fall back to a literal secret.
