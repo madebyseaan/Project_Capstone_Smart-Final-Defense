@@ -24,6 +24,7 @@ const YEAR_B = { id: 900004, label: "2090-2091" };
 
 const state = {
   mode: "online",
+  authMode: "accept",
   year: { ...YEAR_A },
   activeTerm: "T1",
   counters: {},
@@ -55,6 +56,9 @@ const teacher = {
 function routes(pathname) {
   switch (pathname) {
     case "/api/auth/login":
+      if (state.authMode === "reject") {
+        return { status: 401, body: { error: "invalid credentials" } };
+      }
       return { status: 200, body: { token: "rig-token", user: { ...teacher, roles: ["TEACHER"] } } };
     case "/api/teachers":
       return { status: 200, body: { teachers: [teacher] } };
@@ -152,16 +156,40 @@ function routes(pathname) {
 
 function handleControl(req, res, url) {
   if (req.method === "GET" && url.pathname === "/_control/state") {
-    return send(res, 200, { mode: state.mode, year: state.year, activeTerm: state.activeTerm, counters: state.counters });
+    return send(res, 200, {
+      mode: state.mode,
+      authMode: state.authMode,
+      year: state.year,
+      activeTerm: state.activeTerm,
+      counters: state.counters,
+    });
   }
   if (req.method === "POST" && url.pathname === "/_control/reset") {
     state.mode = "online";
+    state.authMode = "accept";
     state.year = { ...YEAR_A };
     state.activeTerm = "T1";
     state.counters = {};
     for (const s of state.hungSockets) s.destroy();
     state.hungSockets.clear();
     return send(res, 200, { ok: true });
+  }
+  if (req.method === "POST" && url.pathname === "/_control/auth") {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      try {
+        const parsed = JSON.parse(body || "{}");
+        if (!["accept", "reject"].includes(parsed.mode)) {
+          return send(res, 400, { error: "auth mode must be accept|reject" });
+        }
+        state.authMode = parsed.mode;
+        return send(res, 200, { ok: true, authMode: state.authMode });
+      } catch {
+        return send(res, 400, { error: "invalid JSON body" });
+      }
+    });
+    return undefined;
   }
   if (req.method === "POST" && (url.pathname === "/_control/mode" || url.pathname === "/_control/year")) {
     let body = "";
