@@ -1,9 +1,10 @@
 # Phase 1 — Remove Hardcoded Microservice Defaults (Planning)
 
-Status: **PLANNED — do not implement yet**
+Status: **IMPLEMENTED — gates passed (see §11 Execution log)**
 Created: 2026-11-27
 Scope anchor: `docs/HARDCODED_MICROSERVICE_DATA_FIX_PLAN.md` items **1, 2, 3, 4 only**
-Branch to create: `fix/phase1-service-config`
+Branch: `fix/phase1-service-config`
+Evidence: `artifacts/phase1/` (gitignored)
 
 ---
 
@@ -576,3 +577,110 @@ For any failure:
 - School ID dev defaults and district fallback maps (Phase 2).
 - Grading-mode cutover year config (Phase 2).
 - Seed script hardening (Phase 3).
+- **Pre-existing harness bug:** `server/scripts/wipe.ts` keeps `ExcelTemplate`
+  by default (`keepTemplates: true`) but deletes `User`; once the rig server
+  creates the SF6 template, the next rig run fails on
+  `ExcelTemplate_uploadedBy_fkey`. Worked around by clearing only the test DB
+  template row. Fix separately (out of Phase 1 scope).
+- **Pre-existing rig failures (baseline, untouched):**
+  `offline-grading-mode.spec.ts` fails on `/api/integration/media/photo-urls`
+  502; `offline-zz-rollover.spec.ts` times out. Phase 1 did not change either.
+  The new spec explicitly allowlists only the photo-urls 502 with a comment.
+
+---
+
+## 11. Execution log (2026-11-27)
+
+Branch `fix/phase1-service-config`, based on `main` @ `0214be7`.
+
+| Commit | Scope |
+|---|---|
+| `9832a36` | planning docs |
+| `00ac8a4` | random sync password (item 1) |
+| `de3e54a` | service URL resolver + CSRF secret (items 2–4) |
+| `d0d5b05` | Playwright Phase 1 gate |
+| `c17ddd4` | warn only when new accounts are created |
+| `be3783a` | warning uses actual `createMany().count` (skipDuplicates-aware) |
+
+### G0 baseline (recorded before code changes)
+
+- `pnpm --prefix server test`: **635 passed / 77 skipped**, 0 failed.
+- `pnpm run typecheck`: 0; root build: 0; server build: 0.
+- `pnpm run lint`: **0 errors / 1259 warnings**.
+- Offline rig: **8 passed / 2 failed** — the two pre-existing failures above.
+- `server/.env` URL key pairs equal (values not printed); `DEFAULT_SYNC_PASSWORD`
+  absent (expected).
+- PM2 `server` online, 0 restarts; no error signatures in the baseline log.
+
+### G1 focused tests
+
+- `services-config.test.ts`, `syncPassword.test.ts`, `csrf-secret.test.ts`:
+  **22 passed**, run twice (deterministic).
+- After the warning refinements: `syncPassword.test.ts` **5 passed**.
+- Evidence: `artifacts/phase1/g1/`.
+
+### G3/G4 full verification
+
+- `pnpm --prefix server test`: **657 passed / 77 skipped**, 0 failed.
+  - Increase over baseline is exactly the 22 new tests.
+  - A pre-existing `wipe.test.ts` FK failure appeared after the first rig run
+    because the rig server creates an SF6 `ExcelTemplate`. Clearing only the
+    test DB's template row restored a clean run. Recorded as a pre-existing
+    harness bug (see §10).
+- `pnpm run typecheck` 0, root `pnpm run build` 0, server `pnpm run build` 0,
+  `pnpm run lint` 0 errors / 1259 warnings (unchanged).
+- Startup smoke matrix:
+  - prod + all URLs set → exit 0
+  - prod + EP/ATLAS missing → exit 1, `[FATAL] ENROLLPRO_URL ...`
+  - prod + AIMS key set + AIMS URL missing → exit 1, `[FATAL] AIMS_URL ...`
+  - prod + AIMS disabled + URL missing → exit 0
+- Evidence: `artifacts/phase1/g3/`, `artifacts/phase1/g4/`.
+
+### G6 Playwright
+
+- New `phase1-service-config.spec.ts`: **4/4 passed**.
+  - Configured loopback URLs shown on `/admin/health`.
+  - AIMS `error500` → only AIMS `DOWN`, recovery to `HEALTHY`.
+  - `/api/sync/status` sources are loopback, no `dev-jegs`/`njgrm`/IP.
+  - CSRF cookie present (3-part token), admin login works.
+- Regression specs: `offline-systems` **4/4**, `offline-portal` **4/4**.
+- Full rig suite: **12 passed / 2 failed** — exactly the same two pre-existing
+  failures as G0, no new failures. The 4 new tests account for the +4 pass.
+- Evidence: `artifacts/phase1/g6/`.
+
+### G7 PM2 (live process)
+
+- `pm2 list`: `server` online, 0 restarts; `client` online.
+- `GET /api/health` → **200**.
+- The live `ts-node-dev` process auto-reloaded on each source edit; no manual
+  `pm2 restart` was needed (so P27 read-only policy was respected).
+- Live sync cycles after the change completed normally (EnrollPro 0 learners,
+  ATLAS 43 teachers matched).
+- Error scan (`FATAL`, `Unhandled`, `TypeError`, `Cannot read`, CSRF, Prisma,
+  `ECONNREFUSED`): **none**.
+- Only expected warning: random password for newly created teacher accounts
+  (with the accurate insert count).
+- Evidence: `artifacts/phase1/g7/`.
+
+### G8 no-regression scan
+
+- Diff contains only the 24 planned files (22 code/test/spec + 2 docs).
+- No `.env*`, Prisma schema, or migration changes.
+- No hardcoded URLs outside `server/src/config/services.ts` and tests.
+- No `password123`/`csrf-fallback-secret` fallback assignments (only comments
+  and negative test assertions).
+- No old `*_URL ?? *_BASE_URL` ternaries or `DEFAULT_AIMS_BASE` left.
+- File sizes: new files are 13–200 lines; `enrollproSync.ts` +12 lines,
+  `enrollproClient.ts` +1 line (both pre-existing >1000, under the +100 rule).
+
+### Deviations recorded
+
+- `getCsrfSecret()` lives in `server/src/lib/csrfSecret.ts` (not inline in
+  `middleware/csrf.ts`) so its unit test can import it without Express/Prisma
+  side effects.
+- G2 allows the dev defaults in `server/src/config/services.ts` (the single
+  sanctioned location) and negative assertions in tests; there are zero
+  scattered copies.
+- The full rig suite cannot be green because of the two pre-existing failures;
+  Phase 1's gate is the new spec + the related regression specs + a full-suite
+  comparison showing no new failures.

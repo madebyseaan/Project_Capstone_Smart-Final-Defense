@@ -7,13 +7,16 @@ Status: planning only — no code changed yet.
 Phase 1 (items 1–4) has its own execution plan with gates, Playwright checks, and
 PM2 log protocol: `docs/PHASE1_HARDCODED_DATA_REMEDIATION_PLAN.md`.
 
+**Phase 1 status (2026-11-27): IMPLEMENTED on `fix/phase1-service-config`.**
+All gates passed; see the Phase 1 plan's Execution log for evidence.
+
 Work top-to-bottom. Each item is self-contained so it can ship as its own small PR.
 
 ---
 
 ## P1 — Security & data safety
 
-### [ ] 1. Remove the `password123` fallback for synced teachers
+### [x] 1. Remove the `password123` fallback for synced teachers
 
 - **Where:** `server/src/lib/enrollproSync.ts:220`
 - **What:** New teacher accounts created during EnrollPro sync use
@@ -28,7 +31,7 @@ Work top-to-bottom. Each item is self-contained so it can ship as its own small 
   loudly instead of creating guessable accounts.
 - **Tests:** Add a unit test for the unset-env branch.
 
-### [ ] 2. Centralize service base URLs and make them fail-fast in production
+### [x] 2. Centralize service base URLs and make them fail-fast in production
 
 - **Where (EnrollPro — 7 sites):**
   - `server/src/lib/enrollproClient.ts:52`, `:66`, `:82`
@@ -62,7 +65,7 @@ Work top-to-bottom. Each item is self-contained so it can ship as its own small 
   / `100.92.245.14` returns no production source files.
 - **Tests:** Unit tests for prod-missing (throws) and dev-missing (falls back).
 
-### [ ] 3. Remove the hardcoded AIMS Tailscale IP
+### [x] 3. Remove the hardcoded AIMS Tailscale IP
 
 - **Where:** `server/src/services/aimsSsoService.ts:8`,
   `server/src/services/aimsReverseSsoService.ts:12`,
@@ -73,7 +76,7 @@ Work top-to-bottom. Each item is self-contained so it can ship as its own small 
   and delete the literal.
 - **Done when:** No production source contains `100.92.245.14`.
 
-### [ ] 4. Remove the CSRF fallback secret
+### [x] 4. Remove the CSRF fallback secret
 
 - **Where:** `server/src/middleware/csrf.ts:5`
 - **What:** `process.env.CSRF_SECRET || process.env.JWT_SECRET || "csrf-fallback-secret"`.
