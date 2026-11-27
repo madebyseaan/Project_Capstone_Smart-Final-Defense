@@ -619,17 +619,18 @@ The plan is complete when all of the following are true:
 
 | Phase | Status | What shipped |
 |---|---|---|
-| 1 — Clear/Seed safety | **Implemented** (environment gate deferred) | Clear preserves archived grades by default, reports `archivedGradesAtRisk` / `archivedGradesKept`; `confirmArchivedGrades: true` opts into the full wipe. Seed script keeps archived grades unless `--force-clear-archived`. |
+| 1 — Clear/Seed safety | **Implemented** (environment gate deferred) | Clear preserves archived grades by default, reports `archivedGradesAtRisk` / `archivedGradesKept`; `confirmArchivedGrades: true` opts into the full wipe. The seed script keeps archived grades unless `--force-clear-archived`, and now exits non-zero when an active class still has learners without a grade for a seeded term. |
 | 2 — Deterministic publish | **Implemented** | `server/src/lib/enrollproPublish.ts`: active assignment wins, archived fills gaps, total ordering independent of DB read order. Wired into `sync-grades`. |
 | 3 — Missing-grade detection | **Implemented** | `server/src/lib/gradeCompleteness.ts`, wired into the admin sync-verification report and the registrar term-finalization overview (additive `gradeCompleteness` field + warning card). A daily scheduler audits gaps once per day. Completed terms come from `TermGradeLock`; the registrar view evaluates the selected term even before it is locked. |
-| 4 — Handoff invariants | **Partial** | Duplicate-active detection shipped inside the completeness report. Sync preflight, partial unique index, and the repair script are **not** shipped (need a data audit + migration approval). |
+| 4 — Handoff invariants | **Partial** | Duplicate-active detection shipped inside the completeness report; `prisma/reconcile-duplicate-assignments.ts` (`pnpm --prefix server run db:reconcile-duplicates`) repairs existing duplicates with a dry-run default. The sync preflight and partial unique index are **not** shipped (need a data audit + migration approval). |
 | 5 — ATLAS cover | **Deferred** | Requires a Prisma migration and the ATLAS field. No code shipped, to avoid schema drift before ATLAS confirms the rollout. |
 | 6 — Drill/runbook | **Partial** | Unit-level drill coverage shipped via the precedence + completeness suites. The DB drill script and runbook are still open. |
 
 ### 13.1 Verification (this run)
 
 - `tsc --noEmit` (server) and `tsc -b` (root): clean.
-- New vitest suites: **26 passed** (`enrollpro-publish-precedence`, `grade-completeness`, `grade-safety`).
+- New vitest suites: **33 passed** (`enrollpro-publish-precedence`, `grade-completeness`, `grade-safety`, `handoff-duplicates`).
+- Duplicate repair dry-run on the live database: **no duplicate active assignments**.
 - Existing schedule suites: **33 passed** (`atlas-breaks`, `atlas-schedule-contract`).
 - PM2: `server` + `client` online, restart count stable after reload; `pm2 logs server --err` shows no boot/runtime errors (only pre-existing EnrollPro/ATLAS warnings).
 - Playwright:
@@ -643,4 +644,5 @@ The plan is complete when all of the following are true:
 - **Cover deferred entirely.** Shipping half a contract (fields without ATLAS data) adds migration risk with no user value.
 - **Completeness uses term locks, not calendar dates.** It cannot flag a term that was never locked, which avoids false alarms on future terms. The registrar view passes the selected term explicitly so the pre-finalization warning still works before a lock exists.
 - **No automatic backup before a confirmed wipe** (2026-11-27, user decision). The dataset is demo data; the preserve-by-default path already removes the accidental-loss route. Revisit before real grades are loaded.
+- **Duplicate repair shipped before the unique index.** The dry-run on the live database is clean, so the partial index is safe to add once O-2 is approved; it was not applied in this pass to avoid an unrequested schema change.
 

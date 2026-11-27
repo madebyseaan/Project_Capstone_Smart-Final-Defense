@@ -740,6 +740,7 @@ async function main() {
   let grandTotalGrades = 0;
   let grandTotalSnapshots = 0;
   let grandSkippedSections = 0;
+  let seedIncomplete = false;
 
   // ─── Clear stale data for this SY (grades, snapshots, remedial, promo status) ──
   if (args.clear && !args.dryRun) {
@@ -1167,10 +1168,81 @@ async function main() {
   console.log(`Total grades: ${grandTotalGrades}`);
   console.log(`Total snapshots: ${grandTotalSnapshots}`);
   if (args.dryRun) console.log(`(dry-run — no data written)`);
+
+  // Post-seed completeness gate: every active class with enrolled learners must
+  // have a grade for each seeded term. Demo seed must not report success while
+  // a section silently has an empty subject.
+  if (!args.dryRun) {
+    const activeAssignments = await prisma.classAssignment.findMany({
+      where: { schoolYear: schoolYearLabel, isActive: true },
+      select: {
+        id: true,
+        section: {
+          select: {
+            name: true,
+            enrollments: {
+              where: { status: "ENROLLED", isArchived: false },
+              select: { studentId: true },
+            },
+          },
+        },
+        subject: { select: { name: true } },
+        grades: {
+          where: { term: { in: args.terms } },
+          select: { term: true, studentId: true },
+        },
+      },
+    });
+
+    const incomplete: Array<{ section: string; subject: string; missing: number }> = [];
+    for (const assignment of activeAssignments) {
+      const enrolled = new Set(assignment.section.enrollments.map((row) => row.studentId));
+      if (enrolled.size === 0) continue;
+
+      const gradedByTerm = new Map<Term, Set<string>>();
+      for (const grade of assignment.grades) {
+        const set = gradedByTerm.get(grade.term) ?? new Set<string>();
+        set.add(grade.studentId);
+        gradedByTerm.set(grade.term, set);
+      }
+
+      for (const term of args.terms) {
+        const graded = gradedByTerm.get(term) ?? new Set<string>();
+        const missing = [...enrolled].filter((studentId) => !graded.has(studentId)).length;
+        if (missing > 0) {
+          incomplete.push({
+            section: assignment.section.name,
+            subject: assignment.subject.name,
+            missing,
+          });
+        }
+      }
+    }
+
+    if (incomplete.length > 0) {
+      seedIncomplete = true;
+      console.error(
+        `\n[seed] INCOMPLETE: ${incomplete.length} class-term(s) still have learners without grades:`,
+      );
+      for (const gap of incomplete.slice(0, 10)) {
+        console.error(`  ${gap.section} · ${gap.subject}: ${gap.missing} learner(s) missing`);
+      }
+      if (incomplete.length > 10) console.error(`  ...and ${incomplete.length - 10} more`);
+    }
+
+    const archivedWithGrades = await prisma.classAssignment.count({
+      where: { schoolYear: schoolYearLabel, isActive: false, grades: { some: {} } },
+    });
+    if (archivedWithGrades > 0) {
+      console.log(`Archived assignments with grades preserved: ${archivedWithGrades}`);
+    }
+  }
+
+  return seedIncomplete;
 }
 
 main()
-  .then(async () => {
+  .then(async (seedIncomplete) => {
     // The pg pool behind the Prisma driver adapter (and/or imported modules) can
     // keep handles open, so the process may never exit on its own — which made
     // the admin "Seed + Finalize" button spin forever. Exit explicitly.
@@ -1179,7 +1251,7 @@ main()
     } catch {
       // ignore — we are exiting anyway
     }
-    process.exit(0);
+    process.exit(seedIncomplete ? 1 : 0);
   })
   .catch(async (e) => {
     console.error("Error during grade seeding:", e);
