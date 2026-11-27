@@ -28,6 +28,11 @@ import { archiveSchoolYear, handleYearChangeRollover, findSnapshotGapSections } 
 import { getRemedialRolloverBlock } from "../../lib/remedial";
 import { SEEDED_PRIOR_RECORD_MARKER } from "../../lib/externalRecordValidation";
 import {
+  archivedGradeRiskWhere,
+  clearGradesWhere,
+  summarizeArchivedGradesAtRisk,
+} from "../../lib/gradeSafety";
+import {
   settingsUpdateSchema,
   colorSettingsSchema,
   gradeLockSchema,
@@ -564,18 +569,41 @@ export default function (router: Router) {
   // script, so rollover stays safe.
   router.post("/dev/seed-scores", authenticateToken, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
     try {
-      const { action, finalized, clearFirst } = req.body as {
+      const { action, finalized, clearFirst, confirmArchivedGrades } = req.body as {
         action?: "seed" | "clear";
         finalized?: boolean;
         clearFirst?: boolean;
+        /** Explicit opt-in: also erase grades on archived assignments. */
+        confirmArchivedGrades?: boolean;
       };
       const user = req.user!;
 
       const schoolYearLabel = await getActiveSchoolYearLabel();
 
+      // Clear Grades deletes every grade for the year. Archived assignments
+      // still hold the grades EnrollPro reads after a teacher handoff, so the
+      // default is to PRESERVE them and name them in the response. Passing
+      // `confirmArchivedGrades: true` opts into the old full wipe.
+      let riskItems: ReturnType<typeof summarizeArchivedGradesAtRisk> = [];
       if (action === "clear" || (action === "seed" && clearFirst)) {
+        const riskRows = await prisma.classAssignment.findMany({
+          where: archivedGradeRiskWhere(schoolYearLabel),
+          select: {
+            id: true,
+            archivedReason: true,
+            section: { select: { id: true, name: true, gradeLevel: true } },
+            subject: { select: { code: true, name: true } },
+            teacher: { select: { user: { select: { firstName: true, lastName: true } } } },
+            _count: { select: { grades: true } },
+          },
+        });
+        riskItems = summarizeArchivedGradesAtRisk(riskRows);
+      }
+
+      if (action === "clear" || (action === "seed" && clearFirst)) {
+        const eraseArchived = confirmArchivedGrades === true;
         const [delGrades, delSnaps, delRemedial, delPriorRecords] = await Promise.all([
-          prisma.grade.deleteMany({ where: { classAssignment: { schoolYear: schoolYearLabel } } }),
+          prisma.grade.deleteMany({ where: clearGradesWhere(schoolYearLabel, eraseArchived) }),
           prisma.gradeSnapshot.deleteMany({ where: { schoolYear: schoolYearLabel } }),
           prisma.remedialClass.deleteMany({ where: { schoolYear: schoolYearLabel } }),
           // Only demo-seeded prior-school records — registrar-entered/scan records
@@ -589,12 +617,20 @@ export default function (router: Router) {
           data: { promotionStatus: null, promotedToGradeLevel: null },
         });
         if (action === "clear") {
+          const archivedGradeCount = riskItems.reduce((sum, item) => sum + item.gradeCount, 0);
+          const archivedNote =
+            riskItems.length === 0
+              ? ""
+              : confirmArchivedGrades === true
+                ? ` — confirmed erase of ${archivedGradeCount} grade(s) on ${riskItems.length} archived class(es)`
+                : ` — kept ${archivedGradeCount} grade(s) on ${riskItems.length} archived class(es) (pass confirmArchivedGrades to erase)`;
           await createAuditLog(
             AuditAction.UPDATE,
             user,
             "Dev Seed: Clear Grades",
             "Dev",
-            `Cleared grades/snapshots/remedial/prior-school demo records for ${schoolYearLabel}`,
+            `Cleared grades/snapshots/remedial/prior-school demo records for ${schoolYearLabel}` +
+              archivedNote,
             req.ip,
             AuditSeverity.WARNING
           );
@@ -607,6 +643,9 @@ export default function (router: Router) {
               priorSchoolRecords: delPriorRecords.count,
               promotionStatus: resetPromo.count,
             },
+            archivedGradesAtRisk: riskItems,
+            archivedGradesKept: confirmArchivedGrades === true ? 0 : archivedGradeCount,
+            archivedGradesErased: confirmArchivedGrades === true ? archivedGradeCount : 0,
           });
           return;
         }
@@ -640,7 +679,11 @@ export default function (router: Router) {
           "--program-fail", "1", "--program-fail-program", "STE",
         ];
         if (finalized) scriptArgs.push("--finalized");
-        if (clearFirst) scriptArgs.push("--clear");
+        if (clearFirst) {
+          scriptArgs.push("--clear");
+          // Forwarded only when the admin explicitly confirmed the archived wipe.
+          if (confirmArchivedGrades === true) scriptArgs.push("--force-clear-archived");
+        }
 
         // Hard cap so the admin button can never spin forever even if the child
         // hangs (data already written by the child is kept).
@@ -678,7 +721,12 @@ export default function (router: Router) {
           user,
           "Dev Seed: Scores",
           "Dev",
-          `Seeded simulated scores for ${schoolYearLabel}${finalized ? " (finalized + EOSY)" : " (draft)"}`,
+          `Seeded simulated scores for ${schoolYearLabel}${finalized ? " (finalized + EOSY)" : " (draft)"}` +
+            (clearFirst && riskItems.length > 0
+              ? confirmArchivedGrades === true
+                ? ` — confirmed erase of ${riskItems.reduce((sum, item) => sum + item.gradeCount, 0)} grade(s) on ${riskItems.length} archived class(es)`
+                : ` — kept ${riskItems.reduce((sum, item) => sum + item.gradeCount, 0)} grade(s) on ${riskItems.length} archived class(es)`
+              : ""),
           req.ip,
           AuditSeverity.WARNING
         );

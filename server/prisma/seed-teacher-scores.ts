@@ -402,6 +402,8 @@ interface ParsedArgs {
   priorSchoolRecords: boolean;
   clearTransfereeDetails: boolean;
   keepRemedialPending: boolean;
+  /** Opt-in: also delete grades attached to archived assignments. */
+  forceClearArchived: boolean;
 }
 
 function parseArgs(): ParsedArgs {
@@ -414,6 +416,8 @@ function parseArgs(): ParsedArgs {
     console.error("Flags:");
     console.error("  --finalized            Set status=FINALIZED (default: DRAFT)");
     console.error("  --clear                Delete existing grades for this SY first");
+    console.error("                         (archived assignments keep their grades unless");
+    console.error("                          --force-clear-archived is also passed)");
     console.error("  --dry-run              Print what would be seeded, write nothing");
     console.error("  --retained N           Number of retained students (default: 2)");
     console.error("  --retained-grade G     Restrict retained picks to this grade (e.g. 9)");
@@ -469,6 +473,7 @@ function parseArgs(): ParsedArgs {
     priorSchoolRecords: remaining.includes("--prior-school-records"),
     clearTransfereeDetails,
     keepRemedialPending: remaining.includes("--keep-remedial-pending"),
+    forceClearArchived: remaining.includes("--force-clear-archived"),
   };
 }
 
@@ -739,14 +744,35 @@ async function main() {
   // ─── Clear stale data for this SY (grades, snapshots, remedial, promo status) ──
   if (args.clear && !args.dryRun) {
     console.log(`\n--- Clearing existing data for SY ${schoolYearLabel} (terms: ${args.terms.join(", ")}) ---`);
+    const archivedGradesKept = args.forceClearArchived
+      ? 0
+      : await prisma.grade.count({
+          where: {
+            classAssignment: { schoolYear: schoolYearLabel, isActive: false },
+          },
+        });
     for (const term of args.terms) {
       const delSnap = await prisma.gradeSnapshot.deleteMany({
         where: { schoolYear: schoolYearLabel, term },
       });
       const delGrade = await prisma.grade.deleteMany({
-        where: { term, classAssignment: { schoolYear: schoolYearLabel } },
+        where: {
+          term,
+          classAssignment: {
+            schoolYear: schoolYearLabel,
+            // Archived rows are the ones EnrollPro still reads after a teacher
+            // handoff. Preserve them unless the operator explicitly opts in.
+            ...(args.forceClearArchived ? {} : { isActive: true }),
+          },
+        },
       });
       console.log(`  ${term}: deleted ${delGrade.count} grades, ${delSnap.count} snapshots`);
+    }
+    if (archivedGradesKept > 0) {
+      console.log(
+        `  Kept ${archivedGradesKept} grade(s) on archived assignments ` +
+          `(pass --force-clear-archived to delete them)`,
+      );
     }
     // Stale remedial records + promotion statuses from previous runs
     const delRemedial = await prisma.remedialClass.deleteMany({

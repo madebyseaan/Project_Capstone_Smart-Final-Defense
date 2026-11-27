@@ -18,6 +18,7 @@ import {
 } from "./enrollproClient";
 import { logger } from "./logger";
 import { buildDataIntegrityReport } from "./dataIntegrity";
+import { buildGradeCompletenessReport } from "./gradeCompleteness";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -362,6 +363,40 @@ export async function buildSyncVerificationReport(): Promise<SyncVerificationRep
         code: "DATA_INTEGRITY_CHECK_FAILED",
         severity: "WARNING",
         message: "Could not run the grade-placement integrity check.",
+        detail: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  // Grade completeness: every enrolled learner must have a grade for every
+  // offered subject in every completed term. This complements the placement
+  // check above, which cannot see a subject that lost all of its rows.
+  if (activeYearLabel) {
+    try {
+      const completeness = await buildGradeCompletenessReport(activeYearLabel);
+      const MAX_COMPLETENESS_ANOMALIES = 50;
+      for (const gap of completeness.gaps.slice(0, MAX_COMPLETENESS_ANOMALIES)) {
+        anomalies.push({
+          code: gap.code,
+          severity: gap.severity,
+          message: gap.message,
+          detail: gap,
+        });
+      }
+      if (completeness.gaps.length > MAX_COMPLETENESS_ANOMALIES) {
+        anomalies.push({
+          code: "GRADE_COMPLETENESS_TRUNCATED",
+          severity: "WARNING",
+          message:
+            `${completeness.gaps.length - MAX_COMPLETENESS_ANOMALIES} more grade-completeness gap(s) not shown.`,
+          detail: { total: completeness.gaps.length },
+        });
+      }
+    } catch (err) {
+      anomalies.push({
+        code: "GRADE_COMPLETENESS_CHECK_FAILED",
+        severity: "WARNING",
+        message: "Could not run the grade completeness check.",
         detail: err instanceof Error ? err.message : String(err),
       });
     }

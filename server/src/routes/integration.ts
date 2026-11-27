@@ -198,74 +198,52 @@ const handleSmartSectionSyncGrades = async (req: any, res: any) => {
         classAssignment: { sectionId: section.id, schoolYear },
         status: 'FINALIZED',
       },
-      include: {
-        classAssignment: { include: { subject: true, teacher: { include: { user: true } } } },
-      },
     });
 
-    const { finalizeSubjectRows, evaluatePromotion, promotionStatusLabel, canonicalSubjectKey } = await import('../lib/promotion');
-    type SubjectTermInput = {
-      subjectCode: string;
-      subjectName: string;
-      teacher?: string;
-      T1: number | null;
-      T2: number | null;
-      T3: number | null;
-      isNonPromotional?: boolean;
-      rotationTermGroupId?: string | null;
-      rotationTermRank?: number | null;
-      rotationOutputLabel?: string | null;
-    };
+    const { finalizeSubjectRows, evaluatePromotion, promotionStatusLabel } = await import('../lib/promotion');
+    const { buildStudentSubjectRows } = await import('../lib/enrollproPublish');
+
+    // Deterministic publish inputs (EnrollPro contract): one row per subject.
+    // The active assignment supplies identity + teacher; archived records only
+    // fill terms the active record does not have. Input order is irrelevant.
+    const publishAssignments = classAssignments.map((ca) => ({
+      id: ca.id,
+      isActive: ca.isActive,
+      createdAt: ca.createdAt,
+      teacherName: ca.teacher?.user
+        ? `${ca.teacher.user.firstName ?? ''} ${ca.teacher.user.lastName ?? ''}`.trim()
+        : '',
+      subject: {
+        code: ca.subject.code,
+        name: ca.subject.name,
+        isNonPromotional: ca.subject.isNonPromotional,
+        rotationTermGroupId: ca.subject.rotationTermGroupId,
+        rotationTermRank: ca.subject.rotationTermRank,
+        rotationOutputLabel: ca.subject.rotationOutputLabel,
+      },
+    }));
+
+    const publishGrades = grades.map((grade) => ({
+      id: grade.id,
+      studentId: grade.studentId,
+      classAssignmentId: grade.classAssignmentId,
+      term: grade.term,
+      quarterlyGrade: grade.quarterlyGrade,
+      finalizedAt: grade.finalizedAt,
+      createdAt: grade.createdAt,
+    }));
 
     // Build per-student results
     const outcomes = enrollments.map((enr) => {
       const studentGrades = grades.filter((g) => g.studentId === enr.student.id);
 
-      const subjectMap: Map<string, SubjectTermInput> = new Map();
-
-      for (const ca of classAssignments) {
-        const key = canonicalSubjectKey(ca.subject.code, ca.subject.name);
-        if (!subjectMap.has(key)) {
-          subjectMap.set(key, {
-            subjectCode: ca.subject.code,
-            subjectName: ca.subject.name,
-            teacher: ca.teacher?.user
-              ? `${ca.teacher.user.firstName ?? ''} ${ca.teacher.user.lastName ?? ''}`.trim()
-              : '',
-            T1: null, T2: null, T3: null,
-            isNonPromotional: ca.subject.isNonPromotional,
-            rotationTermGroupId: ca.subject.rotationTermGroupId,
-            rotationTermRank: ca.subject.rotationTermRank,
-            rotationOutputLabel: ca.subject.rotationOutputLabel,
-          });
-        }
-      }
-
-      for (const grade of studentGrades) {
-        const ca = grade.classAssignment;
-        const key = canonicalSubjectKey(ca.subject.code, ca.subject.name);
-        if (!subjectMap.has(key)) {
-          subjectMap.set(key, {
-            subjectCode: ca.subject.code,
-            subjectName: ca.subject.name,
-            teacher: ca.teacher?.user
-              ? `${ca.teacher.user.firstName ?? ''} ${ca.teacher.user.lastName ?? ''}`.trim()
-              : '',
-            T1: null, T2: null, T3: null,
-            isNonPromotional: ca.subject.isNonPromotional,
-            rotationTermGroupId: ca.subject.rotationTermGroupId,
-            rotationTermRank: ca.subject.rotationTermRank,
-            rotationOutputLabel: ca.subject.rotationOutputLabel,
-          });
-        }
-        const row = subjectMap.get(key)!;
-        const termKey = grade.term as 'T1' | 'T2' | 'T3';
-        if (grade.quarterlyGrade !== null && row[termKey] === null) {
-          row[termKey] = grade.quarterlyGrade;
-        }
-      }
-
-      const subjectRows = finalizeSubjectRows(Array.from(subjectMap.values()));
+      const subjectRows = finalizeSubjectRows(
+        buildStudentSubjectRows({
+          assignments: publishAssignments,
+          grades: publishGrades,
+          studentId: enr.student.id,
+        }),
+      );
       const decision = evaluatePromotion(section.gradeLevel, subjectRows);
 
       const finalizedTimes = studentGrades
