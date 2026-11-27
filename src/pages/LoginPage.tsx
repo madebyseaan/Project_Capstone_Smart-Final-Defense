@@ -4,11 +4,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Eye, EyeOff, LogIn, User, Lock, AlertCircle, CheckCircle, BookOpen, ClipboardList, Sparkles, Users2, TrendingUp } from "lucide-react";
+import { Eye, EyeOff, LogIn, User, Lock, AlertCircle, CheckCircle, BookOpen, ClipboardList, Sparkles, Users2, TrendingUp, WifiOff } from "lucide-react";
 import axios from "axios";
 import * as m from "motion/react-m";
 import { useTheme } from "@/contexts/ThemeContext";
 import { SERVER_URL } from "@/lib/api";
+import { toast } from "@/lib/toast";
 import { LoginAurora, LoginMotionShell, useLoginEntrance } from "@/components/auth/LoginMotion";
 
 
@@ -18,6 +19,7 @@ interface LoginResponse {
   message: string;
   token: string;
   refreshToken?: string;
+  authMode?: "online" | "offline-grace" | "break-glass";
   user: {
     id: string;
     username: string;
@@ -39,12 +41,14 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorKind, setErrorKind] = useState<"generic" | "enrollpro">("generic");
   const [success, setSuccess] = useState<LoginResponse | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     setError(null);
+    setErrorKind("generic");
     setSuccess(null);
 
     try {
@@ -73,6 +77,12 @@ export default function LoginPage() {
 
       setSuccess(response.data);
 
+      if (response.data.authMode === "offline-grace") {
+        toast.warning("Signed in using offline verification — EnrollPro is currently unreachable.");
+      } else if (response.data.authMode === "break-glass") {
+        toast.warning("Signed in using the emergency local fallback — EnrollPro is unreachable.");
+      }
+
       // Resume an SSO authorize request if login was required first
       if (safeReturnUrl) {
         navigate(safeReturnUrl, { replace: true });
@@ -82,9 +92,11 @@ export default function LoginPage() {
       navigate("/teacher", { replace: true });
     } catch (err) {
       if (axios.isAxiosError(err) && err.response) {
-        const data = err.response.data as { message?: string } | undefined;
+        const data = err.response.data as { message?: string; code?: string } | undefined;
+        setErrorKind(data?.code === "ENROLLPRO_UNAVAILABLE" ? "enrollpro" : "generic");
         setError(data?.message || "Login failed");
       } else {
+        setErrorKind("generic");
         setError("Unable to connect to server. Please try again.");
       }
     } finally {
@@ -223,7 +235,23 @@ export default function LoginPage() {
 
             <CardContent className="px-5 pb-6 pt-5 sm:px-7 lg:pb-7">
               {/* Error Message */}
-              {error && (
+              {error && errorKind === "enrollpro" && (
+                <m.div
+                  {...entrance.fadeUp(0, -4)}
+                  role="alert"
+                  className="mb-4 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3"
+                >
+                  <WifiOff className="w-4 h-4 mt-0.5 shrink-0 text-amber-700" aria-hidden="true" />
+                  <div>
+                    <p className="text-sm font-semibold text-amber-900">EnrollPro is temporarily unavailable</p>
+                    <p className="mt-1 text-xs leading-relaxed text-amber-800">{error}</p>
+                    <p className="mt-1 text-xs leading-relaxed text-amber-800/80">
+                      Teacher sign-in needs EnrollPro. Admin and registrar sign-in are unaffected.
+                    </p>
+                  </div>
+                </m.div>
+              )}
+              {error && errorKind !== "enrollpro" && (
                 <m.div
                   {...entrance.fadeUp(0, -4)}
                   role="alert"
@@ -265,6 +293,7 @@ export default function LoginPage() {
                       onChange={(e) => {
                         setEmail(e.target.value);
                         if (error) setError(null);
+                        if (errorKind !== "generic") setErrorKind("generic");
                       }}
                       className="pl-10 h-12 lg:h-11 bg-muted/60 border-transparent hover:bg-muted focus:bg-background focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none rounded-xl transition-all duration-200 placeholder:text-muted-foreground/70 text-foreground text-sm font-medium"
                       autoComplete="username"
@@ -292,6 +321,7 @@ export default function LoginPage() {
                       onChange={(e) => {
                         setPassword(e.target.value);
                         if (error) setError(null);
+                        if (errorKind !== "generic") setErrorKind("generic");
                       }}
                       className="pl-10 pr-12 h-12 lg:h-11 bg-muted/60 border-transparent hover:bg-muted focus:bg-background focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none rounded-xl transition-all duration-200 placeholder:text-muted-foreground/70 text-foreground text-sm font-medium"
                       autoComplete="current-password"

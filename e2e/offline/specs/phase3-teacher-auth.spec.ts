@@ -78,6 +78,21 @@ test.describe("teacher auth — EnrollPro SSOT", () => {
     expect(body.code).toBe("ENROLLPRO_UNAVAILABLE");
   });
 
+  test("login screen shows the EnrollPro outage banner", async ({ page }) => {
+    await setTeacherLastVerified(null);
+    await setMode("error500");
+
+    await page.goto("/login", { waitUntil: "domcontentloaded" });
+    await page.locator("input").nth(0).fill(TEACHER.id);
+    await page.locator("input").nth(1).fill(TEACHER.pw);
+    await page.locator('button[type="submit"]').first().click();
+
+    const alert = page.getByRole("alert");
+    await expect(alert).toContainText("EnrollPro is temporarily unavailable");
+    await expect(alert).toContainText("Teacher sign-in needs EnrollPro");
+    await expect(page).toHaveURL(/\/login/);
+  });
+
   test("teacher signs in when EnrollPro accepts and records the verification time", async ({ page }) => {
     const res = await login(page, TEACHER, "TEACHER");
     expect(res.status(), await res.text()).toBe(200);

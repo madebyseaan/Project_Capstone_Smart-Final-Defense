@@ -70,11 +70,24 @@ logins continue. This is the cost of making EnrollPro authoritative.
 
 ---
 
-## 4. Tests
+## 4. Login-screen UI
 
-`e2e/offline/specs/phase3-teacher-auth.spec.ts` (5/5):
+- **EnrollPro unreachable (503):** the login page shows an amber
+  “EnrollPro is temporarily unavailable” banner with the server message and
+  “Teacher sign-in needs EnrollPro. Admin and registrar sign-in are unaffected.”
+- **Offline grace login succeeds:** a warning toast appears after navigation:
+  “Signed in using offline verification — EnrollPro is currently unreachable.”
+- **Break-glass login succeeds:** a warning toast appears:
+  “Signed in using the emergency local fallback — EnrollPro is unreachable.”
+- The login response now includes additive `authMode`:
+  `online | offline-grace | break-glass`.
+
+## 5. Tests
+
+`e2e/offline/specs/phase3-teacher-auth.spec.ts` (6/6):
 
 - Never-verified teacher + EnrollPro down → 503.
+- Login screen shows the amber EnrollPro outage banner.
 - EnrollPro accepts → login + `lastEnrollProAuthAt` recorded.
 - EnrollPro rejects → 401 even with a recent local hash.
 - Recently verified teacher + EnrollPro down → offline grace login succeeds.
@@ -86,7 +99,7 @@ logins continue. This is the cost of making EnrollPro authoritative.
 
 ### Gates
 
-- Full offline suite: **19/19 passed**.
+- Full offline suite: **20/20 passed**.
 - Full server suite: **660 passed / 77 skipped, 0 failed**.
 - Typecheck / root build / server build: 0.
 - Lint: **0 errors / 1259 warnings**.

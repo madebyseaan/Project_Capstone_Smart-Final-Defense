@@ -56,6 +56,7 @@ router.post("/login", loginLimiter, validate(loginSchema), async (req: Request, 
     let isValidPassword = false;
     let epAuthResult = null;
     let isEpServiceReachable = false;
+    let authMode: "online" | "offline-grace" | "break-glass" = "online";
 
     // 1. Check local database first (instantly authenticates Developer & local accounts without EnrollPro rejection)
     let localUser = null;
@@ -216,6 +217,7 @@ router.post("/login", loginLimiter, validate(loginSchema), async (req: Request, 
     if (canUseOfflineGrace && localUser) {
       user = localUser;
       isValidPassword = true;
+      authMode = "offline-grace";
       const lastVerified = localUser.lastEnrollProAuthAt?.toISOString() ?? 'unknown';
       logger.warn(
         `[Auth] EnrollPro unreachable — allowing offline grace login for "${maskId(localUser.username)}" (last verified ${lastVerified}).`,
@@ -244,6 +246,7 @@ router.post("/login", loginLimiter, validate(loginSchema), async (req: Request, 
     if (canUseBreakGlass && localUser) {
       user = localUser;
       isValidPassword = true;
+      authMode = "break-glass";
       logger.warn(
         `[Auth] EnrollPro unreachable — allowing break-glass local teacher login for "${maskId(localUser.username)}" (ALLOW_LOCAL_TEACHER_FALLBACK=true).`,
       );
@@ -419,6 +422,7 @@ router.post("/login", loginLimiter, validate(loginSchema), async (req: Request, 
       message: "Login successful",
       token: accessToken,
       refreshToken: refreshRaw,
+      authMode,
       user: {
         id: user.id,
         email: user.email,
