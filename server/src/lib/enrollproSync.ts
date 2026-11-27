@@ -29,6 +29,7 @@ import {
 import { ensureSchoolYearFromEnrollPro } from './schoolYearResolver';
 import { prisma } from './prisma';
 import { logger } from './logger';
+import { resolveSyncPassword } from './syncPassword';
 import bcrypt from 'bcryptjs';
 import { type GradeLevel, AuditAction, AuditSeverity, type Prisma } from '@prisma/client';
 import { broadcastSyncStatus } from './sseManager';
@@ -205,6 +206,12 @@ export async function runEnrollProSync() {
     const usersToUpdate: Array<{ id: string; data: { firstName: string; lastName: string } }> = [];
     const teacherUpserts: Array<{ employeeId: string; userId: string; specialization: string | null }> = [];
 
+    // Resolve once per cycle. When DEFAULT_SYNC_PASSWORD is unset, new accounts
+    // receive a cryptographically random password (never logged) instead of the
+    // legacy "password123" default.
+    const syncPassword = resolveSyncPassword();
+    const syncPasswordHash = await bcrypt.hash(syncPassword.password, 10);
+
     for (const epTeacher of epTeachers) {
       if (!epTeacher.employeeId) continue;
       try {
@@ -217,8 +224,7 @@ export async function runEnrollProSync() {
 
         let targetUserId = existingUser?.id;
         if (!existingUser) {
-          const defaultPassword = await bcrypt.hash(process.env.DEFAULT_SYNC_PASSWORD || 'password123', 10);
-          usersToCreate.push({ username: empId, email: userEmail, password: defaultPassword, role: 'TEACHER', firstName, lastName });
+          usersToCreate.push({ username: empId, email: userEmail, password: syncPasswordHash, role: 'TEACHER', firstName, lastName });
           // Placeholder — will resolve after batch create
           targetUserId = `__pending_user__${empId}`;
         } else {
@@ -236,7 +242,7 @@ export async function runEnrollProSync() {
     // Batch execute: User creates
     if (usersToCreate.length > 0) {
       try {
-        await prisma.user.createMany({ data: usersToCreate, skipDuplicates: true });
+        const createResult = await prisma.user.createMany({ data: usersToCreate, skipDuplicates: true });
         const createdUsers = await prisma.user.findMany({
           where: { username: { in: usersToCreate.map(u => u.username) } },
           select: { id: true, username: true },
@@ -254,6 +260,12 @@ export async function runEnrollProSync() {
         // Add newly created users to lookup Maps
         for (const u of createdUsers) {
           userByUsername.set(u.username, { id: u.id, username: u.username, email: '' });
+        }
+        if (createResult.count > 0 && syncPassword.source === "random") {
+          logger.warn(
+            `[EnrollProSync] DEFAULT_SYNC_PASSWORD is not set — ${createResult.count} new teacher account(s) received random passwords. ` +
+              "Synced teachers should sign in via EnrollPro or have an admin reset their password.",
+          );
         }
         logger.debug(`[EnrollProSync] Batch created ${createdUsers.length} teacher users`);
       } catch (err: any) {

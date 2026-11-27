@@ -2,10 +2,7 @@ import { prisma } from './prisma';
 import { logger } from './logger';
 import { getSyncCircuitBreakerStatus, getUnifiedSyncStatus } from './syncCoordinator';
 import { getAtlasTeachingLoadHealth } from './atlasSync';
-
-const ENROLLPRO_BASE = (process.env.ENROLLPRO_URL ?? process.env.ENROLLPRO_BASE_URL ?? 'https://dev-jegs.buru-degree.ts.net/api').replace(/\/$/, '');
-const ATLAS_BASE = (process.env.ATLAS_URL ?? process.env.ATLAS_BASE_URL ?? 'https://njgrm.buru-degree.ts.net/api/v1').replace(/\/$/, '');
-const AIMS_BASE = (process.env.AIMS_URL ?? process.env.AIMS_BASE_URL ?? 'http://100.92.245.14:5000/api/v1').replace(/\/$/, '');
+import { getAimsBaseUrl, getAtlasBaseUrl, getEnrollProBaseUrl } from '../config/services';
 
 export interface ExternalHealthCheck {
   name: string;
@@ -72,10 +69,24 @@ export async function getSystemHealthSnapshot() {
   const epHeaders = process.env.ENROLLPRO_INTEGRATION_KEY
     ? { 'X-Integration-Key': process.env.ENROLLPRO_INTEGRATION_KEY }
     : undefined;
+  const enrollProBase = getEnrollProBaseUrl();
+  const atlasBase = getAtlasBaseUrl();
+  const aimsBase = getAimsBaseUrl();
+  const aimsHealth: Promise<ExternalHealthCheck> = aimsBase
+    ? pingUrl('AIMS', buildUrl(aimsBase, '/health'))
+    : Promise.resolve({
+        name: 'AIMS',
+        url: '',
+        online: false,
+        httpStatus: null,
+        latencyMs: 0,
+        status: 'DOWN',
+        error: 'AIMS not configured',
+      });
   const [enrollpro, atlas, aims, recentHistory] = await Promise.all([
-    pingUrl('EnrollPro', buildUrl(ENROLLPRO_BASE, '/integration/v1/health'), epHeaders),
-    pingUrl('Atlas', buildUrl(ATLAS_BASE, '/health')),
-    pingUrl('AIMS', buildUrl(AIMS_BASE, '/health')),
+    pingUrl('EnrollPro', buildUrl(enrollProBase, '/integration/v1/health'), epHeaders),
+    pingUrl('Atlas', buildUrl(atlasBase, '/health')),
+    aimsHealth,
     prisma.syncHistory.findMany({
       take: 20,
       orderBy: { createdAt: 'desc' },

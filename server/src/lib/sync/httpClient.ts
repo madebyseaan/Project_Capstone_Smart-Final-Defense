@@ -14,6 +14,7 @@
 import http from 'http';
 import https from 'https';
 import { getAtlasSchoolId, getAtlasSchoolYearId } from '../../config/schoolEnv';
+import { getAtlasBaseUrl } from '../../config/services';
 import { logger } from '../logger';
 import { reportExternalSuccess, reportExternalFailure, isExternalDown } from '../externalState';
 import {
@@ -208,7 +209,7 @@ export async function httpPost(
 // Atlas-specific helpers
 // ---------------------------------------------------------------------------
 
-const ATLAS_BASE = (process.env.ATLAS_URL ?? process.env.ATLAS_BASE_URL ?? 'https://njgrm.buru-degree.ts.net/api/v1').replace(/\/$/, '');
+const ATLAS_BASE = getAtlasBaseUrl();
 const ATLAS_SCHOOL_ID = getAtlasSchoolId();
 
 function atlasAuthHeader(): Record<string, string> {

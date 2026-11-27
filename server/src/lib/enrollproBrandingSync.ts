@@ -19,6 +19,7 @@ import { createHash } from "crypto";
 import { prisma } from "./prisma";
 import { getEnrollProPublicSettings, getEnrollProPublicConfig, getIntegrationV1ActiveTerm, getIntegrationV1ActiveSchoolYear, getEnrollProSchoolYearWithTerms, getEnrollProEffectiveBaseUrl } from "./enrollproClient";
 import { resolveDistrictFallback } from "./schoolIdentityText";
+import { getEnrollProBaseUrl } from "../config/services";
 import { ensureSchoolYearFromEnrollPro, invalidateSchoolYearCache } from "./schoolYearResolver";
 import { broadcastSettingsUpdate } from "./sseManager";
 import { syncActiveYearSnapshot } from "./schoolSettingsSnapshot";
@@ -99,9 +100,7 @@ export async function downloadLogoFromEnrollPro(
     // Resolve the same EnrollPro base the settings were fetched from (DB
     // credentials first, env fallback) so the relative logo path always
     // downloads from the correct host.
-    const base = await getEnrollProEffectiveBaseUrl().catch(
-      () => process.env.ENROLLPRO_BASE_URL ?? "https://dev-jegs.buru-degree.ts.net/api"
-    );
+    const base = await getEnrollProEffectiveBaseUrl().catch(() => getEnrollProBaseUrl());
     const baseHost = base.replace(/\/api$/, "");
     const imageUrl = /^https?:\/\//i.test(logoRelativePath)
       ? logoRelativePath

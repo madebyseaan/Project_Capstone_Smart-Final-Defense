@@ -31,6 +31,7 @@ import registerAimsGradingWeights from './integration-sub/aimsGradingWeights';
 import { serviceAuth } from '../middleware/serviceAuth';
 import { maskId } from '../lib/redact';
 import { buildSf10Records } from '../lib/sf10';
+import { getAtlasBaseUrl } from '../config/services';
 import { parseTermSelector } from '../schemas/atlasSchedule';
 import {
   fetchTeacherDraftSchedule,
@@ -389,12 +390,10 @@ router.get('/students/:studentId/sf10-grades', serviceAuth, handleStudentSf10Gra
 // System Status
 // ---------------------------------------------------------------------------
 
-const ATLAS_BASE = (process.env.ATLAS_URL ?? process.env.ATLAS_BASE_URL ?? 'https://njgrm.buru-degree.ts.net/api/v1').replace(/\/$/, '');
-
 router.get('/status', authenticateToken, async (_req: AuthRequest, res: Response): Promise<void> => {
   const results = await Promise.allSettled([
     checkEnrollProHealth(),
-    fetch(`${ATLAS_BASE}/health`, { signal: AbortSignal.timeout(5000) }).then((r) => r.ok),
+    fetch(`${getAtlasBaseUrl()}/health`, { signal: AbortSignal.timeout(5000) }).then((r) => r.ok),
     checkAimsHealth(),
   ]);
 

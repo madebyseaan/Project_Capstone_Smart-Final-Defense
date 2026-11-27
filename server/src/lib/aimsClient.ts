@@ -10,12 +10,12 @@ import { logger } from './logger';
 import { reportExternalSuccess, reportExternalFailure } from './externalState';
 import { aimsPublicScoresSchema, aimsCourseSummarySchema } from '../schemas/aims';
 import type { AimsPublicScoresPayload } from '../schemas/aims';
+import { getAimsBaseUrl } from '../config/services';
 
 // ---------------------------------------------------------------------------
 // Config
 // ---------------------------------------------------------------------------
 
-const AIMS_BASE = (process.env.AIMS_URL ?? process.env.AIMS_BASE_URL ?? 'http://100.92.245.14:5000/api/v1').replace(/\/$/, '');
 const AIMS_API_KEY = process.env.AIMS_API_KEY ?? '';
 
 // Request-path fast-fail. Background sync (aimsScoreSync) passes explicit opts.
@@ -114,7 +114,11 @@ export interface AimsCourseListOptions {
 // ---------------------------------------------------------------------------
 
 function aimsUrl(path: string): string {
-  return `${AIMS_BASE}${path.startsWith('/') ? path : `/${path}`}`;
+  const base = getAimsBaseUrl();
+  if (!base) {
+    throw new AimsError(503, 'AIMS is not configured (AIMS_URL is unset)');
+  }
+  return `${base}${path.startsWith('/') ? path : `/${path}`}`;
 }
 
 function aimsAuthHeaders(): Record<string, string> {
@@ -140,7 +144,7 @@ function unwrapEnvelope(raw: any, context: string): any {
  * Check if AIMS API key is configured.
  */
 export function isAimsConfigured(): boolean {
-  return AIMS_API_KEY.length > 0;
+  return AIMS_API_KEY.length > 0 && getAimsBaseUrl() !== null;
 }
 
 /**

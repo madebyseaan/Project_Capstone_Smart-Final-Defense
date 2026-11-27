@@ -1,8 +1,7 @@
 import crypto from "crypto";
 import { Request, Response, NextFunction } from "express";
 import { CSRF_COOKIE_OPTIONS } from "../lib/tokens";
-
-const CSRF_SECRET = process.env.CSRF_SECRET || process.env.JWT_SECRET || "csrf-fallback-secret";
+import { getCsrfSecret } from "../lib/csrfSecret";
 
 /**
  * Generates a signed CSRF token (HMAC of timestamp + random nonce).
@@ -12,7 +11,7 @@ export function generateCsrfToken(): string {
   const nonce = crypto.randomBytes(16).toString("hex");
   const timestamp = Date.now().toString();
   const payload = `${timestamp}.${nonce}`;
-  const signature = crypto.createHmac("sha256", CSRF_SECRET).update(payload).digest("hex");
+  const signature = crypto.createHmac("sha256", getCsrfSecret()).update(payload).digest("hex");
   return `${payload}.${signature}`;
 }
 
@@ -25,7 +24,7 @@ function validateCsrfToken(token: string): boolean {
 
   const [timestamp, nonce, signature] = parts;
   const payload = `${timestamp}.${nonce}`;
-  const expectedSignature = crypto.createHmac("sha256", CSRF_SECRET).update(payload).digest("hex");
+  const expectedSignature = crypto.createHmac("sha256", getCsrfSecret()).update(payload).digest("hex");
 
   const sigBuf = Buffer.from(signature);
   const expectedBuf = Buffer.from(expectedSignature);
