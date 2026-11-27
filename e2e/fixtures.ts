@@ -74,6 +74,9 @@ export function collectProblems(page: Page): string[] {
   page.on("console", (m) => {
     if (m.type() === "error") problems.push(`console: ${m.text().slice(0, 160)}`);
   });
+  page.on("pageerror", (err) => {
+    problems.push(`pageerror: ${err.message.slice(0, 160)}`);
+  });
   page.on("response", (r) => {
     if (r.url().includes("/api/") && r.status() >= 400) {
       problems.push(`api ${r.status()}: ${r.url().replace("http://localhost:5173", "")}`);
