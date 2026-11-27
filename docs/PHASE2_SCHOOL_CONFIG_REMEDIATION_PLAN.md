@@ -1,6 +1,6 @@
 # Phase 2 — Remove Single-School Assumptions
 
-Status: **IN PROGRESS**
+Status: **IMPLEMENTED — gates passed (see §5)**
 Created: 2026-11-27
 Scope anchor: `docs/HARDCODED_MICROSERVICE_DATA_FIX_PLAN.md` items **5, 6, 7, 10**
 Branch: `fix/phase2-school-config`
@@ -113,3 +113,43 @@ Out of scope: Phase 3 seed hardening, password audit, schema changes, `.env` edi
 2. Item 6 (district removal, test updates).
 3. Item 10 (frontend guards + rig env).
 4. Full gates and merge.
+
+---
+
+## 5. Execution log (2026-11-27)
+
+Branch `fix/phase2-school-config`, based on `main` after Phase 1 + rig harness.
+
+| Commit | Scope |
+|---|---|
+| `518c359` | Phase 2 plan |
+| `2046070` | remove compiled-in school ID defaults (item 5) |
+| `658bb37` | remove hardcoded district fallbacks (item 6) |
+| `7d2ad39` | configurable zero-based cutover (item 7) |
+| `ba17719` | remove frontend EnrollPro URL fallback (item 10) |
+
+### Gates
+
+- Focused tests (`schoolEnv`, `enrollpro-branding-identity`, `grading-mode`):
+  **25/25 passed**.
+- Full server suite: **654 passed / 77 skipped, 0 failed**
+  (657 before; 3 obsolete district-map tests removed, 2 cutover tests added).
+- `pnpm run typecheck`: 0; root build: 0; server build: 0.
+- `pnpm run lint`: **0 errors / 1259 warnings** (unchanged).
+- Offline rig: **14/14 passed**.
+- Live PM2: `server` online, health 200, no error signatures; settings still
+  return `district=Hinigaran I` (preserved, not guessed) and the configured
+  EnrollPro public URL. Sync cycle completed normally.
+- Contract scans:
+  - no `38`/`1`/`3` school-ID defaults in `schoolEnv.ts`;
+  - no `Hinigaran`/`Pulupandan`/`302651`/`302624`/`300847` in production source;
+  - no `dev-jegs.buru-degree.ts.net` in `src/`;
+  - `2027` remains only as the documented `gradingMode.ts` default and in tests.
+
+### Notes
+
+- `ZERO_BASED_GRADING_START_YEAR` is optional; unset → 2027. Invalid values warn
+  and fall back to 2027.
+- The frontend hides EnrollPro launch/return buttons when the URL is empty; the
+  settings API normally supplies it. The rig pins it to the loopback stub.
+- No schema, migration, or `.env` changes.
