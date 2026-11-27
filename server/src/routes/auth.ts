@@ -71,9 +71,13 @@ router.post("/login", loginLimiter, validate(loginSchema), async (req: Request, 
       });
     }
 
+    let localMatch = false;
     if (localUser) {
-      const localMatch = await bcrypt.compare(password, localUser.password);
-      if (localMatch) {
+      localMatch = await bcrypt.compare(password, localUser.password);
+      // EnrollPro is the password SSOT for teachers. A local teacher hash is only
+      // a break-glass cache (ALLOW_LOCAL_TEACHER_FALLBACK) and is never accepted
+      // as the primary credential. ADMIN/REGISTRAR accounts remain SMART-local.
+      if (localMatch && localUser.role !== "TEACHER") {
         user = localUser;
         isValidPassword = true;
         logger.info(`[Auth] Authenticated local user "${maskId(user.username)}".`);
@@ -194,6 +198,42 @@ router.post("/login", loginLimiter, validate(loginSchema), async (req: Request, 
         isValidPassword = true;
         logger.info(`[Auth] Authenticated & synced user "${maskId(empId)}" (${assignedRole}) via EnrollPro live SSOT.`);
       }
+    }
+
+    // Teacher break-glass: only when EnrollPro is unreachable, never when it is
+    // reachable and rejects the password. Default OFF — EnrollPro is the SSOT.
+    if (
+      !user &&
+      localUser?.role === 'TEACHER' &&
+      localMatch &&
+      !isEpServiceReachable &&
+      process.env.ALLOW_LOCAL_TEACHER_FALLBACK === 'true'
+    ) {
+      user = localUser;
+      isValidPassword = true;
+      logger.warn(
+        `[Auth] EnrollPro unreachable — allowing break-glass local teacher login for "${maskId(localUser.username)}" (ALLOW_LOCAL_TEACHER_FALLBACK=true).`,
+      );
+    }
+
+    if (!user && !isEpServiceReachable) {
+      await createAuditLog(
+        AuditAction.LOGIN,
+        { firstName: email, lastName: null, role: "UNKNOWN" },
+        `Login attempt: ${email}`,
+        "Auth",
+        `Login deferred — EnrollPro auth service unreachable for: ${email}`,
+        ipAddress,
+        AuditSeverity.WARNING,
+        undefined,
+        undefined,
+        "failure"
+      );
+      res.status(503).json({
+        code: "ENROLLPRO_UNAVAILABLE",
+        message: "EnrollPro is unreachable. Please try again shortly.",
+      });
+      return;
     }
 
     // Ensure teacher profile exists if teacher
