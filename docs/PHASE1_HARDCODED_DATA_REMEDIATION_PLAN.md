@@ -602,6 +602,7 @@ Branch `fix/phase1-service-config`, based on `main` @ `0214be7`.
 | `c17ddd4` | warn only when new accounts are created |
 | `be3783a` | warning uses actual `createMany().count` (skipDuplicates-aware) |
 | `c3a98f9` | gate results, checkboxes, and execution log |
+| `9715686` | clean one-line `[FATAL]` exit when service URLs are missing |
 
 ### G0 baseline (recorded before code changes)
 
@@ -634,9 +635,12 @@ Branch `fix/phase1-service-config`, based on `main` @ `0214be7`.
   `pnpm run lint` 0 errors / 1259 warnings (unchanged).
 - Startup smoke matrix:
   - prod + all URLs set → exit 0
-  - prod + EP/ATLAS missing → exit 1, `[FATAL] ENROLLPRO_URL ...`
+  - prod + EP/ATLAS missing → exit 1, one-line `[FATAL] ENROLLPRO_URL ...`
+    (no stack trace after `9715686`)
   - prod + AIMS key set + AIMS URL missing → exit 1, `[FATAL] AIMS_URL ...`
   - prod + AIMS disabled + URL missing → exit 0
+  - Re-ran the full server suite after `9715686`: **657 passed / 77 skipped**,
+    0 failed.
 - Evidence: `artifacts/phase1/g3/`, `artifacts/phase1/g4/`.
 
 ### G6 Playwright
