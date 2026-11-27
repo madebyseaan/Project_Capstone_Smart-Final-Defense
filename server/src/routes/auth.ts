@@ -6,6 +6,7 @@ import { prisma } from "../lib/prisma";
 import { authenticateToken, AuthRequest } from "../middleware/auth";
 import { createAuditLog } from "../lib/audit";
 import { validateEnrollProTeacherCredentials } from "../lib/enrollproClient";
+import { isWithinTeacherOfflineGrace } from "../lib/teacherOfflineGrace";
 import { getCachedEnrollProTeachers } from "../lib/syncCache";
 import { triggerImmediateSync } from "../lib/syncCoordinator";
 import { logger } from "../lib/logger";
@@ -167,6 +168,7 @@ router.post("/login", loginLimiter, validate(loginSchema), async (req: Request, 
               role: assignedRole,
               firstName: epUser.firstName ?? '',
               lastName: epUser.lastName ?? '',
+              lastEnrollProAuthAt: new Date(),
             },
           });
         } else {
@@ -190,6 +192,7 @@ router.post("/login", loginLimiter, validate(loginSchema), async (req: Request, 
               role: assignedRole,
               firstName: epUser.firstName ?? existingUser.firstName,
               lastName: epUser.lastName ?? existingUser.lastName,
+              lastEnrollProAuthAt: new Date(),
               // NOTE: status is NEVER modified here — prune engine or admin owns status
             },
           });
@@ -200,19 +203,60 @@ router.post("/login", loginLimiter, validate(loginSchema), async (req: Request, 
       }
     }
 
-    // Teacher break-glass: only when EnrollPro is unreachable, never when it is
-    // reachable and rejects the password. Default OFF — EnrollPro is the SSOT.
-    if (
+    // Offline resilience: only when EnrollPro is unreachable, never when it is
+    // reachable and rejects the password. A teacher must have verified through
+    // EnrollPro within TEACHER_OFFLINE_GRACE_HOURS (default 24; 0 disables).
+    const canUseOfflineGrace =
       !user &&
       localUser?.role === 'TEACHER' &&
       localMatch &&
       !isEpServiceReachable &&
-      process.env.ALLOW_LOCAL_TEACHER_FALLBACK === 'true'
-    ) {
+      isWithinTeacherOfflineGrace(localUser.lastEnrollProAuthAt);
+
+    if (canUseOfflineGrace && localUser) {
+      user = localUser;
+      isValidPassword = true;
+      const lastVerified = localUser.lastEnrollProAuthAt?.toISOString() ?? 'unknown';
+      logger.warn(
+        `[Auth] EnrollPro unreachable — allowing offline grace login for "${maskId(localUser.username)}" (last verified ${lastVerified}).`,
+      );
+      await createAuditLog(
+        AuditAction.LOGIN,
+        { id: localUser.id, firstName: localUser.firstName, lastName: localUser.lastName, role: localUser.role },
+        `Login (offline grace): ${localUser.username}`,
+        'Auth',
+        `EnrollPro unreachable — offline grace login allowed; last verified ${lastVerified}`,
+        ipAddress,
+        AuditSeverity.WARNING,
+        undefined,
+        { lastEnrollProAuthAt: localUser.lastEnrollProAuthAt?.toISOString() ?? null },
+      );
+    }
+
+    // Emergency break-glass, independent of the grace window. Default OFF.
+    const canUseBreakGlass =
+      !user &&
+      localUser?.role === 'TEACHER' &&
+      localMatch &&
+      !isEpServiceReachable &&
+      process.env.ALLOW_LOCAL_TEACHER_FALLBACK === 'true';
+
+    if (canUseBreakGlass && localUser) {
       user = localUser;
       isValidPassword = true;
       logger.warn(
         `[Auth] EnrollPro unreachable — allowing break-glass local teacher login for "${maskId(localUser.username)}" (ALLOW_LOCAL_TEACHER_FALLBACK=true).`,
+      );
+      await createAuditLog(
+        AuditAction.LOGIN,
+        { id: localUser.id, firstName: localUser.firstName, lastName: localUser.lastName, role: localUser.role },
+        `Login (break-glass): ${localUser.username}`,
+        'Auth',
+        'EnrollPro unreachable — break-glass local teacher login allowed (ALLOW_LOCAL_TEACHER_FALLBACK=true)',
+        ipAddress,
+        AuditSeverity.WARNING,
+        undefined,
+        { breakGlass: true },
       );
     }
 
