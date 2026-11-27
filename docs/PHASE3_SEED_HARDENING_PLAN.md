@@ -115,10 +115,10 @@ deleting users, which violates the FK. The two full-wipe tests now pass
 
 ## 6. Follow-up
 
-- **Teacher login is now EnrollPro-authoritative** — see
-  `docs/AUTH_ENROLLPRO_SSOT_FIX.md`. The 45 local `password123` hashes can no
-  longer authenticate a teacher; resetting them is defense-in-depth, not a
-  login-bypass fix.
+- **Teacher login is now EnrollPro-authoritative** with a 24h offline grace
+  window — see `docs/AUTH_ENROLLPRO_SSOT_FIX.md`. The 45 local `password123`
+  hashes were reset to unique random values; the post-reset audit reports
+  **0 matches**.
 - Keep `DEFAULT_SYNC_PASSWORD` unset unless a shared local password is explicitly
   required.
 - If EnrollPro is down, teacher login returns 503 by design; admins/registrars

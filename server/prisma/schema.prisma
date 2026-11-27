@@ -13,6 +13,7 @@ model User {
   role               Role
   status             UserStatus      @default(ACTIVE)
   enrollproSubject   String?         @unique // EnrollPro SSO subject "ENROLLPRO_USER:<id>" — stable external identity link
+  lastEnrollProAuthAt DateTime?       // last successful EnrollPro password verification (offline grace window)
   atlasSubject       String?         @unique // ATLAS SSO subject "ATLAS_USER:<id>" — stable external identity link
   aimsUserId         String?         @unique // AIMS user UUID from the AIMS -> SMART SSO assertion
   suspendedAt        DateTime?
