@@ -2,43 +2,20 @@
  * schoolEnv.ts
  *
  * Fail-fast environment guards for school-scoped env vars.
- * In development: warns once and returns legacy defaults.
- * In production: throws at first use if vars are unset.
+ * Every deployment must provide its own values. There are no compiled-in
+ * school IDs: a missing value throws immediately so the app can never sync
+ * another school's data.
  */
-
-import { isProduction } from "./env";
-
-// Track which vars we've already warned about (dev mode only)
-const warnedKeys = new Set<string>();
-
-const DEFAULTS: Record<string, string | undefined> = {
-  ENROLLPRO_SCHOOL_YEAR_ID: "38",
-  ATLAS_SCHOOL_ID: "1",
-  ATLAS_SCHOOL_YEAR_ID: "3",
-};
 
 function resolveSchoolVar(name: string): number {
   const raw = process.env[name];
 
   if (raw === undefined || raw === "") {
-    if (isProduction()) {
-      throw new Error(
-        `[FATAL] ${name} is not set. ` +
-        `In production, this env var MUST be provided. ` +
-        `Set it in server/.env or your deployment environment.`
-      );
-    }
-
-    // Dev mode: warn once, return legacy default
-    if (!warnedKeys.has(name)) {
-      warnedKeys.add(name);
-      const defaultVal = DEFAULTS[name] ?? "???";
-      console.warn(
-        `[CONFIG] ${name} not set — using dev default ${defaultVal}. NEVER do this in production.`
-      );
-    }
-
-    return Number(DEFAULTS[name]);
+    throw new Error(
+      `[FATAL] ${name} is not set. ` +
+      `Set it in server/.env for this deployment. ` +
+      `Each school MUST have its own value.`
+    );
   }
 
   const num = Number(raw);

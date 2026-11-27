@@ -18,15 +18,9 @@ describe("schoolEnv helpers", () => {
       expect(getEnrollProSchoolYearId()).toBe(42);
     });
 
-    it("returns default 38 in development when not set", () => {
+    it("throws when not set (no compiled-in school default)", () => {
       delete process.env.ENROLLPRO_SCHOOL_YEAR_ID;
       process.env.NODE_ENV = "development";
-      expect(getEnrollProSchoolYearId()).toBe(38);
-    });
-
-    it("throws in production when not set", () => {
-      delete process.env.ENROLLPRO_SCHOOL_YEAR_ID;
-      process.env.NODE_ENV = "production";
       expect(() => getEnrollProSchoolYearId()).toThrow(/FATAL.*ENROLLPRO_SCHOOL_YEAR_ID/);
     });
 
@@ -42,15 +36,9 @@ describe("schoolEnv helpers", () => {
       expect(getAtlasSchoolId()).toBe(7);
     });
 
-    it("returns default 1 in development when not set", () => {
+    it("throws when not set (no compiled-in school default)", () => {
       delete process.env.ATLAS_SCHOOL_ID;
       process.env.NODE_ENV = "development";
-      expect(getAtlasSchoolId()).toBe(1);
-    });
-
-    it("throws in production when not set", () => {
-      delete process.env.ATLAS_SCHOOL_ID;
-      process.env.NODE_ENV = "production";
       expect(() => getAtlasSchoolId()).toThrow(/FATAL.*ATLAS_SCHOOL_ID/);
     });
   });
@@ -61,15 +49,9 @@ describe("schoolEnv helpers", () => {
       expect(getAtlasSchoolYearId()).toBe(5);
     });
 
-    it("returns default 3 in development when not set", () => {
+    it("throws when not set (no compiled-in school default)", () => {
       delete process.env.ATLAS_SCHOOL_YEAR_ID;
       process.env.NODE_ENV = "development";
-      expect(getAtlasSchoolYearId()).toBe(3);
-    });
-
-    it("throws in production when not set", () => {
-      delete process.env.ATLAS_SCHOOL_YEAR_ID;
-      process.env.NODE_ENV = "production";
       expect(() => getAtlasSchoolYearId()).toThrow(/FATAL.*ATLAS_SCHOOL_YEAR_ID/);
     });
   });

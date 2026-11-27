@@ -1,7 +1,8 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, afterEach } from "vitest";
 import { GradingMode } from "@prisma/client";
 import {
   computeTermGrade,
+  getZeroBasedGradingStartYear,
   lookupTransmutedGrade,
   recommendedModeForSchoolYear,
   roundGrade,
@@ -51,10 +52,42 @@ describe("grading mode math", () => {
     expect(computeTermGrade(0, GradingMode.ZERO_BASED, TABLE)).toBe(60);
   });
 
-  it("recommends zero-based from SY 2027-2028 onward", () => {
+  it("recommends zero-based from SY 2027-2028 onward by default", () => {
     expect(recommendedModeForSchoolYear("2026-2027")).toBe(GradingMode.TRANSMUTED);
     expect(recommendedModeForSchoolYear("2027-2028")).toBe(GradingMode.ZERO_BASED);
     expect(recommendedModeForSchoolYear("2088-2089")).toBe(GradingMode.ZERO_BASED);
     expect(recommendedModeForSchoolYear("not-a-year")).toBe(GradingMode.TRANSMUTED);
+  });
+
+  it("respects a configurable cutover year", () => {
+    expect(recommendedModeForSchoolYear("2029-2030", 2030)).toBe(GradingMode.TRANSMUTED);
+    expect(recommendedModeForSchoolYear("2030-2031", 2030)).toBe(GradingMode.ZERO_BASED);
+    expect(recommendedModeForSchoolYear("2031-2032", 2030)).toBe(GradingMode.ZERO_BASED);
+  });
+});
+
+describe("getZeroBasedGradingStartYear", () => {
+  const ORIGINAL = process.env.ZERO_BASED_GRADING_START_YEAR;
+
+  afterEach(() => {
+    if (ORIGINAL === undefined) delete process.env.ZERO_BASED_GRADING_START_YEAR;
+    else process.env.ZERO_BASED_GRADING_START_YEAR = ORIGINAL;
+  });
+
+  it("defaults to the current policy year", () => {
+    delete process.env.ZERO_BASED_GRADING_START_YEAR;
+    expect(getZeroBasedGradingStartYear()).toBe(2027);
+  });
+
+  it("uses a valid override", () => {
+    process.env.ZERO_BASED_GRADING_START_YEAR = "2030";
+    expect(getZeroBasedGradingStartYear()).toBe(2030);
+  });
+
+  it("falls back on an invalid override", () => {
+    process.env.ZERO_BASED_GRADING_START_YEAR = "not-a-year";
+    expect(getZeroBasedGradingStartYear()).toBe(2027);
+    process.env.ZERO_BASED_GRADING_START_YEAR = "1800";
+    expect(getZeroBasedGradingStartYear()).toBe(2027);
   });
 });

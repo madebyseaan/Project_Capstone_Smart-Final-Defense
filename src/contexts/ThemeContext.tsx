@@ -35,8 +35,6 @@ const defaultColors: ThemeColors = {
   accent: "#6ee7b7", // emerald-300
 };
 
-const DEFAULT_ENROLLPRO_PUBLIC_URL = "https://dev-jegs.buru-degree.ts.net";
-
 const ThemeContext = createContext<ThemeContextType>({
   colors: defaultColors,
   logoUrl: null,
@@ -46,7 +44,7 @@ const ThemeContext = createContext<ThemeContextType>({
   schoolRegion: "",
   schoolId: "",
   currentSchoolYear: "",
-  enrollproPublicUrl: DEFAULT_ENROLLPRO_PUBLIC_URL,
+  enrollproPublicUrl: "",
   atlasSsoStartUrl: "",
   aimsSsoEnabled: false,
   loading: true,
@@ -189,7 +187,7 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
   const [schoolId, setSchoolId] = useState(() => loadCachedTheme()?.schoolId ?? "");
   const [currentSchoolYear, setCurrentSchoolYear] = useState(() => loadCachedTheme()?.currentSchoolYear ?? "");
   const [enrollproPublicUrl, setEnrollproPublicUrl] = useState(
-    () => import.meta.env.VITE_ENROLLPRO_PUBLIC_URL || DEFAULT_ENROLLPRO_PUBLIC_URL,
+    () => import.meta.env.VITE_ENROLLPRO_PUBLIC_URL || "",
   );
   const [atlasSsoStartUrl, setAtlasSsoStartUrl] = useState(
     () => import.meta.env.VITE_ATLAS_SSO_START_URL || "",

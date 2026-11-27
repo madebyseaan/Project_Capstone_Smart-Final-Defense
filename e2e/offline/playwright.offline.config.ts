@@ -16,6 +16,7 @@ const backendEnv = {
   PORT: String(PORT),
   NODE_ENV: "development",
   ENROLLPRO_URL: process.env.ENROLLPRO_URL ?? "http://127.0.0.1:5999/api",
+  ENROLLPRO_PUBLIC_URL: process.env.ENROLLPRO_PUBLIC_URL ?? "http://127.0.0.1:5999",
   ATLAS_URL: process.env.ATLAS_URL ?? "http://127.0.0.1:5998/api/v1",
   AIMS_URL: process.env.AIMS_URL ?? "http://127.0.0.1:5997/api/v1",
   AIMS_API_KEY: process.env.AIMS_API_KEY ?? "rig-test-key",

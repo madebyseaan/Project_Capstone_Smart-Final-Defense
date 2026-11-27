@@ -89,7 +89,7 @@ Work top-to-bottom. Each item is self-contained so it can ship as its own small 
 
 ## P2 — Single-school assumptions
 
-### [ ] 5. Move school-scoped ID defaults out of code
+### [x] 5. Move school-scoped ID defaults out of code
 
 - **Where:** `server/src/config/schoolEnv.ts:14-18`
   (`ENROLLPRO_SCHOOL_YEAR_ID: "38"`, `ATLAS_SCHOOL_ID: "1"`,
@@ -101,7 +101,7 @@ Work top-to-bottom. Each item is self-contained so it can ship as its own small 
   `.env.example` / local env), so code carries no school-specific IDs.
 - **Done when:** No school IDs are compiled into production logic.
 
-### [ ] 6. Move district fallback maps to configuration
+### [x] 6. Move district fallback maps to configuration
 
 - **Where:** `server/src/lib/schoolIdentityText.ts:15-23`
 - **What:** `DISTRICT_BY_SCHOOL_ID` (302651 → Hinigaran I, 302624 → Pulupandan)
@@ -112,7 +112,7 @@ Work top-to-bottom. Each item is self-contained so it can ship as its own small 
   the EnrollPro-provided district and drop the fallback map.
 - **Done when:** Adding a school needs no code edit.
 
-### [ ] 7. Make the grading-mode cutover year configurable
+### [x] 7. Make the grading-mode cutover year configurable
 
 - **Where:** `server/src/lib/gradingMode.ts:59-65`
 - **What:** `startYear >= 2027` means zero-based grading.
@@ -153,7 +153,7 @@ Work top-to-bottom. Each item is self-contained so it can ship as its own small 
 
 ## Frontend
 
-### [ ] 10. Remove the frontend EnrollPro URL fallback
+### [x] 10. Remove the frontend EnrollPro URL fallback
 
 - **Where:** `src/contexts/ThemeContext.tsx:38`
 - **What:** `DEFAULT_ENROLLPRO_PUBLIC_URL = "https://dev-jegs.buru-degree.ts.net"`.

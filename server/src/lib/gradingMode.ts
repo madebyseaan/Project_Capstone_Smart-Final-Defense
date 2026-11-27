@@ -56,9 +56,33 @@ export function computeTermGrade(
   return 60;
 }
 
-export function recommendedModeForSchoolYear(label: string): GradingMode {
+/**
+ * Policy cutover year for zero-based grading. This is a configurable default,
+ * not school data: deployments can override it with
+ * ZERO_BASED_GRADING_START_YEAR without a code change.
+ */
+const DEFAULT_ZERO_BASED_START_YEAR = 2027;
+
+export function getZeroBasedGradingStartYear(): number {
+  const raw = (process.env.ZERO_BASED_GRADING_START_YEAR ?? "").trim();
+  if (!raw) return DEFAULT_ZERO_BASED_START_YEAR;
+
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isFinite(parsed) || parsed < 2000 || parsed > 2100) {
+    logger.warn(
+      `[GradingMode] Invalid ZERO_BASED_GRADING_START_YEAR="${raw}" — using ${DEFAULT_ZERO_BASED_START_YEAR}.`,
+    );
+    return DEFAULT_ZERO_BASED_START_YEAR;
+  }
+  return parsed;
+}
+
+export function recommendedModeForSchoolYear(
+  label: string,
+  zeroBasedStartYear: number = getZeroBasedGradingStartYear(),
+): GradingMode {
   const startYear = Number.parseInt(label.split("-")[0] ?? "", 10);
-  if (Number.isFinite(startYear) && startYear >= 2027) {
+  if (Number.isFinite(startYear) && startYear >= zeroBasedStartYear) {
     return GradingMode.ZERO_BASED;
   }
   return GradingMode.TRANSMUTED;

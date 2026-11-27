@@ -28,13 +28,15 @@ export default function SsoErrorPage() {
         <h1 className="text-lg font-semibold text-foreground">Sign-in could not be completed</h1>
         <p className="text-sm text-muted-foreground">{plainSsoMessage(code)}</p>
         <div className="flex flex-col gap-2 pt-2">
-          <Button
-            onClick={() =>
-              window.location.assign(`${enrollproPublicUrl.replace(/\/+$/, "")}/personnel/login`)
-            }
-          >
-            Return to EnrollPro
-          </Button>
+          {enrollproPublicUrl && (
+            <Button
+              onClick={() =>
+                window.location.assign(`${enrollproPublicUrl.replace(/\/+$/, "")}/personnel/login`)
+              }
+            >
+              Return to EnrollPro
+            </Button>
+          )}
           <Button variant="outline" onClick={() => window.location.assign("/login")}>
             Go to SMART login
           </Button>
