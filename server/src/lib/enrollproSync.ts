@@ -239,13 +239,6 @@ export async function runEnrollProSync() {
       }
     }
 
-    if (usersToCreate.length > 0 && syncPassword.source === "random") {
-      logger.warn(
-        "[EnrollProSync] DEFAULT_SYNC_PASSWORD is not set — new teacher accounts receive random passwords. " +
-          "Synced teachers should sign in via EnrollPro or have an admin reset their password.",
-      );
-    }
-
     // Batch execute: User creates
     if (usersToCreate.length > 0) {
       try {
@@ -267,6 +260,12 @@ export async function runEnrollProSync() {
         // Add newly created users to lookup Maps
         for (const u of createdUsers) {
           userByUsername.set(u.username, { id: u.id, username: u.username, email: '' });
+        }
+        if (createdUsers.length > 0 && syncPassword.source === "random") {
+          logger.warn(
+            `[EnrollProSync] DEFAULT_SYNC_PASSWORD is not set — ${createdUsers.length} new teacher account(s) received random passwords. ` +
+              "Synced teachers should sign in via EnrollPro or have an admin reset their password.",
+          );
         }
         logger.debug(`[EnrollProSync] Batch created ${createdUsers.length} teacher users`);
       } catch (err: any) {
