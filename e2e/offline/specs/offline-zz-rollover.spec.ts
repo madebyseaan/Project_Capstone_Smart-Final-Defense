@@ -1,13 +1,26 @@
 import { test, expect, type Page } from "@playwright/test";
 
 /**
- * S3 — rollover simulation (the safety case).
+ * S3 — rollover guard (the safety case).
  *
- * EnrollPro goes down; while it is down it comes back announcing a NEW active
- * school year. SMART must (a) not serve the old scope after reconnect, and
- * (b) propagate the new year through the existing rollover path.
+ * EnrollPro announces a NEW active school year while the outgoing year still
+ * has unfinalized sections. SMART must fail closed:
+ *  - keep the outgoing year active (locked, not archived)
+ *  - report the rollover as blocked
+ *  - leave the blocker visible in Rollover Status
+ *
+ * The old version of this spec expected SMART to activate the new year even
+ * with an unfinalized section. That contradicts the documented rollover guard
+ * (`locked_not_archived`) and has been failing since the guard landed.
+ *
+ * Convergence after a *finalized* outgoing year needs a finalized fixture and
+ * is tracked as a follow-up.
  */
 const CONTROL = process.env.EP_STUB_CONTROL ?? "http://127.0.0.1:5999";
+const ADMIN = {
+  id: process.env.SMART_TEST_ADMIN_EMAIL ?? "rig.admin@example.test",
+  pw: process.env.SMART_TEST_ADMIN_PASSWORD ?? "RigPass123!",
+};
 const REGISTRAR = {
   id: process.env.SMART_TEST_REGISTRAR_EMAIL ?? "rig.registrar@example.test",
   pw: process.env.SMART_TEST_REGISTRAR_PASSWORD ?? "RigPass123!",
@@ -31,50 +44,71 @@ async function switchStubYear(): Promise<void> {
   expect(res.ok).toBe(true);
 }
 
-async function loginRegistrar(page: Page): Promise<void> {
-  await page.goto("/login/registrar", { waitUntil: "domcontentloaded" });
-  await page.locator("input").nth(0).fill(REGISTRAR.id);
-  await page.locator("input").nth(1).fill(REGISTRAR.pw);
-  await page.locator('button[type="submit"]').first().click();
-  await page.waitForURL((u) => !u.toString().includes("/login"), { timeout: 30_000 });
+async function loginApi(page: Page, creds: { id: string; pw: string }): Promise<string> {
+  const res = await page.request.post("/api/auth/login", {
+    data: { email: creds.id, password: creds.pw },
+  });
+  expect(res.ok(), await res.text()).toBe(true);
+  const body = await res.json();
+  expect(body.token).toBeTruthy();
+  return body.token as string;
 }
 
-test.describe("rollover simulation (S3)", () => {
-  test.setTimeout(180_000);
+/** GET /api/health sets the double-submit CSRF cookie. */
+async function getCsrfToken(page: Page): Promise<string> {
+  await page.request.get("/api/health");
+  const cookies = await page.context().cookies();
+  const token = cookies.find((cookie) => cookie.name === "x-csrf-token")?.value;
+  expect(token).toBeTruthy();
+  return token!;
+}
 
-  test("EP reconnects with a new active year and SMART follows", async ({ page }) => {
+test.describe("rollover guard (S3)", () => {
+  test("EP announces a new year while the outgoing year is unfinalized — SMART blocks it", async ({ page }) => {
     // Baseline: fixture year A is active.
     const before = await (await page.request.get("/api/admin/settings/public")).text();
     expect(before).toContain("2088-2089");
 
-    await loginRegistrar(page);
-
-    // 1. EnrollPro goes down (blackhole).
+    // 1. EnrollPro goes down; while down it announces year B.
     await setMode("hang");
-    await page.goto("/registrar", { waitUntil: "domcontentloaded" });
     await page.waitForTimeout(1200);
-
-    // 2. While down, the next active year is announced.
     await switchStubYear();
     await setMode("online");
 
-    // 3. Breaker cooldown lapses → the next portal load is the recovery probe.
-    await page.waitForTimeout(1600);
-    await page.goto("/registrar", { waitUntil: "domcontentloaded" });
+    // 2. Run one unified sync as admin. This is deterministic — no dependency
+    //    on the 10-minute scheduler or on a page-load recovery probe.
+    const adminToken = await loginApi(page, ADMIN);
+    const csrf = await getCsrfToken(page);
+    const syncRes = await page.request.post("/api/admin/system/sync/run", {
+      headers: { Authorization: `Bearer ${adminToken}`, "x-csrf-token": csrf },
+    });
+    expect(syncRes.ok(), await syncRes.text()).toBe(true);
+    const syncBody = await syncRes.json();
 
-    // 4. SMART must converge on year B (scope invalidation + immediate resync).
-    await expect
-      .poll(
-        async () => {
-          const body = await (await page.request.get("/api/admin/settings/public")).text();
-          return body.includes("2090-2091");
-        },
-        { timeout: 90_000, intervals: [2000] },
-      )
-      .toBe(true);
+    // 3. The guard must report the rollover as blocked, with the reason.
+    expect(syncBody.result.enrollpro?.rolloverBlocked).toBe(true);
+    const errors: string[] = syncBody.result.enrollpro?.errors ?? [];
+    expect(errors.join("\n")).toMatch(/Rollover blocked/i);
+    expect(errors.join("\n")).toMatch(/unfinalized/i);
 
-    // 5. And the old year must no longer be the active scope.
+    // 4. SMART stays on the outgoing year — no partial activation.
     const after = await (await page.request.get("/api/admin/settings/public")).text();
-    expect(after).not.toContain('"currentSchoolYear":"2088-2089"');
+    expect(after).toContain('"currentSchoolYear":"2088-2089"');
+    expect(after).not.toContain('"currentSchoolYear":"2090-2091"');
+
+    // 5. The registrar view agrees on the orientation: the outgoing year is
+    //    still current, and the announced year is the pending/previous one.
+    const registrarToken = await loginApi(page, REGISTRAR);
+    const statusRes = await page.request.get("/api/registrar/rollover-status", {
+      headers: { Authorization: `Bearer ${registrarToken}` },
+    });
+    expect(statusRes.ok()).toBe(true);
+    const status = await statusRes.json();
+    expect(status.currentSY.label).toBe("2088-2089");
+    expect(status.previousYear?.label).toBe("2090-2091");
+  });
+
+  test.afterAll(async () => {
+    await setMode("online");
   });
 });

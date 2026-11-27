@@ -104,7 +104,15 @@ function routes(pathname) {
       };
     case "/api/school-years":
       return { status: 200, body: { schoolYears: [{ id: state.year.id, yearLabel: state.year.label, status: "ACTIVE" }] } };
+    // Media fixtures: no uploaded photos in the rig. Batch returns an empty
+    // item list (the frontend treats missing photos as null); single returns
+    // 404, which the SMART client maps to `signedUrl: null`.
+    case "/api/v1/media/signed-urls":
+      return { status: 200, body: { items: [] } };
     default:
+      if (/^\/api\/v1\/media\/signed-url\//.test(pathname)) {
+        return { status: 404, body: { error: "photo not found" } };
+      }
       if (/^\/api\/integration\/v1\/sections\/\d+\/learners$/.test(pathname)) {
         const roster = [
           { learner: { id: 800001, lrn: "900000000001", firstName: "Rig", middleName: "A", lastName: "LearnerOne", sex: "MALE" }, enrollmentRecordId: 1 },

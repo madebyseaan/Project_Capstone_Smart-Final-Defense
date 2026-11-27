@@ -36,7 +36,10 @@ function run(cmd, args, cwd) {
 }
 
 run("npx", ["prisma", "db", "push", "--accept-data-loss"], SERVER_DIR);
-run("npx", ["ts-node", "--transpile-only", "scripts/wipe.ts"], SERVER_DIR);
+// The rig server's startup creates the SF6 ExcelTemplate, which references a
+// User row. A follow-up wipe that keeps templates would hit that FK, so the rig
+// runs a full wipe (templates included) every time.
+run("npx", ["ts-node", "--transpile-only", "scripts/wipe.ts", "--wipe-templates"], SERVER_DIR);
 run("npx", ["ts-node", "--transpile-only", "scripts/seed-test-base.ts"], SERVER_DIR);
 run("npx", ["ts-node", "--transpile-only", "scripts/seed-offline-fixtures.ts"], SERVER_DIR);
 run("npx", ["playwright", "test", "-c", "e2e/offline/playwright.offline.config.ts", ...process.argv.slice(2)], ROOT);
