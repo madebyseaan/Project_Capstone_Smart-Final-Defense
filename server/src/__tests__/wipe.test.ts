@@ -172,15 +172,14 @@ describe("runWipe", () => {
   });
 
   it("wipes all domain tables and resets SystemSettings", async () => {
-    await runWipeAndRollback({ keepTemplates: true }, async (tx) => {
+    await runWipeAndRollback({ keepTemplates: false }, async (tx) => {
       // Capture pre-wipe credentials so the assertion is environment-independent
       const before = await tx.systemSettings.findUnique({ where: { id: "main" } });
 
-      // Verify all domain tables are empty (ExcelTemplate kept by keepTemplates)
+      // A full wipe includes ExcelTemplate (it references User).
       const counts = await collectCounts(tx);
       for (const { table, count } of counts) {
-        if (table === "ExcelTemplate") continue;
-        expect(count).toBe(0);
+        expect(count, table).toBe(0);
       }
 
       // Verify SystemSettings was reset
@@ -195,14 +194,13 @@ describe("runWipe", () => {
   });
 
   it("is idempotent — running twice succeeds", async () => {
-    await runWipeAndRollback({ keepTemplates: true }, async (tx) => {
+    await runWipeAndRollback({ keepTemplates: false }, async (tx) => {
       // Second run must not throw
-      await runWipe(tx, { keepTemplates: true });
+      await runWipe(tx, { keepTemplates: false });
 
       const counts = await collectCounts(tx);
       for (const { table, count } of counts) {
-        if (table === "ExcelTemplate") continue;
-        expect(count).toBe(0);
+        expect(count, table).toBe(0);
       }
     });
   });
