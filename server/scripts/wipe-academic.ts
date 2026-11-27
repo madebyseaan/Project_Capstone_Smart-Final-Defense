@@ -117,6 +117,7 @@ function parseArgs(argv: string[]): Flags {
       case "-h":
         printUsage();
         process.exit(0);
+        break;
       default:
         console.error(`Unknown flag: ${arg}`);
         printUsage();

@@ -263,13 +263,14 @@ router.post("/eosy/unfinalize", authenticateToken, validate(eosyFinalizeSchema),
   const user = req.user;
   if (!user || user.role !== "REGISTRAR") { res.status(403).json({ message: "Access denied. Registrar only." }); return; }
   try {
-    const { sectionId, schoolYear } = req.body;
+    const { sectionId, schoolYear, force } = req.body;
 
     const result = await withSectionLock(`eosy:${sectionId}:${schoolYear}`, () =>
       unfinalizeSectionEosy({
         sectionId,
         schoolYear,
         actor: { id: user.id, name: user.username, role: user.role },
+        force,
       }),
     );
 

@@ -1,6 +1,7 @@
 import { memo } from "react";
-import { FlaskConical, Clock, Calendar } from "lucide-react";
+import { FlaskConical, Clock, Calendar, CheckCircle2, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { useTheme } from "@/contexts/ThemeContext";
 import {
   RegistrarModal,
@@ -62,10 +63,31 @@ function CompleteRemedialDialogBase({
       title="Complete Remedial"
       description="Save all marks and complete remedial for this learner."
       size="lg"
-      confirmLabel="Save & Complete"
-      confirmDisabled={!isValid}
-      loading={saving}
-      onConfirm={() => onConfirm(student)}
+      footer={
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button
+            variant="outline"
+            className="rounded-xl"
+            onClick={() => onOpenChange(false)}
+            disabled={saving}
+          >
+            Cancel
+          </Button>
+          <Button
+            className="rounded-xl"
+            style={{ backgroundColor: colors.primary, color: "white" }}
+            disabled={saving || !isValid}
+            onClick={() => onConfirm(student)}
+          >
+            {saving ? (
+              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 mr-2" />
+            )}
+            Save &amp; Complete
+          </Button>
+        </div>
+      }
     >
       <div className="space-y-4 sm:space-y-5">
         {/* Student identity grid */}

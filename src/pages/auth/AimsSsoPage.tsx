@@ -58,6 +58,18 @@ function safeRedirect(value: unknown, portal: Portal): string {
   return defaultDestination(portal);
 }
 
+const PORTALS: Portal[] = ["admin", "teacher", "registrar"];
+
+function clearSmartSessions(): void {
+  for (const portal of PORTALS) {
+    sessionStorage.removeItem(`user_${portal}`);
+    sessionStorage.removeItem(`token_${portal}`);
+    sessionStorage.removeItem(`refreshToken_${portal}`);
+  }
+  sessionStorage.removeItem("user");
+  sessionStorage.removeItem("token");
+}
+
 export default function AimsSsoPage() {
   const startedRef = useRef(false);
   const [loading, setLoading] = useState(true);
@@ -69,7 +81,9 @@ export default function AimsSsoPage() {
     if (startedRef.current) return;
     startedRef.current = true;
 
-    const signInCode = new URLSearchParams(window.location.search).get("code");
+    const params = new URLSearchParams(window.location.search);
+    const signInCode = params.get("code");
+    const switchSession = params.get("switch") === "1";
     if (!signInCode) {
       setLoading(false);
       setCode("INVALID_CODE");
@@ -93,18 +107,24 @@ export default function AimsSsoPage() {
           return;
         }
 
-        const existingRaw = sessionStorage.getItem(`user_${portal}`);
-        if (existingRaw) {
-          try {
-            const existing = JSON.parse(existingRaw) as { id?: string };
-            if (existing?.id && existing.id !== user.id) {
-              setLoading(false);
-              setCode("ACCOUNT_SWITCH_BLOCKED");
-              setMessage("A different user is already signed in to this SMART portal. Sign out of that portal first, then start again from AIMS.");
-              return;
+        if (switchSession) {
+          // Explicit AIMS launch intent: replace any existing SMART session.
+          clearSmartSessions();
+        } else {
+          // CSRF guard for unsolicited bare-code links.
+          const existingRaw = sessionStorage.getItem(`user_${portal}`);
+          if (existingRaw) {
+            try {
+              const existing = JSON.parse(existingRaw) as { id?: string };
+              if (existing?.id && existing.id !== user.id) {
+                setLoading(false);
+                setCode("ACCOUNT_SWITCH_BLOCKED");
+                setMessage("A different user is already signed in to this SMART portal. Sign out of that portal first, then start again from AIMS.");
+                return;
+              }
+            } catch {
+              // Ignore malformed legacy storage and replace it below.
             }
-          } catch {
-            // Ignore malformed legacy storage and replace it below.
           }
         }
 

@@ -2017,8 +2017,8 @@ export const registrarApi = {
   finalizeEosySection: (sectionId: string, schoolYear: string) =>
     api.post("/registrar/eosy/finalize", { sectionId, schoolYear }),
 
-  unfinalizeEosySection: (sectionId: string, schoolYear: string) =>
-    api.post("/registrar/eosy/unfinalize", { sectionId, schoolYear }),
+  unfinalizeEosySection: (sectionId: string, schoolYear: string, force = false) =>
+    api.post("/registrar/eosy/unfinalize", { sectionId, schoolYear, force }),
 
   unfinalizeAllEosySections: (schoolYear: string) =>
     api.post<{
@@ -2315,6 +2315,7 @@ export interface AdminAuditLog {
   username?: string | null;
   target: string;
   targetType: string;
+  targetId?: string | null;
   details: string;
   ipAddress?: string;
   browser?: string;
@@ -2411,7 +2412,42 @@ export interface AuditLogResponse {
     today?: number;
     failed?: number;
     uniqueDevices?: number;
+    gradeChanges?: number;
+    activeStaff?: number;
   };
+}
+
+export interface AuditLogQuery {
+  action?: string;
+  severity?: string;
+  network?: string;
+  deviceType?: string;
+  outcome?: string;
+  userId?: string;
+  userRole?: string;
+  targetType?: string;
+  category?: string;
+  from?: string;
+  to?: string;
+  search?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface AuditActorSummary {
+  userId: string;
+  name: string;
+  role: string;
+  employeeId?: string | null;
+  total: number;
+  gradeChanges: number;
+  critical: number;
+  lastActiveAt: string;
+}
+
+export interface AuditLogFacets {
+  actors: AuditActorSummary[];
+  targetTypes: Array<{ targetType: string; count: number }>;
 }
 
 export interface SystemSettings {
@@ -2693,10 +2729,13 @@ export const adminApi = {
   deleteUser: (id: string) => api.delete<{ message: string }>(`/admin/users/${id}`),
 
   // Audit Logs
-  getLogs: (params?: { action?: string; severity?: string; network?: string; deviceType?: string; outcome?: string; from?: string; to?: string; search?: string; limit?: number; offset?: number }) =>
+  getLogs: (params?: AuditLogQuery) =>
     api.get<AuditLogResponse>("/admin/logs", { params }),
 
-  exportLogs: () => api.get("/admin/logs/export", { responseType: "blob" }),
+  getLogFacets: () => api.get<AuditLogFacets>("/admin/logs/facets"),
+
+  exportLogs: (params?: AuditLogQuery) =>
+    api.get("/admin/logs/export", { params, responseType: "blob" }),
 
   // System Settings
   getSettings: () => api.get<{ settings: SystemSettings; termLabels: TermLabels }>("/admin/settings"),
@@ -2847,7 +2886,7 @@ export const adminApi = {
 
   // ─── Per-Subject Weight Overrides ────────────────────────────────────────
   getSubjectWeights: () =>
-    api.get<Array<{ id: string; code: string; name: string; type: string; writtenWorkWeight: number | null; perfTaskWeight: number | null; quarterlyAssessWeight: number | null; hasOverride: boolean }>>("/admin/subject-weights"),
+    api.get<Array<{ id: string; code: string; name: string; type: string; gradeLevels: string[]; writtenWorkWeight: number | null; perfTaskWeight: number | null; quarterlyAssessWeight: number | null; hasOverride: boolean }>>("/admin/subject-weights"),
 
   updateSubjectWeight: (subjectId: string, weights: { writtenWorkWeight: number; perfTaskWeight: number; quarterlyAssessWeight: number }) =>
     api.put<{ id: string }>(`/admin/subject-weights/${subjectId}`, weights),

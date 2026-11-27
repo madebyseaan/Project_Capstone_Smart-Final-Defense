@@ -11,6 +11,12 @@
 export const MIN_GRADE_SCORE = 0;
 export const MAX_GRADE_SCORE = 100;
 
+/**
+ * Marks demo prior-school records written by the dev seeder so "Clear Demo
+ * Data" can remove them without touching registrar-entered records.
+ */
+export const SEEDED_PRIOR_RECORD_MARKER = "[seeded demo prior-school record]";
+
 export interface ExternalTerm {
   label: string;
   value: number;

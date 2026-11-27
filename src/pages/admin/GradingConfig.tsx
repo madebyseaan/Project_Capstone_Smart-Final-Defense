@@ -29,6 +29,51 @@ import { SubjectWeightsPanel } from "./components/SubjectWeightsPanel";
 
 const SHOW_TERM_LABELS = false;
 
+function WeightInput({
+  id,
+  value,
+  onValueChange,
+}: {
+  id: string;
+  value: number;
+  onValueChange: (value: number) => void;
+}) {
+  const [text, setText] = useState(() => String(value));
+  const [prevValue, setPrevValue] = useState(value);
+
+  if (value !== prevValue) {
+    setPrevValue(value);
+    if ((parseInt(text, 10) || 0) !== value) {
+      setText(String(value));
+    }
+  }
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const digits = e.target.value
+      .replace(/\D/g, "")
+      .replace(/^0+(?=\d)/, "")
+      .slice(0, 3);
+    setText(digits);
+    onValueChange(Math.min(100, parseInt(digits, 10) || 0));
+  };
+
+  return (
+    <div className="relative">
+      <Input
+        id={id}
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        value={text}
+        onChange={handleChange}
+        onBlur={() => setText(String(parseInt(text, 10) || 0))}
+        className="pr-9 text-xl font-bold border-border rounded-xl h-12"
+      />
+      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground font-semibold text-sm">%</span>
+    </div>
+  );
+}
+
 const subjectTypeInfo: Record<string, { label: string; subjects: string[]; icon: React.ElementType; defaultWeights: string; groupWith?: string; followsNote?: string }> = {
   CORE: {
     label: "Core Academic Subjects",
@@ -117,9 +162,8 @@ export default function GradingConfig() {
   const handleWeightChange = (
     subjectType: string,
     field: "writtenWorkWeight" | "performanceTaskWeight" | "quarterlyAssessWeight",
-    value: string
+    numValue: number
   ) => {
-    const numValue = parseInt(value) || 0;
     setConfigs((prev) =>
       prev.map((c) => {
         if (c.subjectType === subjectType) {
@@ -457,18 +501,11 @@ export default function GradingConfig() {
                     <Label htmlFor={`${config.id}-ww`} className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
                       Written Work (WW)
                     </Label>
-                    <div className="relative">
-                      <Input
-                        id={`${config.id}-ww`}
-                        type="number"
-                        min="0"
-                        max="100"
-                        value={config.writtenWorkWeight}
-                        onChange={(e) => handleWeightChange(config.subjectType, "writtenWorkWeight", e.target.value)}
-                        className="pr-9 text-xl font-bold border-border rounded-xl h-12"
-                      />
-                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground font-semibold text-sm">%</span>
-                    </div>
+                    <WeightInput
+                      id={`${config.id}-ww`}
+                      value={config.writtenWorkWeight}
+                      onValueChange={(v) => handleWeightChange(config.subjectType, "writtenWorkWeight", v)}
+                    />
                     <p className="text-xs text-muted-foreground">Quizzes, unit tests, essays</p>
                   </div>
 
@@ -476,18 +513,11 @@ export default function GradingConfig() {
                     <Label htmlFor={`${config.id}-pt`} className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
                       Performance Task (PT)
                     </Label>
-                    <div className="relative">
-                      <Input
-                        id={`${config.id}-pt`}
-                        type="number"
-                        min="0"
-                        max="100"
-                        value={config.performanceTaskWeight}
-                        onChange={(e) => handleWeightChange(config.subjectType, "performanceTaskWeight", e.target.value)}
-                        className="pr-9 text-xl font-bold border-border rounded-xl h-12"
-                      />
-                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground font-semibold text-sm">%</span>
-                    </div>
+                    <WeightInput
+                      id={`${config.id}-pt`}
+                      value={config.performanceTaskWeight}
+                      onValueChange={(v) => handleWeightChange(config.subjectType, "performanceTaskWeight", v)}
+                    />
                     <p className="text-xs text-muted-foreground">Projects, performances, outputs</p>
                   </div>
 
@@ -495,18 +525,11 @@ export default function GradingConfig() {
                     <Label htmlFor={`${config.id}-TE`} className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
                       Term Examination (TE)
                     </Label>
-                    <div className="relative">
-                      <Input
-                        id={`${config.id}-TE`}
-                        type="number"
-                        min="0"
-                        max="100"
-                        value={config.quarterlyAssessWeight}
-                        onChange={(e) => handleWeightChange(config.subjectType, "quarterlyAssessWeight", e.target.value)}
-                        className="pr-9 text-xl font-bold border-border rounded-xl h-12"
-                      />
-                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground font-semibold text-sm">%</span>
-                    </div>
+                    <WeightInput
+                      id={`${config.id}-TE`}
+                      value={config.quarterlyAssessWeight}
+                      onValueChange={(v) => handleWeightChange(config.subjectType, "quarterlyAssessWeight", v)}
+                    />
                     <p className="text-xs text-muted-foreground">ST1 30% · ST2 30% · TE 40%</p>
                   </div>
                 </div>

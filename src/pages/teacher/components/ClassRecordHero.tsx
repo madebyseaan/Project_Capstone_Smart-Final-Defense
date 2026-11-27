@@ -163,7 +163,7 @@ export function ClassRecordHero({
             </Badge>
 
             <Badge className="bg-primary/10 text-primary border-primary/20 text-[11px] font-bold px-2.5 py-0.5 rounded-md">
-              Weights: WW {activeWeights.ww}% · PT {activeWeights.pt}% · QA {activeWeights.qa}%
+              Weights: WW {activeWeights.ww}% · PT {activeWeights.pt}% · TE {activeWeights.qa}%
             </Badge>
 
             {effectiveWeightsSource === "subject-override" && (

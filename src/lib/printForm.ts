@@ -33,7 +33,9 @@ export function printForm(
       @page { size: A4 ${options.orientation ?? "portrait"}; margin: 10mm 8mm; }
       body > *:not(.sf-print-container) { display: none !important; }
       .sf-print-container { display: block !important; width: 100% !important; }
-      .sf-print-container .print-form { box-shadow: none !important; margin: 0 !important; padding: 4mm !important; border: none !important; width: 100% !important; max-width: none !important; page-break-after: always !important; }
+      .sf-print-container .print-form { box-shadow: none !important; margin: 0 !important; padding: 4mm !important; border: none !important; width: 100% !important; max-width: none !important; }
+      .sf-print-container .print-form:not(:last-child) { page-break-after: always !important; }
+      .sf-print-container .overflow-x-auto { overflow: visible !important; }
       .sf-print-container img { max-width: 56px !important; max-height: 56px !important; object-fit: contain !important; }
       .sf-print-container * { font-size: 9pt !important; line-height: 1.3 !important; }
       .sf-print-container h1 { font-size: 11pt !important; font-weight: bold !important; }

@@ -411,29 +411,51 @@ export default function EOSYFinalization() {
     });
   };
 
+  const requestUnfinalizeEosy = async (force: boolean) => {
+    if (!localSection || !selectedSyLabel) return;
+    setEosyUnfinalizing(true);
+    try {
+      const res = await registrarApi.unfinalizeEosySection(localSection.id, selectedSyLabel, force);
+      toast.success(res.data?.message ?? "EOSY unfinalized");
+      void loadSmartPromotion(localSection.id, selectedSyLabel);
+      void loadAllTermStatus(localSection.id, selectedSyLabel);
+      await loadFinalizationStatus(selectedSyLabel);
+      void loadLocalSections(selectedSyLabel);
+    } catch (err: any) {
+      const data = err?.response?.data;
+      // 409 HAS_COMPLETED_REMEDIAL: offer an explicit forced unfinalize. The
+      // backend deletes the completed remedial rows along with the snapshots.
+      if (err?.response?.status === 409 && (data?.completedCount ?? 0) > 0 && !force) {
+        setConfirmDialog({
+          open: true,
+          title: "Completed remedial records will be deleted",
+          description: `${data.message} Unfinalizing also deletes these records and clears every learner's promotion status. Continue?`,
+          confirmLabel: "Delete and unfinalize",
+          variant: "danger",
+          onConfirm: async () => {
+            setConfirmDialog((prev) => ({ ...prev, open: false }));
+            await requestUnfinalizeEosy(true);
+          },
+        });
+      } else {
+        toast.error(data?.message ?? "Failed to unfinalize EOSY");
+      }
+    } finally {
+      setEosyUnfinalizing(false);
+    }
+  };
+
   const handleUnfinalizeEosy = async () => {
     if (!localSection || !selectedSyLabel || eosyUnfinalizing) return;
     setConfirmDialog({
       open: true,
       title: "Unfinalize EOSY?",
-      description: `This deletes EOSY promotion snapshots and clears promotion status for ${epSection?.name} (${selectedSyLabel}). Grade rows and term finalization are not changed. This is blocked if any remedial record is completed.`,
+      description: `This deletes EOSY promotion snapshots and clears promotion status for ${epSection?.name} (${selectedSyLabel}). Grade rows and term finalization are not changed.`,
       confirmLabel: "Unfinalize EOSY",
       variant: "danger",
       onConfirm: async () => {
         setConfirmDialog((prev) => ({ ...prev, open: false }));
-        setEosyUnfinalizing(true);
-        setEosyMessage(null);
-        try {
-          const res = await registrarApi.unfinalizeEosySection(localSection.id, selectedSyLabel);
-          setEosyMessage(res.data?.message ?? "EOSY unfinalized");
-          void loadSmartPromotion(localSection.id, selectedSyLabel);
-          void loadAllTermStatus(localSection.id, selectedSyLabel);
-        } catch (err: any) {
-          setEosyMessage(err?.response?.data?.message ?? "Failed to unfinalize EOSY");
-        } finally {
-          setEosyUnfinalizing(false);
-          setTimeout(() => setEosyMessage(null), 8000);
-        }
+        await requestUnfinalizeEosy(false);
       },
     });
   };

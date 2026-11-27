@@ -1,29 +1,24 @@
-import { useState, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
   AlertTriangle,
   Calendar,
   Clock,
   Download,
+  GraduationCap,
   Loader2,
-  LogIn,
-  Monitor,
   RefreshCw,
+  ShieldAlert,
+  Users,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Card } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { adminApi, getPortalToken } from "@/lib/api";
-import type { AdminAuditLog } from "@/lib/api";
+import type { AdminAuditLog, AuditActorSummary, AuditLogFacets, AuditLogQuery } from "@/lib/api";
 import { useTheme } from "@/contexts/ThemeContext";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { SearchInput } from "@/components/layout/SearchInput";
 import { StatCard } from "@/components/layout/StatCard";
 import { DataTable, Dash, usePagination } from "@/components/data-table";
 import type { TableColumn } from "@/components/data-table";
@@ -32,24 +27,91 @@ import { AuditLogDetailDialog } from "./components/AuditLogDetailDialog";
 import {
   actionIcons,
   actionLabels,
+  avatarInitials,
+  CategoryBadge,
   defaultActionIcon,
   deviceTypeIcon,
   formatExactDate,
   formatRelative,
+  formatRole,
   NetworkBadge,
   OutcomeBadge,
+  resolveAuditCategory,
   SeverityBadge,
 } from "./components/auditHelpers";
+import {
+  AuditFilterBar,
+  countActiveAuditFilters,
+  defaultAuditFilters,
+  periodStart,
+} from "./components/AuditFilterBar";
+import type { AuditFilters } from "./components/AuditFilterBar";
+import { AuditStaffActivity } from "./components/AuditStaffActivity";
 
-function avatarInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "?";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+const GRADE_TARGET_TYPES = new Set(["Grade", "Grades"]);
+const NON_GRADE_MUTATION_PREFIXES = [
+  "E-Class-Record Export",
+  "AIMS Course Link",
+  "AIMS Course Unlink",
+];
+
+function isGradeMutation(log: AdminAuditLog): boolean {
+  if (!GRADE_TARGET_TYPES.has(log.targetType ?? "")) return false;
+  return !NON_GRADE_MUTATION_PREFIXES.some((prefix) => (log.target ?? "").startsWith(prefix));
+}
+
+function buildLogQuery(filters: AuditFilters): AuditLogQuery {
+  return {
+    action: filters.action !== "all" ? filters.action : undefined,
+    severity: filters.severity !== "all" ? filters.severity : undefined,
+    network: filters.network !== "all" ? filters.network : undefined,
+    deviceType: filters.deviceType !== "all" ? filters.deviceType : undefined,
+    outcome: filters.outcome !== "all" ? filters.outcome : undefined,
+    userId: filters.actorId !== "all" ? filters.actorId : undefined,
+    category: filters.category !== "all" ? filters.category : undefined,
+    from: periodStart(filters.period),
+    search: filters.search.trim() || undefined,
+    limit: 100,
+  };
+}
+
+function logMatchesFilters(log: AdminAuditLog, filters: AuditFilters): boolean {
+  if (filters.action !== "all" && log.action !== filters.action) return false;
+  if (filters.severity !== "all" && log.severity !== filters.severity) return false;
+  if (filters.network !== "all" && log.network !== filters.network) return false;
+  if (filters.deviceType !== "all" && log.deviceType !== filters.deviceType) return false;
+  if (filters.outcome !== "all" && log.outcome !== filters.outcome) return false;
+  if (filters.actorId !== "all" && log.userId !== filters.actorId) return false;
+  if (filters.category !== "all" && resolveAuditCategory(log.targetType) !== filters.category) return false;
+
+  const from = periodStart(filters.period);
+  if (from && log.createdAt) {
+    if (new Date(log.createdAt).getTime() < new Date(from).getTime()) return false;
+  }
+
+  const term = filters.search.trim().toLowerCase();
+  if (term) {
+    const searchable = [
+      log.user,
+      log.username,
+      log.target,
+      log.targetType,
+      log.details,
+      log.ipAddress,
+      log.browser,
+      log.os,
+      log.network,
+    ];
+    if (!searchable.some((value) => value?.toLowerCase().includes(term))) return false;
+  }
+
+  return true;
 }
 
 export default function AuditLogs() {
   const [logs, setLogs] = useState<AdminAuditLog[]>([]);
+  const [facets, setFacets] = useState<AuditLogFacets>({ actors: [], targetTypes: [] });
+  const [total, setTotal] = useState(0);
   const { colors } = useTheme();
   const [counts, setCounts] = useState({
     total: 0,
@@ -58,34 +120,31 @@ export default function AuditLogs() {
     uniqueDevices: 0,
     logins: 0,
     critical: 0,
+    gradeChanges: 0,
+    activeStaff: 0,
   });
   const [loading, setLoading] = useState(true);
+  const [facetsLoading, setFacetsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedAction, setSelectedAction] = useState("all");
-  const [selectedSeverity, setSelectedSeverity] = useState("all");
-  const [selectedNetwork, setSelectedNetwork] = useState("all");
-  const [selectedDevice, setSelectedDevice] = useState("all");
-  const [selectedOutcome, setSelectedOutcome] = useState("all");
+  const [filters, setFilters] = useState<AuditFilters>(defaultAuditFilters);
+  const [view, setView] = useState<"feed" | "staff">("feed");
   const [exporting, setExporting] = useState(false);
   const [liveCount, setLiveCount] = useState(0);
   const [selectedLog, setSelectedLog] = useState<AdminAuditLog | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const eventSourceRef = useRef<EventSource | null>(null);
+  const filtersRef = useRef(filters);
 
-  const fetchLogs = async () => {
+  useEffect(() => {
+    filtersRef.current = filters;
+  }, [filters]);
+
+  const fetchLogs = useCallback(async () => {
     try {
       setLoading(true);
-      const response = await adminApi.getLogs({
-        action: selectedAction !== "all" ? selectedAction : undefined,
-        severity: selectedSeverity !== "all" ? selectedSeverity : undefined,
-        network: selectedNetwork !== "all" ? selectedNetwork : undefined,
-        deviceType: selectedDevice !== "all" ? selectedDevice : undefined,
-        outcome: selectedOutcome !== "all" ? selectedOutcome : undefined,
-        search: searchQuery || undefined,
-        limit: 100,
-      });
+      const response = await adminApi.getLogs(buildLogQuery(filters));
       setLogs(response.data.logs);
+      setTotal(response.data.total);
       setCounts({
         total: response.data.counts.total,
         today: response.data.counts.today ?? 0,
@@ -93,6 +152,8 @@ export default function AuditLogs() {
         uniqueDevices: response.data.counts.uniqueDevices ?? 0,
         logins: response.data.counts.logins,
         critical: response.data.counts.critical,
+        gradeChanges: response.data.counts.gradeChanges ?? 0,
+        activeStaff: response.data.counts.activeStaff ?? 0,
       });
       setError(null);
     } catch (err) {
@@ -101,21 +162,36 @@ export default function AuditLogs() {
     } finally {
       setLoading(false);
     }
+  }, [filters]);
+
+  const fetchFacets = useCallback(async (showLoading = false) => {
+    if (showLoading) setFacetsLoading(true);
+    try {
+      const response = await adminApi.getLogFacets();
+      setFacets(response.data);
+    } catch (err) {
+      console.error("Failed to fetch audit facets:", err);
+    } finally {
+      setFacetsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(fetchLogs, filters.search.trim() ? 300 : 0);
+    return () => clearTimeout(timer);
+  }, [fetchLogs, filters.search]);
+
+  useEffect(() => {
+    fetchFacets(true);
+  }, [fetchFacets]);
+
+  const refreshAll = () => {
+    fetchLogs();
+    fetchFacets();
   };
 
-  useEffect(() => {
-    fetchLogs();
-  }, [selectedAction, selectedSeverity, selectedNetwork, selectedDevice, selectedOutcome]);
-
-  // Debounced search
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      fetchLogs();
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [searchQuery]);
-
-  // SSE real-time stream
+  // SSE real-time stream. Filters are read from a ref so typing in the search
+  // box does not reconnect the stream.
   useEffect(() => {
     const token = getPortalToken();
     if (!token) return;
@@ -134,29 +210,18 @@ export default function AuditLogs() {
 
       es.onmessage = (event) => {
         const newLog: AdminAuditLog = JSON.parse(event.data);
-        setLogs((prev) => {
-          // Only prepend if not filtered out by current filters
-          const actionMatch = selectedAction === "all" || newLog.action === selectedAction;
-          const severityMatch = selectedSeverity === "all" || newLog.severity === selectedSeverity;
-          const networkMatch = selectedNetwork === "all" || newLog.network === selectedNetwork;
-          const deviceMatch = selectedDevice === "all" || newLog.deviceType === selectedDevice;
-          const outcomeMatch = selectedOutcome === "all" || newLog.outcome === selectedOutcome;
-          const searchMatch = !searchQuery ||
-            newLog.user?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            newLog.target?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            newLog.details?.toLowerCase().includes(searchQuery.toLowerCase());
-          if (actionMatch && severityMatch && networkMatch && deviceMatch && outcomeMatch && searchMatch) {
-            return [newLog, ...prev];
-          }
-          return prev;
-        });
+        if (logMatchesFilters(newLog, filtersRef.current)) {
+          setLogs((prev) => [newLog, ...prev].slice(0, 100));
+          setTotal((prev) => prev + 1);
+        }
         setCounts((prev) => ({
           ...prev,
           total: prev.total + 1,
           today: prev.today + 1,
           failed: newLog.outcome === "failure" ? prev.failed + 1 : prev.failed,
-          logins: (newLog.action === "login" || newLog.action === "logout") ? prev.logins + 1 : prev.logins,
+          logins: newLog.action === "login" || newLog.action === "logout" ? prev.logins + 1 : prev.logins,
           critical: newLog.severity === "critical" ? prev.critical + 1 : prev.critical,
+          gradeChanges: isGradeMutation(newLog) ? prev.gradeChanges + 1 : prev.gradeChanges,
         }));
         setLiveCount((n) => n + 1);
       };
@@ -185,12 +250,25 @@ export default function AuditLogs() {
       es?.close();
       eventSourceRef.current = null;
     };
-  }, [selectedAction, selectedSeverity, selectedNetwork, selectedDevice, selectedOutcome, searchQuery]);
+  }, []);
+
+  const handleFiltersChange = (patch: Partial<AuditFilters>) => {
+    setFilters((prev) => ({ ...prev, ...patch }));
+  };
+
+  const handleResetFilters = () => {
+    setFilters(defaultAuditFilters);
+  };
+
+  const handleSelectActor = (actor: AuditActorSummary) => {
+    setFilters((prev) => ({ ...prev, actorId: actor.userId }));
+    setView("feed");
+  };
 
   const handleExport = async () => {
     try {
       setExporting(true);
-      const response = await adminApi.exportLogs();
+      const response = await adminApi.exportLogs(buildLogQuery(filters));
       const blob = new Blob([response.data as BlobPart], { type: "text/csv" });
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -214,6 +292,8 @@ export default function AuditLogs() {
   };
 
   const pagination = usePagination({ totalRows: logs.length });
+  const selectedActor = facets.actors.find((actor) => actor.userId === filters.actorId);
+  const activeFilterCount = countActiveAuditFilters(filters);
 
   const actionBadge = (action: string) => {
     const icon = actionIcons[action] || defaultActionIcon;
@@ -252,7 +332,7 @@ export default function AuditLogs() {
     },
     {
       key: "user",
-      header: "User",
+      header: "Who",
       skeleton: "avatar",
       cell: (log) => (
         <div className="flex items-center gap-2.5">
@@ -263,26 +343,34 @@ export default function AuditLogs() {
             {avatarInitials(log.user || "?")}
           </div>
           <div className="min-w-0">
-            <p className="font-semibold text-sm text-foreground truncate">{log.user}</p>
-            <p className="text-xs text-muted-foreground">{log.userRole}</p>
+            <p className="font-semibold text-sm text-foreground truncate max-w-[180px]">{log.user}</p>
+            <p className="text-xs text-muted-foreground">{formatRole(log.userRole)}</p>
           </div>
         </div>
       ),
     },
     {
       key: "what",
-      header: "What Happened",
+      header: "What happened",
       skeleton: "name",
+      className: "whitespace-normal min-w-[280px] max-w-[420px]",
       cell: (log) => (
-        <div className="min-w-0">
-          <p className="text-sm text-foreground truncate max-w-[220px]" title={log.target}>{log.target}</p>
-          <p className="text-xs text-muted-foreground truncate max-w-[220px]" title={log.details}>{log.details}</p>
+        <div className="min-w-0 space-y-1.5">
+          <CategoryBadge targetType={log.targetType} />
+          <p className="text-sm font-medium text-foreground leading-snug line-clamp-2" title={log.details}>
+            {log.details || log.target || "No description recorded"}
+          </p>
+          {log.target && log.details && log.target !== log.details ? (
+            <p className="text-xs text-muted-foreground truncate max-w-[360px]" title={log.target}>
+              {log.target}
+            </p>
+          ) : null}
         </div>
       ),
     },
     {
       key: "from",
-      header: "From",
+      header: "Source",
       cell: (log) => {
         const hasNetwork = log.network && log.network !== "Unknown";
         if (!hasNetwork && !log.ipAddress) return <Dash />;
@@ -307,7 +395,7 @@ export default function AuditLogs() {
           <div className="flex items-center gap-2">
             <span className="text-muted-foreground shrink-0">{deviceTypeIcon(log.deviceType)}</span>
             <div className="min-w-0">
-              <p className="text-sm text-foreground truncate max-w-[140px]">{log.browser || "—"}</p>
+              <p className="text-sm text-foreground truncate max-w-[140px]">{log.browser || log.deviceType || "—"}</p>
               <p className="text-xs text-muted-foreground truncate max-w-[140px]">{log.os || "—"}</p>
             </div>
           </div>
@@ -316,7 +404,7 @@ export default function AuditLogs() {
     },
     {
       key: "severity",
-      header: "Severity",
+      header: "Risk level",
       skeleton: "badge",
       cell: (log) => (
         <div className="flex items-center gap-1.5">
@@ -344,21 +432,27 @@ export default function AuditLogs() {
     },
   ];
 
+  const tableDescription = selectedActor
+    ? `All recorded events for ${selectedActor.name}. Click a row for full details.`
+    : total > logs.length
+      ? `${total.toLocaleString()} matching events — showing the most recent ${logs.length}.`
+      : `${total.toLocaleString()} matching ${total === 1 ? "event" : "events"}. Click a row for full details.`;
+
   return (
     <div className="space-y-6 animate-fade-in w-full">
       <PageHeader
         title="Audit Logs"
-        description={`Who did what, from where, on what device${liveCount > 0 ? ` — ${liveCount} new live` : ""}`}
+        description={`Plain-language record of who did what, from where, and on which device${liveCount > 0 ? ` — ${liveCount} new live` : ""}`}
         actions={
           <div className="flex items-center gap-3">
             <Button
               variant="outline"
               size="sm"
               className="border-border/70 bg-background hover:bg-muted/70 text-foreground font-medium text-xs"
-              onClick={fetchLogs}
+              onClick={refreshAll}
               disabled={loading}
             >
-              <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? "animate-spin" : ""}`} />
               Refresh
             </Button>
             <Button
@@ -376,94 +470,63 @@ export default function AuditLogs() {
 
       {/* Stats Row */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-        <StatCard label="Total Logs" value={counts.total} numericValue={counts.total} icon={<Activity className="w-5 h-5" style={{ color: colors.primary }} />} iconClassName="bg-primary/10" />
+        <StatCard label="Total Events" value={counts.total} numericValue={counts.total} icon={<Activity className="w-5 h-5" style={{ color: colors.primary }} />} iconClassName="bg-primary/10" />
         <StatCard label="Today" value={counts.today} numericValue={counts.today} icon={<Calendar className="w-5 h-5" style={{ color: colors.secondary }} />} iconClassName="bg-secondary/10" />
-        <StatCard label="Failed Logins" value={counts.failed} numericValue={counts.failed} icon={<AlertTriangle className="w-5 h-5 text-destructive" />} iconClassName="bg-destructive/10" />
-        <StatCard label="Unique Devices" value={counts.uniqueDevices} numericValue={counts.uniqueDevices} icon={<Monitor className="w-5 h-5" style={{ color: colors.primary }} />} iconClassName="bg-primary/10" />
-        <StatCard label="Auth Events" value={counts.logins} numericValue={counts.logins} icon={<LogIn className="w-5 h-5" style={{ color: colors.primary }} />} iconClassName="bg-primary/10" />
-        <StatCard label="Critical" value={counts.critical} numericValue={counts.critical} icon={<AlertTriangle className="w-5 h-5 text-destructive" />} iconClassName="bg-destructive/10" />
+        <StatCard label="Grade Changes" value={counts.gradeChanges} numericValue={counts.gradeChanges} icon={<GraduationCap className="w-5 h-5" style={{ color: colors.primary }} />} iconClassName="bg-primary/10" />
+        <StatCard label="Failed Attempts" value={counts.failed} numericValue={counts.failed} icon={<AlertTriangle className="w-5 h-5 text-destructive" />} iconClassName="bg-destructive/10" />
+        <StatCard label="Critical" value={counts.critical} numericValue={counts.critical} icon={<ShieldAlert className="w-5 h-5 text-destructive" />} iconClassName="bg-destructive/10" />
+        <StatCard label="Active Staff Today" value={counts.activeStaff} numericValue={counts.activeStaff} icon={<Users className="w-5 h-5" style={{ color: colors.primary }} />} iconClassName="bg-primary/10" />
       </div>
 
-      {/* Logs Table */}
-      <DataTable
-        columns={columns}
-        rows={logs}
-        loading={loading}
-        error={error}
-        onRetry={fetchLogs}
-        emptyTitle="No audit logs found"
-        emptyHint="Try adjusting your search or filters."
-        emptySearchTerm={searchQuery}
-        title="Activity History"
-        description="Complete log of all system activities"
-        rowKey={(log) => log.id}
-        onRowClick={openDetail}
-        pagination={pagination}
-        toolbar={
-          <div className="flex flex-wrap items-center gap-3">
-            <SearchInput value={searchQuery} onChange={setSearchQuery} placeholder="Search logs..." />
-            <Select value={selectedAction} onValueChange={(val) => val && setSelectedAction(val)}>
-              <SelectTrigger className="w-36 h-9 rounded-lg text-xs font-medium">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Actions</SelectItem>
-                <SelectItem value="create">Created</SelectItem>
-                <SelectItem value="update">Updated</SelectItem>
-                <SelectItem value="delete">Deleted</SelectItem>
-                <SelectItem value="login">Login</SelectItem>
-                <SelectItem value="logout">Logout</SelectItem>
-                <SelectItem value="config">Configured</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select value={selectedSeverity} onValueChange={(val) => val && setSelectedSeverity(val)}>
-              <SelectTrigger className="w-32 h-9 rounded-lg text-xs font-medium">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Severity</SelectItem>
-                <SelectItem value="info">Info</SelectItem>
-                <SelectItem value="warning">Warning</SelectItem>
-                <SelectItem value="critical">Critical</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select value={selectedNetwork} onValueChange={(val) => val && setSelectedNetwork(val)}>
-              <SelectTrigger className="w-36 h-9 rounded-lg text-xs font-medium">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Networks</SelectItem>
-                <SelectItem value="Tailscale">Tailscale</SelectItem>
-                <SelectItem value="School LAN">School LAN</SelectItem>
-                <SelectItem value="Localhost">Localhost</SelectItem>
-                <SelectItem value="Public Internet">Public Internet</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select value={selectedDevice} onValueChange={(val) => val && setSelectedDevice(val)}>
-              <SelectTrigger className="w-32 h-9 rounded-lg text-xs font-medium">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Devices</SelectItem>
-                <SelectItem value="Desktop">Desktop</SelectItem>
-                <SelectItem value="Mobile">Mobile</SelectItem>
-                <SelectItem value="Tablet">Tablet</SelectItem>
-                <SelectItem value="Bot">Bot</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select value={selectedOutcome} onValueChange={(val) => val && setSelectedOutcome(val)}>
-              <SelectTrigger className="w-32 h-9 rounded-lg text-xs font-medium">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Outcomes</SelectItem>
-                <SelectItem value="success">Success</SelectItem>
-                <SelectItem value="failure">Failure</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        }
-      />
+      <Tabs value={view} onValueChange={(value) => setView(value as "feed" | "staff")}>
+        <TabsList className="h-9">
+          <TabsTrigger value="feed" className="px-3 text-xs">
+            Activity feed
+          </TabsTrigger>
+          <TabsTrigger value="staff" className="px-3 text-xs">
+            Staff activity
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="feed" className="space-y-4">
+          <Card className="p-4">
+            <AuditFilterBar
+              filters={filters}
+              onChange={handleFiltersChange}
+              onReset={handleResetFilters}
+              actors={facets.actors}
+            />
+          </Card>
+
+          <DataTable
+            columns={columns}
+            rows={logs}
+            loading={loading}
+            error={error}
+            onRetry={fetchLogs}
+            emptyTitle="No audit logs found"
+            emptyHint={
+              activeFilterCount > 0
+                ? "Try adjusting or resetting your filters."
+                : "No activity has been recorded yet."
+            }
+            emptySearchTerm={filters.search}
+            title="Activity history"
+            description={tableDescription}
+            rowKey={(log) => log.id}
+            onRowClick={openDetail}
+            pagination={pagination}
+          />
+        </TabsContent>
+
+        <TabsContent value="staff">
+          <AuditStaffActivity
+            actors={facets.actors}
+            loading={facetsLoading}
+            onViewActivity={handleSelectActor}
+          />
+        </TabsContent>
+      </Tabs>
 
       <AuditLogDetailDialog log={selectedLog} open={detailOpen} onOpenChange={setDetailOpen} />
     </div>

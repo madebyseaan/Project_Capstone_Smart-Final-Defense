@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { RefreshCw, ToggleLeft, ToggleRight, Trash2, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,6 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { TablePagination, usePagination } from "@/components/data-table";
 import { toast } from "@/lib/toast";
 import { adminApi } from "@/lib/api";
 import type { GradingConfig as GradingConfigType } from "@/lib/api";
@@ -29,6 +30,7 @@ interface SubjectWeight {
   code: string;
   name: string;
   type: string;
+  gradeLevels: string[];
   writtenWorkWeight: number | null;
   perfTaskWeight: number | null;
   quarterlyAssessWeight: number | null;
@@ -43,6 +45,7 @@ export function SubjectWeightsPanel({ configs }: SubjectWeightsPanelProps) {
   const [subjectWeights, setSubjectWeights] = useState<SubjectWeight[]>([]);
   const [loading, setLoading] = useState(true);
   const [subjectFilter, setSubjectFilter] = useState<string>("ALL");
+  const [gradeFilter, setGradeFilter] = useState<string>("ALL");
   const [confirmClearAll, setConfirmClearAll] = useState(false);
   const [clearing, setClearing] = useState(false);
 
@@ -155,17 +158,35 @@ export function SubjectWeightsPanel({ configs }: SubjectWeightsPanelProps) {
     }
   };
 
-  const deduped = (() => {
-    const seen = new Map<string, SubjectWeight>();
-    const filtered = subjectWeights.filter((s) => subjectFilter === "ALL" || s.type === subjectFilter);
-    for (const s of filtered) {
-      const baseCode = s.code.replace(/\d+$/, "").replace(/_$/, "").toUpperCase();
-      if (!seen.has(baseCode)) {
-        seen.set(baseCode, s);
+  const availableGrades = useMemo(() => {
+    const grades = new Set<number>();
+    for (const subject of subjectWeights) {
+      for (const gradeLevel of subject.gradeLevels) {
+        const grade = Number(gradeLevel.replace("GRADE_", ""));
+        if (Number.isFinite(grade)) grades.add(grade);
       }
     }
-    return Array.from(seen.values());
-  })();
+    return Array.from(grades).sort((a, b) => a - b);
+  }, [subjectWeights]);
+
+  const filteredSubjects = useMemo(() => {
+    return subjectWeights.filter((s) => {
+      const matchesType = subjectFilter === "ALL" || s.type === subjectFilter;
+      const matchesGrade = gradeFilter === "ALL" || s.gradeLevels.includes(`GRADE_${gradeFilter}`);
+      return matchesType && matchesGrade;
+    });
+  }, [subjectWeights, subjectFilter, gradeFilter]);
+
+  const formatGrades = (gradeLevels: string[]) => {
+    const grades = gradeLevels
+      .map((g) => Number(g.replace("GRADE_", "")))
+      .filter((g) => Number.isFinite(g))
+      .sort((a, b) => a - b);
+    return grades.length > 0 ? grades.map((g) => `Grade ${g}`).join(", ") : "—";
+  };
+
+  const pagination = usePagination({ totalRows: filteredSubjects.length });
+  const paginatedSubjects = pagination.slice(filteredSubjects);
 
   const headClass = "text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-3.5 px-6";
 
@@ -180,14 +201,52 @@ export function SubjectWeightsPanel({ configs }: SubjectWeightsPanelProps) {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Select value={subjectFilter} onValueChange={(v) => setSubjectFilter(v ?? "")}>
+          <Select
+            value={gradeFilter}
+            onValueChange={(v) => {
+              setGradeFilter(v ?? "ALL");
+              pagination.setPage(1);
+            }}
+            items={[
+              { value: "ALL", label: "All Grades" },
+              ...availableGrades.map((grade) => ({ value: String(grade), label: `Grade ${grade}` })),
+            ]}
+          >
+            <SelectTrigger className="w-32 h-9 rounded-lg text-xs font-medium">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">All Grades</SelectItem>
+              {availableGrades.map((grade) => (
+                <SelectItem key={grade} value={String(grade)}>
+                  Grade {grade}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select
+            value={subjectFilter}
+            onValueChange={(v) => {
+              setSubjectFilter(v ?? "ALL");
+              pagination.setPage(1);
+            }}
+            items={[
+              { value: "ALL", label: "All Types" },
+              { value: "CORE", label: "Core" },
+              { value: "MAPEH", label: "MAPEH" },
+              { value: "TLE", label: "TLE" },
+              { value: "MATH_SCIENCE", label: "Math & Science" },
+            ]}
+          >
             <SelectTrigger className="w-44 h-9 rounded-lg text-xs font-medium">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="ALL">All Types</SelectItem>
-              <SelectItem value="CORE">Core (incl. Math &amp; Science)</SelectItem>
-              <SelectItem value="MAPEH">MAPEH &amp; TLE</SelectItem>
+              <SelectItem value="CORE">Core</SelectItem>
+              <SelectItem value="MAPEH">MAPEH</SelectItem>
+              <SelectItem value="TLE">TLE</SelectItem>
+              <SelectItem value="MATH_SCIENCE">Math &amp; Science</SelectItem>
             </SelectContent>
           </Select>
           {subjectWeights.some((s) => s.hasOverride) && (
@@ -217,6 +276,7 @@ export function SubjectWeightsPanel({ configs }: SubjectWeightsPanelProps) {
               <TableHeader>
                 <TableRow className="hover:bg-muted/50 border-b border-border bg-muted/50">
                   <TableHead className={headClass}>Subject</TableHead>
+                  <TableHead className={headClass}>Grade</TableHead>
                   <TableHead className={headClass}>Type</TableHead>
                   <TableHead className={`${headClass} text-center`}>WW %</TableHead>
                   <TableHead className={`${headClass} text-center`}>PT %</TableHead>
@@ -226,7 +286,14 @@ export function SubjectWeightsPanel({ configs }: SubjectWeightsPanelProps) {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {deduped.map((subject) => {
+                {filteredSubjects.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={8} className="py-12 text-center text-sm text-muted-foreground">
+                      No subjects match the selected filters.
+                    </TableCell>
+                  </TableRow>
+                )}
+                {paginatedSubjects.map((subject) => {
                   const groupConfig = configs.find((c) => c.subjectType === subject.type);
                   const displayWw = subject.hasOverride ? subject.writtenWorkWeight : (groupConfig?.writtenWorkWeight ?? 20);
                   const displayPt = subject.hasOverride ? subject.perfTaskWeight : (groupConfig?.performanceTaskWeight ?? 50);
@@ -236,6 +303,9 @@ export function SubjectWeightsPanel({ configs }: SubjectWeightsPanelProps) {
                       <TableCell className="py-3.5 px-6 whitespace-nowrap">
                         <div className="font-medium text-sm text-foreground">{subject.name}</div>
                         <div className="text-xs text-muted-foreground font-mono">{subject.code}</div>
+                      </TableCell>
+                      <TableCell className="py-3.5 px-6">
+                        <Badge className="bg-muted text-muted-foreground text-[10px] font-bold uppercase tracking-widest">{formatGrades(subject.gradeLevels)}</Badge>
                       </TableCell>
                       <TableCell className="py-3.5 px-6">
                         <Badge className="bg-muted text-muted-foreground text-[10px] font-bold uppercase tracking-widest">{subject.type}</Badge>
@@ -309,6 +379,16 @@ export function SubjectWeightsPanel({ configs }: SubjectWeightsPanelProps) {
               </TableBody>
             </Table>
           </div>
+        )}
+        {!loading && filteredSubjects.length > 0 && (
+          <TablePagination
+            page={pagination.page}
+            totalPages={pagination.totalPages}
+            totalRows={pagination.totalRows}
+            rowsPerPage={pagination.rowsPerPage}
+            onPageChange={pagination.setPage}
+            onRowsPerPageChange={pagination.setRowsPerPage}
+          />
         )}
       </CardContent>
 

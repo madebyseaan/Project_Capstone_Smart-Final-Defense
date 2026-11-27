@@ -40,6 +40,9 @@ export const eosyFinalizeSchema = z.object({
   body: z.object({
     sectionId: z.string().min(1, 'sectionId is required'),
     schoolYear: z.string().min(1, 'schoolYear is required'),
+    // Unfinalize only: explicitly acknowledge that completed remedial records
+    // will be deleted along with the EOSY snapshots.
+    force: z.boolean().optional().default(false),
   }),
 });
 

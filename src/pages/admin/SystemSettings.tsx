@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Save, Loader2, RotateCcw, AlertTriangle, FlaskConical, Route, School, CalendarDays, Lock, ShieldCheck, Wrench } from "lucide-react";
+import { Save, Loader2, RotateCcw, RefreshCw, AlertTriangle, FlaskConical, Route, School, CalendarDays, Lock, ShieldCheck, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { TabsContent } from "@/components/ui/tabs";
@@ -49,6 +49,7 @@ export default function SystemSettings() {
   const [syncing, setSyncing] = useState(false);
   const [syncSuccess, setSyncSuccess] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [fullSyncing, setFullSyncing] = useState(false);
   const [schoolYears, setSchoolYears] = useState<Array<{ id: string; label: string; status: string }>>([]);
   const [tab, setTab] = useState("school");
   const { refreshTheme } = useTheme();
@@ -207,6 +208,42 @@ export default function SystemSettings() {
     toast.info("Changes discarded");
   };
 
+  const handleSyncAll = async () => {
+    if (fullSyncing) return;
+    try {
+      setFullSyncing(true);
+      const response = await adminApi.runSystemSync();
+      const result = response.data?.result as
+        | {
+            error?: string;
+            enrollpro?: {
+              studentsFetched?: number;
+              studentsSynced?: number;
+              advisoriesSynced?: number;
+            } | null;
+            atlas?: { matched?: number; created?: number } | null;
+          }
+        | undefined;
+
+      if (result?.error) {
+        toast.error(result.error);
+        return;
+      }
+
+      const students = result?.enrollpro?.studentsFetched ?? 0;
+      const sections = result?.enrollpro?.advisoriesSynced ?? 0;
+      const teachingLoads = result?.atlas?.matched ?? 0;
+      toast.success(
+        `Sync complete — ${students} students, ${sections} sections, ${teachingLoads} teaching loads`
+      );
+    } catch (err) {
+      const e = err as { response?: { data?: { message?: string } }; message?: string };
+      toast.error(e?.response?.data?.message || e?.message || "Sync failed");
+    } finally {
+      setFullSyncing(false);
+    }
+  };
+
   const handleSyncFromEnrollPro = async () => {
     try {
       setSyncing(true);
@@ -262,6 +299,16 @@ export default function SystemSettings() {
                 Unsaved changes
               </Badge>
             )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleSyncAll}
+              disabled={fullSyncing}
+              className="border-border/70 bg-background hover:bg-muted/70 text-foreground font-medium text-xs"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${fullSyncing ? "animate-spin" : ""}`} />
+              {fullSyncing ? "Syncing..." : "Sync All"}
+            </Button>
             <Button
               variant="outline"
               size="sm"

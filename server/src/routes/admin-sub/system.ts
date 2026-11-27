@@ -26,6 +26,7 @@ import { setYearLock, setTermLock } from "../../lib/gradeLocks";
 import { listUnfinalizedSections } from "../../lib/promotion";
 import { archiveSchoolYear, handleYearChangeRollover, findSnapshotGapSections } from "../../lib/rollover";
 import { getRemedialRolloverBlock } from "../../lib/remedial";
+import { SEEDED_PRIOR_RECORD_MARKER } from "../../lib/externalRecordValidation";
 import {
   settingsUpdateSchema,
   colorSettingsSchema,
@@ -573,10 +574,15 @@ export default function (router: Router) {
       const schoolYearLabel = await getActiveSchoolYearLabel();
 
       if (action === "clear" || (action === "seed" && clearFirst)) {
-        const [delGrades, delSnaps, delRemedial] = await Promise.all([
+        const [delGrades, delSnaps, delRemedial, delPriorRecords] = await Promise.all([
           prisma.grade.deleteMany({ where: { classAssignment: { schoolYear: schoolYearLabel } } }),
           prisma.gradeSnapshot.deleteMany({ where: { schoolYear: schoolYearLabel } }),
           prisma.remedialClass.deleteMany({ where: { schoolYear: schoolYearLabel } }),
+          // Only demo-seeded prior-school records — registrar-entered/scan records
+          // have no marker and must survive Clear Demo Data.
+          prisma.externalSchoolRecord.deleteMany({
+            where: { ocrRawText: SEEDED_PRIOR_RECORD_MARKER },
+          }),
         ]);
         const resetPromo = await prisma.enrollment.updateMany({
           where: { schoolYear: schoolYearLabel },
@@ -588,13 +594,19 @@ export default function (router: Router) {
             user,
             "Dev Seed: Clear Grades",
             "Dev",
-            `Cleared grades/snapshots/remedial for ${schoolYearLabel}`,
+            `Cleared grades/snapshots/remedial/prior-school demo records for ${schoolYearLabel}`,
             req.ip,
             AuditSeverity.WARNING
           );
           res.json({
             message: `Cleared grades for ${schoolYearLabel}`,
-            cleared: { grades: delGrades.count, snapshots: delSnaps.count, remedial: delRemedial.count, promotionStatus: resetPromo.count },
+            cleared: {
+              grades: delGrades.count,
+              snapshots: delSnaps.count,
+              remedial: delRemedial.count,
+              priorSchoolRecords: delPriorRecords.count,
+              promotionStatus: resetPromo.count,
+            },
           });
           return;
         }
@@ -622,6 +634,7 @@ export default function (router: Router) {
         // controlled profile.
         const scriptArgs = [
           "--transpile-only", "prisma/seed-teacher-scores.ts", "--all", "--complete-transferees",
+          "--prior-school-records",
           "--retained", "1", "--remedial", "1",
           "--retained-grade", "9", "--remedial-grade", "8",
           "--program-fail", "1", "--program-fail-program", "STE",
@@ -670,7 +683,7 @@ export default function (router: Router) {
           AuditSeverity.WARNING
         );
 
-        const summaryLine = output.split("\n").filter((l) => l.includes("GRAND SUMMARY") || l.includes("Total grades") || l.includes("EOSY finalize") || l.includes("sections OK") || l.includes("PROGRAM FAIL") || l.includes("RETAINED") || l.includes("REMEDIAL")).join("\n").trim();
+        const summaryLine = output.split("\n").filter((l) => l.includes("GRAND SUMMARY") || l.includes("Total grades") || l.includes("EOSY finalize") || l.includes("sections OK") || l.includes("PROGRAM FAIL") || l.includes("RETAINED") || l.includes("REMEDIAL") || l.includes("Prior-school records")).join("\n").trim();
         res.json({
           message: `Seeding complete for ${schoolYearLabel}${finalized ? " — grades finalized and EOSY-ready (rollover safe)" : " — draft grades (finalize via EOSY page)"}`,
           output: output.slice(-4000),

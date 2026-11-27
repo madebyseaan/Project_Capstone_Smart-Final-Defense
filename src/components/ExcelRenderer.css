@@ -65,13 +65,14 @@
     margin: 0.5in;
   }
 
-  /* Hide unnecessary UI elements */
-  body * {
+  /* Hide unnecessary UI elements — only while an Excel sheet is the print target.
+     Unscoped, this rule blanks every non-Excel form print (SF1/SF2/SF5/SF9/SF10). */
+  body.excel-print-mode * {
     visibility: hidden;
   }
 
-  .excel-renderer-container,
-  .excel-renderer-container * {
+  body.excel-print-mode .excel-renderer-container,
+  body.excel-print-mode .excel-renderer-container * {
     visibility: visible;
   }
 

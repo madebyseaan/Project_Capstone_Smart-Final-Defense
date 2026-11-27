@@ -3,7 +3,7 @@ import { AuditAction, AuditSeverity } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { createAuditLog } from "../lib/audit";
 import { logger } from "../lib/logger";
-import { generateRefreshTokenPair, signAccessToken } from "../lib/tokens";
+import { generateRefreshTokenPair, signAccessToken, REFRESH_COOKIE_OPTIONS, ACCESS_COOKIE_OPTIONS } from "../lib/tokens";
 import { ssoExchangeLimiter } from "../middleware/rateLimiter";
 import { AimsSsoError, exchangeAimsCode } from "../services/aimsSsoService";
 
@@ -59,6 +59,10 @@ router.post("/aims/exchange", ssoExchangeLimiter, async (req: Request, res: Resp
     await prisma.refreshToken.create({
       data: { token: refreshHashed, userId: user.id, familyId, expiresAt },
     });
+
+    // Replace any existing SMART cookie session with the AIMS identity.
+    res.cookie("refreshToken", refreshRaw, REFRESH_COOKIE_OPTIONS);
+    res.cookie("accessToken", accessToken, ACCESS_COOKIE_OPTIONS);
 
     await createAuditLog(
       AuditAction.LOGIN,

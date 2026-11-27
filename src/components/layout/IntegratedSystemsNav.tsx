@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   FlaskConical,
   Loader2,
-  Wrench,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
@@ -16,7 +15,6 @@ const COMPANIONS = [
   { key: "AIMS", label: "AIMS", description: "Academic interventions", icon: FlaskConical },
   { key: "SMART", label: "SMART", description: "Grades and attendance", icon: CheckCircle2 },
   { key: "ATLAS", label: "ATLAS", description: "Teaching loads and schedules", icon: CalendarClock },
-  { key: "MRF", label: "MRF", description: "Maintenance requests", icon: Wrench },
 ];
 
 type Portal = "admin" | "teacher" | "registrar";
@@ -31,8 +29,7 @@ interface IntegratedSystemsNavProps {
  *
  * EnrollPro is the hub for the EnrollPro reverse flow. ATLAS is a direct,
  * admin-only SMART -> ATLAS launch. AIMS is a direct teacher/admin launch when
- * the server has its reverse SSO callback and secret configured. MRF stays
- * disabled until federation exists.
+ * the server has its reverse SSO callback and secret configured.
  */
 export default function IntegratedSystemsNav({ collapsed, portal }: IntegratedSystemsNavProps) {
   const { enrollproPublicUrl, atlasSsoStartUrl, aimsSsoEnabled } = useTheme();
@@ -42,9 +39,11 @@ export default function IntegratedSystemsNav({ collapsed, portal }: IntegratedSy
   const atlasEnabled = portal === "admin" && Boolean(atlasSsoStartUrl);
   const aimsEnabled = aimsSsoEnabled && (portal === "admin" || portal === "teacher");
   const companions =
-    portal === "teacher"
-      ? COMPANIONS.filter((system) => system.key !== "ATLAS" && system.key !== "MRF")
-      : COMPANIONS;
+    portal === "registrar"
+      ? COMPANIONS.filter((system) => system.key === "SMART")
+      : portal === "teacher"
+        ? COMPANIONS.filter((system) => system.key !== "ATLAS")
+        : COMPANIONS;
 
   const handleOpenEnrollPro = () => {
     if (launchingKey) return;
@@ -149,7 +148,7 @@ export default function IntegratedSystemsNav({ collapsed, portal }: IntegratedSy
                   : atlasSsoStartUrl
                     ? (isLaunching ? "Starting secure sign-in" : "Open ATLAS")
                     : "ATLAS SSO is not configured"
-                : "Unavailable until federation";
+                : "";
 
           const content = (
             <div className={cn("flex items-center transition-all duration-200", collapsed ? "justify-center" : "w-full")}>

@@ -5,7 +5,10 @@ import { Dash } from "@/components/data-table";
 import type { AdminAuditLog } from "@/lib/api";
 import {
   actionLabels,
+  CategoryBadge,
   deviceTypeIcon,
+  formatExactDate,
+  formatRole,
   NetworkBadge,
   OutcomeBadge,
   SeverityBadge,
@@ -17,10 +20,10 @@ interface AuditLogDetailDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
-function Field({ label, value }: { label: string; value: ReactNode }) {
+function Field({ label, value, className }: { label: string; value: ReactNode; className?: string }) {
   const isEmpty = value === null || value === undefined || value === "";
   return (
-    <div className="min-w-0">
+    <div className={`min-w-0 ${className ?? ""}`}>
       <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
         {label}
       </p>
@@ -42,25 +45,40 @@ export function AuditLogDetailDialog({ log, open, onOpenChange }: AuditLogDetail
       hideFooter
       icon={<Activity className="w-6 h-6" />}
       title="Activity Detail"
-      description={log ? `${actionLabels[action] || action} · ${log.date} ${log.timestamp}` : undefined}
+      description={
+        log
+          ? `${log.user} · ${actionLabels[action] || action} · ${log.date} ${log.timestamp}`
+          : undefined
+      }
     >
       {log && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             <SeverityBadge severity={log.severity} />
             <OutcomeBadge outcome={log.outcome} />
+            <CategoryBadge targetType={log.targetType} />
           </div>
 
-          <ModalSection title="Identity">
+          <ModalSection title="What happened">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4">
-              <Field label="User" value={log.user} />
+              <Field label="Description" value={log.details} className="sm:col-span-2" />
+              <Field label="Target" value={log.target} />
+              <Field label="Action" value={actionLabels[action] || action} />
+              <Field label="Recorded at" value={formatExactDate(log.createdAt)} />
+              <Field label="Recorded type" value={log.targetType} />
+            </div>
+          </ModalSection>
+
+          <ModalSection title="Who">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4">
+              <Field label="Name" value={log.user} />
+              <Field label="Role" value={formatRole(log.userRole)} />
               <Field label="Employee ID" value={log.username} />
-              <Field label="Role" value={log.userRole} />
               <Field label="System ID" value={log.userId} />
             </div>
           </ModalSection>
 
-          <ModalSection title="Source">
+          <ModalSection title="Where">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4">
               <Field
                 label="IP Address"
@@ -94,15 +112,6 @@ export function AuditLogDetailDialog({ log, open, onOpenChange }: AuditLogDetail
                 label="User Agent"
                 value={log.userAgent ? <span className="text-xs text-muted-foreground break-all">{log.userAgent}</span> : null}
               />
-            </div>
-          </ModalSection>
-
-          <ModalSection title="Activity">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4">
-              <Field label="Action" value={actionLabels[action] || action} />
-              <Field label="Target" value={log.target} />
-              <Field label="Target Type" value={log.targetType} />
-              <Field label="Details" value={log.details} />
             </div>
           </ModalSection>
 

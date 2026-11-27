@@ -25,6 +25,7 @@ import {
   sanitizeTerms,
   computeFinalFromTerms,
   deriveRemarks,
+  SEEDED_PRIOR_RECORD_MARKER,
 } from "../../lib/externalRecordValidation";
 import { scanSf10Document } from "../../lib/sf10Scan";
 
@@ -244,6 +245,11 @@ export default function registerExternalRecordRoutes(router: Router): void {
         });
 
         const data: Prisma.ExternalSchoolRecordUpdateInput = {};
+        // A registrar edit claims a demo-seeded record; Clear Demo Data must
+        // not remove it after the registrar has reviewed/changed it.
+        if (existing.ocrRawText === SEEDED_PRIOR_RECORD_MARKER) {
+          data.ocrRawText = null;
+        }
         const scalarKeys = [
           "schoolYear", "gradeLevel", "schoolName", "schoolId",
           "sectionName", "adviserName", "generalAverage", "promotionStatus",
@@ -363,7 +369,14 @@ export default function registerExternalRecordRoutes(router: Router): void {
           select: { lrn: true },
         });
 
-        await prisma.externalSchoolRecord.update({ where: { id }, data: { locked } });
+        await prisma.externalSchoolRecord.update({
+          where: { id },
+          data: {
+            locked,
+            // Locking = verified by the registrar; never treat it as demo data again.
+            ...(locked && existing.ocrRawText === SEEDED_PRIOR_RECORD_MARKER ? { ocrRawText: null } : {}),
+          },
+        });
 
         await createAuditLog(
           AuditAction.UPDATE,

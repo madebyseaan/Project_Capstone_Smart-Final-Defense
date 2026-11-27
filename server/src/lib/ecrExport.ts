@@ -25,6 +25,7 @@ import { logger } from "./logger";
 import { createAuditLog } from "./audit";
 import { getTransmutationTable } from "./transmutationCache";
 import { getGradingModeForSchoolYear } from "./gradingMode";
+import { resolveEffectiveWeightsForClassAssignment, type EffectiveWeights } from "../routes/grades-sub/helpers";
 
 const CORE_TEMPLATE = "E-Class-Record-CORE-Grades-2-10-3Term.xlsx";
 const TLE_TEMPLATE = "E-Class-Record-TLE-MAPEH-Grades-2-10-3Term.xlsx";
@@ -35,11 +36,25 @@ const TERM_SHEET: Record<Term, string> = {
   T2: "xl/worksheets/sheet3.xml",
   T3: "xl/worksheets/sheet4.xml",
 };
+const TERM_KEYS: Term[] = ["T1", "T2", "T3"];
 const FINAL_GRADES_SHEET = "xl/worksheets/sheet5.xml";
 const HELPER_SHEET = "xl/worksheets/sheet6.xml";
 
 const WW_COLS = ["F", "G", "H", "I", "J"] as const;
 const PT_COLS = ["N", "O", "P"] as const;
+
+const WEIGHT_CELLS = { ww: "M15", pt: "S15", qa: "AA15" } as const;
+
+export function buildWeightCells(
+  weights: Pick<EffectiveWeights, "ww" | "pt" | "qa">,
+): Record<string, number> {
+  const toFraction = (pct: number): number => Number((pct / 100).toFixed(4));
+  return {
+    [WEIGHT_CELLS.ww]: toFraction(weights.ww),
+    [WEIGHT_CELLS.pt]: toFraction(weights.pt),
+    [WEIGHT_CELLS.qa]: toFraction(weights.qa),
+  };
+}
 
 const MALE_START_ROW = 18;
 const FEMALE_START_ROW = 69;
@@ -254,12 +269,17 @@ export async function exportEcrWorkbook(input: {
       ? [...new Set(input.terms)]
       : [input.term ?? "T1"];
   const termLabel = requestedTerms.length === 1 ? requestedTerms[0] : "AllTerms";
+  const lastRequestedIndex = Math.max(...requestedTerms.map((t) => TERM_KEYS.indexOf(t)));
+  const termsToFill = TERM_KEYS.slice(0, lastRequestedIndex + 1);
 
   const ca = await prisma.classAssignment.findUnique({
     where: { id: classAssignmentId },
     include: { subject: true, section: true },
   });
   if (!ca) throw new Error("Class assignment not found");
+
+  const effectiveWeights = await resolveEffectiveWeightsForClassAssignment(classAssignmentId);
+  const weightCells = buildWeightCells(effectiveWeights);
 
   const teacher = await prisma.teacher.findUnique({ where: { id: ca.teacherId } });
   const teacherUser = teacher
@@ -413,11 +433,11 @@ export async function exportEcrWorkbook(input: {
     AA10: ca.subject.name,
     J11: ca.section.name,
   };
-  const termKeys: Term[] = ["T1", "T2", "T3"];
-  for (const sheetKey of termKeys) {
+  for (const sheetKey of TERM_KEYS) {
     const xml = await zip.file(TERM_SHEET[sheetKey])?.async("string");
     if (!xml) continue;
     let out = rewriteTemplateFormulas(xml);
+    out = injectCells(out, weightCells);
     for (const [addr, val] of Object.entries(headerValues)) out = setFormulaCache(out, addr, val);
     males.slice(0, MAX_PER_GENDER).forEach((e, i) => {
       out = setFormulaCache(out, `C${MALE_START_ROW + i}`, `${e.student.lastName}, ${e.student.firstName}`);
@@ -428,11 +448,11 @@ export async function exportEcrWorkbook(input: {
     zip.file(TERM_SHEET[sheetKey], out);
   }
 
-  // ── Selected TERM sheet: scores ──────────────────────────────────────────────
-  for (const sheetKey of requestedTerms) {
+  // ── TERM sheets up to the requested term: scores ────────────────────────────
+  for (const sheetKey of termsToFill) {
     const termXml = await zip.file(TERM_SHEET[sheetKey])?.async("string");
     if (!termXml) {
-      if (requestedTerms.length === 1) {
+      if (sheetKey === TERM_KEYS[lastRequestedIndex]) {
         throw new Error(`ECR export: sheet ${TERM_SHEET[sheetKey]} missing from template.`);
       }
       continue;

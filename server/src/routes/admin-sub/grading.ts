@@ -674,14 +674,35 @@ export default function (router: Router) {
           writtenWorkWeight: true,
           perfTaskWeight: true,
           quarterlyAssessWeight: true,
+          classAssignments: {
+            where: { schoolYear: activeSchoolYear.label, isActive: true },
+            select: { section: { select: { gradeLevel: true } } },
+          },
         },
-        orderBy: { name: 'asc' },
       });
 
-      const result = subjects.map((s) => ({
-        ...s,
-        hasOverride: s.writtenWorkWeight !== null && s.perfTaskWeight !== null && s.quarterlyAssessWeight !== null,
-      }));
+      const gradeOrder: Record<string, number> = {
+        GRADE_7: 7,
+        GRADE_8: 8,
+        GRADE_9: 9,
+        GRADE_10: 10,
+      };
+
+      const result = subjects
+        .map(({ classAssignments, ...s }) => {
+          const gradeLevels = Array.from(
+            new Set(classAssignments.map((a) => a.section.gradeLevel)),
+          ).sort((a, b) => (gradeOrder[a] ?? 99) - (gradeOrder[b] ?? 99));
+          return {
+            ...s,
+            gradeLevels,
+            hasOverride: s.writtenWorkWeight !== null && s.perfTaskWeight !== null && s.quarterlyAssessWeight !== null,
+          };
+        })
+        .sort((a, b) => {
+          const gradeDiff = (gradeOrder[a.gradeLevels[0]] ?? 99) - (gradeOrder[b.gradeLevels[0]] ?? 99);
+          return gradeDiff !== 0 ? gradeDiff : a.name.localeCompare(b.name) || a.code.localeCompare(b.code);
+        });
 
       res.json(result);
     } catch (err: any) {

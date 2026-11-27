@@ -12,6 +12,7 @@ import { excelStyleParser } from '../services/excelStyleParser';
 import { logger } from '../lib/logger';
 import { validate } from '../middleware/validate';
 import { templateUploadSchema, templateToggleSchema, templateDeleteSchema } from '../schemas/templates';
+import { ensureSf6Template } from '../lib/sf6Template';
 
 const router = Router();
 
@@ -274,9 +275,20 @@ router.get('/:formType', authorizeRoles('ADMIN', 'REGISTRAR', 'TEACHER'), async 
       return;
     }
 
-    const template = await prisma.excelTemplate.findUnique({
+    let template = await prisma.excelTemplate.findUnique({
       where: { formType }
     });
+
+    // SF6 ships with the server — self-heal a DB that predates the bundled
+    // template so the official form renders without a manual seed run.
+    if (!template && formType === 'SF6') {
+      try {
+        await ensureSf6Template(prisma);
+        template = await prisma.excelTemplate.findUnique({ where: { formType } });
+      } catch (err: any) {
+        logger.warn(`SF6 template auto-registration failed: ${err.message}`);
+      }
+    }
 
     if (!template) {
       res.status(404).json({ success: false, error: 'Template not found' });

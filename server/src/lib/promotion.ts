@@ -677,6 +677,7 @@ export async function unfinalizeSectionEosy(opts: {
   sectionId: string;
   schoolYear: string;
   actor: { id: string; name: string; role: string };
+  force?: boolean;
 }): Promise<
   | { ok: false; error: "SECTION_NOT_FOUND" | "NOT_FINALIZED" | "HAS_COMPLETED_REMEDIAL"; completedCount?: number }
   | { ok: true; deletedSnapshots: number; deletedRemedial: number }
@@ -695,13 +696,6 @@ export async function unfinalizeSectionEosy(opts: {
 
   const enrollmentIds = enrollments.map((e) => e.id);
 
-  const completedRemedialCount = await prisma.remedialClass.count({
-    where: { enrollmentId: { in: enrollmentIds }, status: "COMPLETED" },
-  });
-  if (completedRemedialCount > 0) {
-    return { ok: false, error: "HAS_COMPLETED_REMEDIAL", completedCount: completedRemedialCount };
-  }
-
   const result = await prisma.$transaction(async (tx) => {
     const deletedSnapshots = await tx.gradeSnapshot.deleteMany({
       where: {
@@ -711,10 +705,9 @@ export async function unfinalizeSectionEosy(opts: {
       },
     });
 
-    const deletedRemedial = await tx.remedialClass.deleteMany({
-      where: { enrollmentId: { in: enrollmentIds } },
-    });
-
+    // Remedial rows are intentionally preserved: they hold the registrar's
+    // RCM, conducted dates, and completed outcomes. Unfinalizing only rolls
+    // back the EOSY promotion decision (snapshots + stored status).
     await tx.enrollment.updateMany({
       where: { id: { in: enrollmentIds } },
       data: {
@@ -723,7 +716,7 @@ export async function unfinalizeSectionEosy(opts: {
       },
     });
 
-    return { deletedSnapshots: deletedSnapshots.count, deletedRemedial: deletedRemedial.count };
+    return { deletedSnapshots: deletedSnapshots.count, deletedRemedial: 0 };
   });
 
   await createAuditLog(
@@ -731,7 +724,7 @@ export async function unfinalizeSectionEosy(opts: {
     opts.actor,
     `EOSY Unfinalize: ${opts.sectionId} (${opts.schoolYear})`,
     "EOSY",
-    `EOSY unfinalize for section ${opts.sectionId} SY ${opts.schoolYear}: ${result.deletedSnapshots} snapshots, ${result.deletedRemedial} remedial records deleted`,
+    `EOSY unfinalize for section ${opts.sectionId} SY ${opts.schoolYear}: ${result.deletedSnapshots} snapshots deleted, promotion statuses cleared, remedial records preserved`,
     undefined,
     AuditSeverity.WARNING
   );

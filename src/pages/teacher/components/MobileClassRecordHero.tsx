@@ -123,7 +123,7 @@ export default function MobileClassRecordHero({
 
         <div className="mt-3 flex flex-wrap gap-1.5">
           <span className="rounded-full bg-primary/10 px-2.5 py-1 text-[0.8rem] font-semibold text-primary">
-            WW {activeWeights.ww}% · PT {activeWeights.pt}% · QA {activeWeights.qa}%
+            WW {activeWeights.ww}% · PT {activeWeights.pt}% · TE {activeWeights.qa}%
           </span>
         </div>
 

@@ -1,10 +1,11 @@
 import "dotenv/config";
-import { PrismaClient, Term, GradeStatus } from "@prisma/client";
+import { PrismaClient, Term, GradeStatus, GradeLevel } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { resolveCanonicalWeights } from "./canonicalGrade";
 import { finalizeSectionEosy } from "../src/lib/promotion";
 import { completeRemedial } from "../src/lib/remedial";
 import { normalizeProgramCode } from "../src/lib/programCode";
+import { expectedPriorGradeLevels, SEEDED_PRIOR_RECORD_MARKER } from "../src/lib/externalRecordValidation";
 import { pickProgramFailureStudents } from "./seedProgramFailure";
 import {
   STE_ELIGIBLE_TIERS,
@@ -45,6 +46,151 @@ const SEEDED_TRANSFEREE_SCHOOLS = [
   "Pulupandan National High School", "Valladolid National High School",
   "San Enrique National High School", "Ilog National High School",
 ];
+
+// Canonical JHS learning areas used for demo prior-school (external) SF10
+// records. These are display-only and never feed SMART's grade/promotion math.
+const PRIOR_SCHOOL_SUBJECTS = [
+  { subjectCode: "FIL", subjectName: "Filipino" },
+  { subjectCode: "ENG", subjectName: "English" },
+  { subjectCode: "MATH", subjectName: "Mathematics" },
+  { subjectCode: "SCI", subjectName: "Science" },
+  { subjectCode: "AP", subjectName: "Araling Panlipunan (AP)" },
+  { subjectCode: "ESP", subjectName: "Edukasyon sa Pagpapakatao (EsP)" },
+  { subjectCode: "TLE", subjectName: "Technology and Livelihood Education (TLE)" },
+  { subjectCode: "MAPEH", subjectName: "MAPEH" },
+];
+
+/** Maps a prior grade level to the school year it was completed in. */
+function priorYearLabelFor(
+  currentSchoolYear: string,
+  currentGradeLevel: string,
+  priorGradeLevel: string,
+): string | null {
+  const currentStart = parseInt(currentSchoolYear.split("-")[0] ?? "", 10);
+  const currentGrade = parseInt(currentGradeLevel.split("_")[1] ?? "", 10);
+  const priorGrade = parseInt(priorGradeLevel.split("_")[1] ?? "", 10);
+  if (!Number.isFinite(currentStart) || !Number.isFinite(currentGrade) || !Number.isFinite(priorGrade)) {
+    return null;
+  }
+  const start = currentStart - (currentGrade - priorGrade);
+  return start > 0 ? `${start}-${start + 1}` : null;
+}
+
+function buildSeededPriorSubjects(studentId: string, gradeLevel: string) {
+  return PRIOR_SCHOOL_SUBJECTS.map((subject) => {
+    const terms = (["T1", "T2", "T3"] as const).map((term) => ({
+      label: term,
+      value: 76 + (hashStr(`${studentId}:${gradeLevel}:${subject.subjectCode}:${term}`) % 17),
+    }));
+    const finalRating = Math.round(terms.reduce((sum, t) => sum + t.value, 0) / terms.length);
+    return {
+      subjectCode: subject.subjectCode,
+      subjectName: subject.subjectName,
+      terms,
+      finalRating,
+      remarks: finalRating >= 75 ? "Passed" : "Failed",
+    };
+  });
+}
+
+/**
+ * Seeds demo prior-school SF10 records for transferees whose current grade
+ * level implies earlier JHS years (Grade 8+). Skips levels already covered by
+ * a registrar/scan record or by the learner's own earlier SMART enrollment, so
+ * repeated runs are idempotent and real data is never overwritten.
+ */
+async function seedPriorSchoolRecords(schoolYearLabel: string, dryRun: boolean): Promise<void> {
+  const transferees = await prisma.enrollment.findMany({
+    where: { schoolYear: schoolYearLabel, transferInDate: { not: null }, status: "ENROLLED" },
+    include: { student: true, section: true },
+  });
+  if (transferees.length === 0) {
+    console.log(`  No transferees — nothing to seed.`);
+    return;
+  }
+
+  let created = 0;
+  let skipped = 0;
+  for (const t of transferees) {
+    const expectedLevels = expectedPriorGradeLevels(t.section.gradeLevel);
+    if (expectedLevels.length === 0) continue;
+
+    const [savedRecords, enrollments] = await Promise.all([
+      prisma.externalSchoolRecord.findMany({
+        where: { studentId: t.studentId },
+        select: { gradeLevel: true },
+      }),
+      prisma.enrollment.findMany({
+        where: { studentId: t.studentId },
+        select: { schoolYear: true, section: { select: { gradeLevel: true } } },
+      }),
+    ]);
+    const savedLevels = new Set(savedRecords.map((r) => r.gradeLevel as string));
+    const ownHistoryLevels = new Set(
+      enrollments
+        .filter((e) => e.schoolYear < t.schoolYear)
+        .map((e) => e.section.gradeLevel as string),
+    );
+
+    for (const level of expectedLevels) {
+      if (savedLevels.has(level) || ownHistoryLevels.has(level)) {
+        skipped++;
+        continue;
+      }
+      const priorSchoolYear = priorYearLabelFor(t.schoolYear, t.section.gradeLevel, level);
+      if (!priorSchoolYear) {
+        skipped++;
+        continue;
+      }
+
+      const subjects = buildSeededPriorSubjects(t.studentId, level);
+      const generalAverage = Math.round(
+        subjects.reduce((sum, s) => sum + s.finalRating, 0) / subjects.length,
+      );
+      const schoolName = t.student.previousSchool?.trim() || "Previous School";
+
+      if (dryRun) {
+        console.log(`  [dry-run] ${t.student.lastName}, ${t.student.firstName}: ${level} ${priorSchoolYear}`);
+        created++;
+        continue;
+      }
+
+      try {
+        await prisma.externalSchoolRecord.create({
+          data: {
+            studentId: t.studentId,
+            schoolYear: priorSchoolYear,
+            gradeLevel: level as GradeLevel,
+            schoolName,
+            schoolId: t.student.originatingSchoolId ?? undefined,
+            promotionStatus: "Promoted",
+            formType: "SF10",
+            isPartialYear: false,
+            source: "MANUAL",
+            ocrRawText: SEEDED_PRIOR_RECORD_MARKER,
+            generalAverage,
+            subjects: {
+              create: subjects.map((s) => ({
+                subjectCode: s.subjectCode,
+                subjectName: s.subjectName,
+                terms: s.terms,
+                finalRating: s.finalRating,
+                remarks: s.remarks,
+              })),
+            },
+          },
+        });
+        created++;
+        console.log(`  ${t.student.lastName}, ${t.student.firstName}: ${level} ${priorSchoolYear} (${schoolName})`);
+      } catch (err: any) {
+        skipped++;
+        console.warn(`  ${t.student.lastName}, ${t.student.firstName}: ${level} seed failed (${err.message})`);
+      }
+    }
+  }
+
+  console.log(`  Prior-school records: ${created} seeded, ${skipped} already covered/skipped`);
+}
 
 // ─── Per-Subject Tier Assignment ─────────────────────────────────────────────
 
@@ -253,6 +399,7 @@ interface ParsedArgs {
   programFailGrade: string | null;
   programFailProgram: string | null;
   completeTransferees: boolean;
+  priorSchoolRecords: boolean;
   clearTransfereeDetails: boolean;
   keepRemedialPending: boolean;
 }
@@ -276,6 +423,7 @@ function parseArgs(): ParsedArgs {
     console.error("  --program-fail-grade G Restrict program-failure picks to this grade (e.g. 7)");
     console.error("  --program-fail-program P Restrict program-failure picks to this program (e.g. STE)");
     console.error("  --complete-transferees Fill in missing birth date/sex for existing transferees");
+    console.error("  --prior-school-records  Seed demo prior-school SF10 records for transferees missing prior years");
     console.error("  --keep-remedial-pending  Leave seeded remedial rows PENDING (blocks rollover)");
     console.error("  --clear-transferee-details  Standalone mode: remove seed-fabricated previous-school");
     console.error("                              details so the EnrollPro sync can fill the real values");
@@ -318,6 +466,7 @@ function parseArgs(): ParsedArgs {
     programFailGrade: programFailGradeIdx >= 0 ? (remaining[programFailGradeIdx + 1] ?? null) : null,
     programFailProgram: programFailProgramIdx >= 0 ? (remaining[programFailProgramIdx + 1] ?? null) : null,
     completeTransferees: remaining.includes("--complete-transferees"),
+    priorSchoolRecords: remaining.includes("--prior-school-records"),
     clearTransfereeDetails,
     keepRemedialPending: remaining.includes("--keep-remedial-pending"),
   };
@@ -385,6 +534,7 @@ async function main() {
     console.log(`Retained: ${args.retainedCount}${args.retainedGrade ? ` (Grade ${args.retainedGrade})` : ""} (REGULAR only, fails 4 subjects) | Remedial: ${args.remedialCount}${args.remedialGrade ? ` (Grade ${args.remedialGrade})` : ""} (REGULAR only, fails 1-2 subjects, final 70-71)`);
     console.log(`Program failures: ${args.programFailCount}${args.programFailGrade ? ` (Grade ${args.programFailGrade})` : ""}${args.programFailProgram ? ` (${args.programFailProgram} only)` : ""} (special programs only, G7-G9, fails exactly 1 subject)`);
     if (args.completeTransferees) console.log(`Transferee completion: ENABLED`);
+    if (args.priorSchoolRecords) console.log(`Prior-school records: ENABLED (transferees missing prior years)`);
   }
 
   const { label: schoolYearLabel, gradingMode } = await resolveSchoolYear();
@@ -871,6 +1021,19 @@ async function main() {
     }
 
     console.log(`\n  Transferees completed: ${completedCount} of ${transferees.length}`);
+  }
+
+  // ─── Prior-School Records (demo transferees) ────────────────────────────────
+  // Grade 8-10 transferees are expected to carry earlier JHS years from their
+  // previous school. SMART cannot pull those grades from EnrollPro, so the
+  // registrar normally enters/scans them. For demos, seed a display-only
+  // ExternalSchoolRecord for each missing prior level (never touches grades,
+  // promotion, or EOSY). Existing records / own earlier enrollments win.
+  if (args.priorSchoolRecords) {
+    console.log(`\n${"=".repeat(60)}`);
+    console.log(`PRIOR-SCHOOL RECORDS (demo transferees)`);
+    console.log(`${"=".repeat(60)}`);
+    await seedPriorSchoolRecords(schoolYearLabel, args.dryRun);
   }
 
   // ─── EOSY Finalize (rollover safety) ─────────────────────────────────────────

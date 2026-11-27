@@ -99,6 +99,8 @@ export default function DemoDataToolsCard() {
           and enrolled learner. Controlled profile: 1 retained (G9), 1 remedial (G8, auto-completed after
           EOSY so it can't block rollover), 1 special-program failure (G7-G9, exactly 1 subject). All other
           SPA/SPS/STE learners stay at 85+ so only the intentional learner exits the program on rollover.
+          Transferees in Grades 8-10 also get their missing prior-school SF10 record(s) seeded, so the
+          Transferees page and SF10 prior-records panel are complete.
           Requires EnrollPro enrollments and ATLAS teaching loads, synced first.
         </p>
 
@@ -165,8 +167,8 @@ export default function DemoDataToolsCard() {
             pending === "seed"
               ? `Replace all grades/scores and attendance for the active school year? Scores are seeded first ${
                   finalize ? "as FINALIZED with EOSY snapshots" : "as DRAFT (not finalized)"
-                }, then attendance. Existing grades, snapshots, remedial rows, and promotion statuses are cleared first.`
-              : "Delete all scores/grades (all terms), EOSY snapshots, remedial rows, promotion statuses, and attendance for the active school year?"
+                }, then attendance. Existing grades, snapshots, remedial rows, promotion statuses, and demo-seeded prior-school records are cleared first.`
+              : "Delete all scores/grades (all terms), EOSY snapshots, remedial rows, promotion statuses, attendance, and demo-seeded prior-school records for the active school year?"
           }
           confirmLabel={pending === "seed" ? "Seed Demo Data" : "Clear Demo Data"}
           destructive={pending === "clear"}

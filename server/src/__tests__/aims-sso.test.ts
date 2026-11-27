@@ -382,6 +382,17 @@ describe("AIMS -> SMART SSO", () => {
     expect(response.body.redirectTo).toContain("/teacher/records/");
   });
 
+  it("replaces the SMART cookie session with the AIMS identity", async () => {
+    const response = await request(partAApp)
+      .post("/api/auth/aims/exchange")
+      .send({ code: `valid-cookie-${suffix}` })
+      .expect(200);
+
+    const cookies = response.headers["set-cookie"] as unknown as string[];
+    expect(cookies.some((cookie) => cookie.startsWith("accessToken="))).toBe(true);
+    expect(cookies.some((cookie) => cookie.startsWith("refreshToken="))).toBe(true);
+  });
+
   it("returns the stable error shape over HTTP", async () => {
     const response = await request(partAApp)
       .post("/api/auth/aims/exchange")

@@ -38,6 +38,23 @@ const MONTH_NAMES = [
   "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER",
 ];
 
+// SF1 is a 15-column register: fixed table layout squashes every column and
+// clips learner names, so print it landscape with auto column sizing.
+const SF1_PRINT_CSS = `
+  .sf-print-container .print-form { padding: 3mm !important; }
+  .sf-print-container .print-form * { font-size: 6.5pt !important; line-height: 1.15 !important; }
+  .sf-print-container .print-form table { table-layout: auto !important; width: 100% !important; }
+  .sf-print-container .print-form th,
+  .sf-print-container .print-form td {
+    padding: 1px 2px !important;
+    min-width: 0 !important;
+    vertical-align: top !important;
+    white-space: normal !important;
+  }
+  .sf-print-container .print-form th { font-size: 6pt !important; }
+  .sf-print-container .print-form .overflow-x-auto { overflow: visible !important; }
+`;
+
 /** Right-side slide-over drawer: fixed overlay, independent scroll, no content squeeze. */
 function RightDrawer({
   open,
@@ -196,7 +213,7 @@ export default function SchoolForms() {
     };
   }, [selectedSection, schoolYear]);
 
-  const executePrint = useCallback((ref: React.RefObject<HTMLDivElement | null>, styleId: string, orientation: "portrait" | "landscape" = "portrait") => {
+  const executePrint = useCallback((ref: React.RefObject<HTMLDivElement | null>, styleId: string, orientation: "portrait" | "landscape" = "portrait", extraCss = "") => {
     const formNode = ref.current;
     if (!formNode) return;
 
@@ -212,7 +229,8 @@ export default function SchoolForms() {
         @page { size: A4 ${orientation}; margin: 10mm 8mm; }
         body > *:not(.sf-print-container) { display: none !important; }
         .sf-print-container { display: block !important; width: 100% !important; }
-        .sf-print-container .print-form { box-shadow: none !important; margin: 0 !important; padding: 4mm !important; border: none !important; width: 100% !important; max-width: none !important; page-break-after: always !important; }
+        .sf-print-container .print-form { box-shadow: none !important; margin: 0 !important; padding: 4mm !important; border: none !important; width: 100% !important; max-width: none !important; }
+        .sf-print-container .print-form:not(:last-child) { page-break-after: always !important; }
         .sf-print-container img { max-width: 56px !important; max-height: 56px !important; object-fit: contain !important; }
         .sf-print-container * { font-size: 9pt !important; line-height: 1.3 !important; }
         .sf-print-container h1 { font-size: 11pt !important; font-weight: bold !important; }
@@ -221,6 +239,7 @@ export default function SchoolForms() {
         .sf-print-container th, .sf-print-container td { border: 1px solid #000 !important; padding: 1.5px 3px !important; vertical-align: middle; }
         .sf-print-container .bg-gray-200, .sf-print-container .bg-gray-100 { background: #eee !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         .sf9-page-break { page-break-before: always !important; break-before: page !important; }
+        ${extraCss}
       }
     `;
     document.head.appendChild(printStyle);
@@ -255,7 +274,8 @@ export default function SchoolForms() {
       executePrint(
         ref,
         `${printIntent}-print-style`,
-        printIntent === "sf2" ? "landscape" : "portrait"
+        printIntent === "sf1" || printIntent === "sf2" ? "landscape" : "portrait",
+        printIntent === "sf1" ? SF1_PRINT_CSS : ""
       );
       setPrintIntent(null);
     }, 400);
@@ -662,7 +682,7 @@ export default function SchoolForms() {
 
   // SF1 View - School Register (DepEd-aligned)
   if (viewMode === "sf1" && sf1Data) {
-    const handlePrint = () => executePrint(sf1PrintRef, "sf1-print-style");
+    const handlePrint = () => executePrint(sf1PrintRef, "sf1-print-style", "landscape", SF1_PRINT_CSS);
 
     const handleDownloadExcel = () => {
       const token = sessionStorage.getItem("token_registrar");

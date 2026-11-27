@@ -47,6 +47,7 @@ import { csrfProtection } from "./middleware/csrf";
 import { auditContextMiddleware } from "./middleware/auditContext";
 import { globalErrorHandler, apiNotFoundHandler } from "./middleware/errorHandler";
 import { loadSecurityPolicy } from "./lib/securityPolicy";
+import { ensureSf6Template } from "./lib/sf6Template";
 
 const app = express();
 const PORT = process.env.PORT || 5003;
@@ -224,6 +225,21 @@ async function autoSeedTransmutationTable(): Promise<void> {
   }
 }
 
+/**
+ * Register the bundled SF6 Excel template if the DB has none.
+ * Idempotent — existing/uploaded templates are left untouched.
+ */
+async function autoSeedSf6Template(): Promise<void> {
+  try {
+    const result = await ensureSf6Template(prisma);
+    if (result.created) {
+      console.log(`[Startup] Registered SF6 template (${result.placeholderCount} placeholders).`);
+    }
+  } catch (err: any) {
+    console.error('[Startup] Failed to register SF6 template:', err.message);
+  }
+}
+
 // Start server
 const server = app.listen(PORT, async () => {
   console.log(`Server running on http://localhost:${PORT}`);
@@ -241,6 +257,8 @@ const server = app.listen(PORT, async () => {
   await reclassifySpecialProgramSubjects();
   // Auto-seed transmutation table if empty (safe to run on every start)
   await autoSeedTransmutationTable();
+  // Register the shipped SF6 template when missing (safe to run on every start)
+  await autoSeedSf6Template();
   // Load enforced security policy (login attempts / password rules)
   await loadSecurityPolicy();
   // Start unified sync scheduler to periodically sync EnrollPro and ATLAS

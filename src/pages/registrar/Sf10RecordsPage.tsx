@@ -40,6 +40,30 @@ const gradeLevelLabels: Record<string, string> = {
   GRADE_10: "Grade 10",
 };
 
+// Expected prior JHS levels for the current grade (mirrors
+// server/src/lib/externalRecordValidation.ts).
+const PRIOR_LEVELS: Record<string, string[]> = {
+  GRADE_7: [],
+  GRADE_8: ["GRADE_7"],
+  GRADE_9: ["GRADE_7", "GRADE_8"],
+  GRADE_10: ["GRADE_7", "GRADE_8", "GRADE_9"],
+};
+
+function priorYearLabel(
+  currentSchoolYear: string,
+  currentGradeLevel: string,
+  priorGradeLevel: string,
+): string {
+  const currentStart = parseInt(currentSchoolYear.slice(0, 4), 10);
+  const currentGrade = parseInt(currentGradeLevel.split("_")[1] ?? "", 10);
+  const priorGrade = parseInt(priorGradeLevel.split("_")[1] ?? "", 10);
+  if (!Number.isFinite(currentStart) || !Number.isFinite(currentGrade) || !Number.isFinite(priorGrade)) {
+    return "";
+  }
+  const start = currentStart - (currentGrade - priorGrade);
+  return start > 0 ? `${start}-${start + 1}` : "";
+}
+
 interface SubjectForm {
   subjectCode: string;
   subjectName: string;
@@ -138,6 +162,21 @@ export default function Sf10RecordsPage() {
   const [isPartialYear, setIsPartialYear] = useState(false);
   const [subjects, setSubjects] = useState<SubjectForm[]>([emptySubject()]);
 
+  // Latest year drives which prior levels are expected. Levels already covered
+  // by a saved prior-school record or an earlier SMART enrollment are skipped —
+  // same rule as the Transferees "prior yr missing" badge.
+  const latestRecord = sf10Data?.schoolRecords?.[sf10Data.schoolRecords.length - 1];
+  const currentGradeLevel = latestRecord?.gradeLevel ?? "";
+  const currentSchoolYear = latestRecord?.schoolYear ?? "";
+  const expectedPriorLevels = PRIOR_LEVELS[currentGradeLevel] ?? [];
+  const coveredPriorLevels = new Set<string>([
+    ...records.map((r) => r.gradeLevel),
+    ...(sf10Data?.schoolRecords ?? [])
+      .filter((r) => currentSchoolYear && r.schoolYear < currentSchoolYear)
+      .map((r) => r.gradeLevel),
+  ]);
+  const missingPriorLevels = expectedPriorLevels.filter((level) => !coveredPriorLevels.has(level));
+
   const loadData = useCallback(async () => {
     if (!studentId) return;
     setLoading(true);
@@ -185,6 +224,13 @@ export default function Sf10RecordsPage() {
 
   const openAdd = () => {
     resetForm();
+    const nextMissing = missingPriorLevels[0];
+    if (nextMissing) {
+      setGradeLevel(nextMissing);
+      const year = priorYearLabel(currentSchoolYear, currentGradeLevel, nextMissing);
+      if (year) setSchoolYear(year);
+      if (sf10Data?.student?.previousSchool) setSchoolName(sf10Data.student.previousSchool);
+    }
     setDialogOpen(true);
   };
 
