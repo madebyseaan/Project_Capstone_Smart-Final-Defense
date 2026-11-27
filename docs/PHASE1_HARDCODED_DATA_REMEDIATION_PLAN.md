@@ -601,6 +601,7 @@ Branch `fix/phase1-service-config`, based on `main` @ `0214be7`.
 | `d0d5b05` | Playwright Phase 1 gate |
 | `c17ddd4` | warn only when new accounts are created |
 | `be3783a` | warning uses actual `createMany().count` (skipDuplicates-aware) |
+| `c3a98f9` | gate results, checkboxes, and execution log |
 
 ### G0 baseline (recorded before code changes)
 
@@ -627,6 +628,8 @@ Branch `fix/phase1-service-config`, based on `main` @ `0214be7`.
     because the rig server creates an SF6 `ExcelTemplate`. Clearing only the
     test DB's template row restored a clean run. Recorded as a pre-existing
     harness bug (see §10).
+  - Re-ran the full suite after the final warning refinement (`be3783a`):
+    **657 passed / 77 skipped**, 0 failed.
 - `pnpm run typecheck` 0, root `pnpm run build` 0, server `pnpm run build` 0,
   `pnpm run lint` 0 errors / 1259 warnings (unchanged).
 - Startup smoke matrix:
@@ -659,7 +662,8 @@ Branch `fix/phase1-service-config`, based on `main` @ `0214be7`.
 - Error scan (`FATAL`, `Unhandled`, `TypeError`, `Cannot read`, CSRF, Prisma,
   `ECONNREFUSED`): **none**.
 - Only expected warning: random password for newly created teacher accounts
-  (with the accurate insert count).
+  (with the accurate insert count). After the final `createMany().count` fix,
+  the next live sync cycle completed with **no false-positive warning**.
 - Evidence: `artifacts/phase1/g7/`.
 
 ### G8 no-regression scan
