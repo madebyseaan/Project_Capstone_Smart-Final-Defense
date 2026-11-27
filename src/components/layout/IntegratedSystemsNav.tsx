@@ -34,6 +34,7 @@ interface IntegratedSystemsNavProps {
 export default function IntegratedSystemsNav({ collapsed, portal }: IntegratedSystemsNavProps) {
   const { enrollproPublicUrl, atlasSsoStartUrl, aimsSsoEnabled } = useTheme();
   const [launchingKey, setLaunchingKey] = useState<string | null>(null);
+  const enrollproEnabled = Boolean(enrollproPublicUrl);
 
   const enrollproStartUrl = `${enrollproPublicUrl.replace(/\/+$/, "")}/api/auth/companion-sso/smart/reverse/start`;
   const atlasEnabled = portal === "admin" && Boolean(atlasSsoStartUrl);
@@ -46,7 +47,7 @@ export default function IntegratedSystemsNav({ collapsed, portal }: IntegratedSy
         : COMPANIONS;
 
   const handleOpenEnrollPro = () => {
-    if (launchingKey) return;
+    if (!enrollproEnabled || launchingKey) return;
     setLaunchingKey("enrollpro");
     window.location.assign(enrollproStartUrl);
   };
@@ -85,6 +86,7 @@ export default function IntegratedSystemsNav({ collapsed, portal }: IntegratedSy
         </span>
       )}
       <div className="space-y-1">
+        {enrollproEnabled && (
         <button
           type="button"
           onClick={handleOpenEnrollPro}
@@ -126,6 +128,7 @@ export default function IntegratedSystemsNav({ collapsed, portal }: IntegratedSy
             </div>
           </div>
         </button>
+        )}
 
         {companions.map((system) => {
           const isCurrent = system.key === "SMART";
