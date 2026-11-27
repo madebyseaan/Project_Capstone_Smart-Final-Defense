@@ -98,9 +98,18 @@ as-is; no code change.**
 
 - Seed typecheck: 0.
 - Guard tests: pass (no data changed).
-- Full seed on test DB: pass.
-- Full server suite / builds / lint: to be recorded after commit.
+- Full seed on test DB: pass (2 users, env passwords verified, empty identity).
+- Full server suite: **654 passed / 77 skipped, 0 failed**.
+- `pnpm run typecheck`: 0; root build: 0; server build: 0.
+- `pnpm run lint`: **0 errors / 1259 warnings** (unchanged).
+- Offline rig: **14/14 passed**.
 - No live DB writes during this phase except the read-only audit.
+
+A pre-existing `wipe.test.ts` inconsistency surfaced when the test DB held the
+seed's SF6 `ExcelTemplate`: the test asked `runWipe` to keep templates while
+deleting users, which violates the FK. The two full-wipe tests now pass
+`keepTemplates: false` and assert `ExcelTemplate` is empty too; the
+`--keep-users` test still preserves templates/users. Test-only change.
 
 ---
 
