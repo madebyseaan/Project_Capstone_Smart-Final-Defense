@@ -742,9 +742,9 @@ Definition of done:
 ## 12. Orchestrator notes
 
 - Tracks A and B do not wait for ATLAS. They reduce risk immediately.
-- Current state: A1-A3 and B0-B2 are complete. Next is B3-B4, then C2.
+- Current state: A1-A3, B0-B4 are complete. Next is B5, then C2.
 - Track C is unblocked: ATLAS cleared Phase 2 on 2026-11-28 and resolved
-  `gradeLevels`/`programCodes`. Start C2 after B3/B4.
+  `gradeLevels`/`programCodes`. Start C2 after B5.
 - The handoff doc is already fact-checked and patched; do not re-litigate the policy basis
   unless the signed DO 015 PDF contradicts a statement.
 - If the workhorse finds a conflict between this plan and `AGENTS.md`, `AGENTS.md` wins; update
