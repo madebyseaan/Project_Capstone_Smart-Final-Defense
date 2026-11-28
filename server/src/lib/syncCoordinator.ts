@@ -17,6 +17,7 @@
 
 import { runEnrollProSync, syncTransferees, getEnrollProSyncStatus } from './enrollproSync';
 import { runAtlasSync, getSyncStatus as getAtlasSyncStatus } from './atlasSync';
+import type { AtlasClassificationSyncSummary } from './subjectClassificationSync';
 import { syncEnrollProBranding } from './enrollproBrandingSync';
 import { runStudentProfileSync } from './studentProfileSync';
 import { runPruneFromLiveSources } from './prune';
@@ -94,6 +95,8 @@ export interface UnifiedSyncResult {
     deleted: number;
     teachersWithLoads: number;
     errors: string[];
+    /** C2a classification ingest result (version + counters). */
+    classification?: AtlasClassificationSyncSummary | null;
   } | null;
   transferees?: {
     tagged: number;
@@ -388,6 +391,7 @@ export async function runUnifiedSync(options?: {
             deleted: atResult.deleted,
             teachersWithLoads: atResult.teachersWithLoads,
             errors: atResult.errors,
+            classification: atResult.classification ?? null,
           };
         }
       } catch (err: any) {
@@ -540,11 +544,12 @@ export async function runUnifiedSync(options?: {
     startedAt,
     completedAt: lastFullSyncAt,
     result: lastSyncResult,
-    metadata: {
-      ...(options?.metadata ?? {}),
+    metadata: buildSyncHistoryMetadata({
+      optionsMetadata: options?.metadata,
       cycle: syncCycleCount,
       dependencySnapshot,
-    },
+      atlas: atlasResult,
+    }),
   });
 
   return lastSyncResult;
@@ -757,6 +762,35 @@ function isCircuitOpen(): boolean {
     return false;
   }
   return true;
+}
+
+/**
+ * Compose SyncHistory metadata. ATLAS catalog version is persisted even when
+ * classification fields are skipped (missing/unknown version), per the C9
+ * contract: metadata.atlas.subjectCatalogVersion.
+ */
+export function buildSyncHistoryMetadata(params: {
+  optionsMetadata?: Record<string, unknown>;
+  cycle: number;
+  dependencySnapshot: DependencyHealthSnapshot;
+  atlas: UnifiedSyncResult['atlas'];
+}): Record<string, unknown> {
+  return {
+    ...(params.optionsMetadata ?? {}),
+    cycle: params.cycle,
+    dependencySnapshot: params.dependencySnapshot,
+    ...(params.atlas?.classification
+      ? {
+          atlas: {
+            subjectCatalogVersion: params.atlas.classification.version,
+            classificationApplied: params.atlas.classification.applied,
+            ...(params.atlas.classification.reason
+              ? { classificationReason: params.atlas.classification.reason }
+              : {}),
+          },
+        }
+      : {}),
+  };
 }
 
 async function persistSyncHistory(params: {

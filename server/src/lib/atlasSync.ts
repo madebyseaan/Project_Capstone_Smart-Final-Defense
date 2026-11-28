@@ -41,6 +41,10 @@ import {
 } from './atlasUtils';
 import { computeDisplayName } from './subjectDisplay';
 import { validateRotationMetadata } from './rotationMetadata';
+import {
+  applyAtlasSubjectClassification,
+  type AtlasClassificationSyncSummary,
+} from './subjectClassificationSync';
 
 import { getActiveSchoolYearLabel } from './schoolYearResolver';
 import { computeResolutionConfidence, exceedsRatio, MAX_ARCHIVE_RATIO } from './syncGuard';
@@ -56,6 +60,7 @@ let lastRotationRejectionSignature: string | null = null;
 let lastSyncResult: {
   matched: number; created: number; deleted: number;
   teachersWithLoads: number; errors: string[];
+  classification?: AtlasClassificationSyncSummary | null;
 } | null = null;
 
 export type AtlasTeachingLoadState =
@@ -178,6 +183,7 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
   const errors: string[] = [];
   let matched = 0, created = 0;
   const deleted = 0, teachersWithLoads = 0;
+  let classificationSummary: AtlasClassificationSyncSummary | null = null;
 
   try {
     const atlasToken = process.env.ATLAS_SYSTEM_TOKEN;
@@ -411,6 +417,26 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
       } else {
         lastRotationRejectionSignature = null;
       }
+
+      // C2a: consume the classification contract. Only a recognized
+      // subjectCatalogVersion applies fields; otherwise this is a no-op and the
+      // version is surfaced to SyncHistory metadata by the coordinator.
+      try {
+        classificationSummary = await applyAtlasSubjectClassification(
+          prisma,
+          atlasSubjectsData,
+          { schoolYear: schoolYearLabel },
+        );
+        logger.debug(
+          `[AtlasSync] Subject classification: version=${classificationSummary.version ?? 'missing'}, ` +
+            `applied=${classificationSummary.applied}, updated=${classificationSummary.updated}, ` +
+            `needsReview=${classificationSummary.needsReview}`,
+        );
+      } catch (classificationErr: any) {
+        errors.push(`Subject classification sync failed: ${classificationErr.message}`);
+        logger.warn(`[AtlasSync] Subject classification ingest failed: ${classificationErr.message}`);
+      }
+
       logger.debug(`[AtlasSync] Processed ${atlasSubjects.length} Atlas subjects, created ${subjectsCreated} new, rotation-updated ${rotationUpdated}`);
     } catch (err: any) {
       logger.warn(`[AtlasSync] Failed to fetch subjects from ATLAS: ${err.message}`);
@@ -1014,13 +1040,13 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
       ...teachingLoadHealth,
       assignmentsApplied: effectiveLoadState === 'POPULATED' ? loads.length : 0,
     };
-    lastSyncResult = { matched, created, deleted, teachersWithLoads, errors };
+    lastSyncResult = { matched, created, deleted, teachersWithLoads, errors, classification: classificationSummary };
     lastSyncAt = new Date();
     logger.debug(`[AtlasSync] ✔ Done: matched=${matched}, created=${created}, deleted=${deleted}, teachers=${teachersWithLoads}, errors=${errors.length}`);
   } catch (err: any) {
     console.error('[AtlasSync] ✗ Sync failed:', err.message);
     errors.push(err.message);
-    lastSyncResult = { matched, created, deleted, teachersWithLoads, errors };
+    lastSyncResult = { matched, created, deleted, teachersWithLoads, errors, classification: classificationSummary };
   } finally {
     syncRunning = false;
   }
