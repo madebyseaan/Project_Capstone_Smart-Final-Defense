@@ -36,6 +36,12 @@ let gradeBId = "";
 let originalSchoolYearId: string | null = null;
 let originalCurrentSchoolYear: string | null = null;
 let originalCurrentTerm: Term | null = null;
+let originalTransmutation: Array<{
+  minGrade: number;
+  maxGrade: number;
+  transmutedGrade: number;
+  isDefault: boolean;
+}> = [];
 
 beforeAll(async () => {
   const admin = await prisma.user.create({
@@ -155,6 +161,11 @@ beforeAll(async () => {
     create: { id: "main", schoolYearId: yearA.id, currentSchoolYear: YEAR_A, currentTerm: "T1" },
   });
 
+  // Snapshot the shared table — this file replaces it for deterministic
+  // transmutation results and must restore it for later test files.
+  originalTransmutation = await prisma.transmutationEntry.findMany({
+    select: { minGrade: true, maxGrade: true, transmutedGrade: true, isDefault: true },
+  });
   await prisma.transmutationEntry.deleteMany({});
   await prisma.transmutationEntry.createMany({
     data: [
@@ -189,8 +200,16 @@ afterAll(async () => {
   }).catch(() => {});
   await prisma.schoolYear.deleteMany({ where: { label: { in: [YEAR_A, YEAR_B] } } }).catch(() => {});
   await prisma.user.deleteMany({ where: { id: { in: [adminUserId, teacherUserId] } } }).catch(() => {});
+
+  // Restore the transmutation table this file replaced in beforeAll.
+  await prisma.transmutationEntry.deleteMany({}).catch(() => {});
+  if (originalTransmutation.length > 0) {
+    await prisma.transmutationEntry.createMany({ data: originalTransmutation }).catch(() => {});
+  }
+
   invalidateSchoolYearCache();
   invalidateGradingModeCache();
+  invalidateTransmutationCache();
 });
 
 function auth(token: string) {
