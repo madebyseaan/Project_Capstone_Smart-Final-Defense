@@ -11,6 +11,7 @@ import type { GradeLevel, SubjectType } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { syncSubjectGradeLevels } from "../lib/subjectGradeLevelsSync";
 import { applyAtlasSubjectClassification } from "../lib/subjectClassificationSync";
+import { finalizeSubjectRows } from "../lib/promotion";
 import { resolveSubjectName } from "../lib/atlasUtils";
 import { computeDisplayName } from "../lib/subjectDisplay";
 
@@ -20,6 +21,7 @@ const CATALOG_VERSION = "2026.1";
 const PROFILE_KEYS = ["CORE_2026", "MAPEH_2026", "TLE_2026"];
 const PREFIX = `GLFLOW${SUFFIX}`;
 const PARENT_PREFIX = `GLPARENT${SUFFIX}`;
+const HG_PREFIX = `HGFLOW${SUFFIX}`;
 
 const subjectIds = new Set<string>();
 const assignmentIds: string[] = [];
@@ -262,6 +264,10 @@ describe("C2b base rows and rotating Science", () => {
         name: "Custom Parent Name",
         displayName: "Custom Parent Display",
         type: "MAPEH" as SubjectType,
+        isNonPromotional: true,
+        writtenWorkWeight: 40,
+        perfTaskWeight: 40,
+        quarterlyAssessWeight: 20,
       },
     });
     subjectIds.add(parent.id);
@@ -276,6 +282,10 @@ describe("C2b base rows and rotating Science", () => {
     const child = await prisma.subject.findUniqueOrThrow({ where: { code: `${PARENT_PREFIX}7` } });
     expect(child.type).toBe("MAPEH");
     expect(child.gradingProfileKey).toBe("MAPEH_2026");
+    expect(child.isNonPromotional).toBe(true);
+    expect(child.writtenWorkWeight).toBe(40);
+    expect(child.perfTaskWeight).toBe(40);
+    expect(child.quarterlyAssessWeight).toBe(20);
 
     const parentAfter = await prisma.subject.findUniqueOrThrow({ where: { id: parent.id } });
     expect(parentAfter.name).toBe("Custom Parent Name");
@@ -283,6 +293,36 @@ describe("C2b base rows and rotating Science", () => {
     expect(parentAfter.gradingProfileKey).toBeNull();
     expect(parentAfter.retiredAt).toBeNull();
     await trackSubjectsWithPrefixes(PARENT_PREFIX);
+  });
+
+  it("marks HG expansion rows non-promotional and promotion excludes them", async () => {
+    const result = await expand(
+      envelope(CATALOG_VERSION, [gradeSubject(HG_PREFIX, [7, 8])]),
+    );
+    expect(result.created).toBe(2);
+    await trackSubjectsWithPrefixes(HG_PREFIX);
+
+    const rows = await prisma.subject.findMany({
+      where: { code: { in: [`${HG_PREFIX}7`, `${HG_PREFIX}8`] } },
+    });
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.isNonPromotional).toBe(true);
+    }
+    expect(await prisma.subject.findFirst({ where: { code: HG_PREFIX } })).toBeNull();
+
+    const finals = finalizeSubjectRows([
+      {
+        subjectCode: `${HG_PREFIX}7`,
+        subjectName: "Homeroom Guidance",
+        T1: 95,
+        T2: 95,
+        T3: 95,
+        isNonPromotional: true,
+      },
+      { subjectCode: "MATH7", subjectName: "Mathematics", T1: 90, T2: 90, T3: 90 },
+    ]);
+    expect(finals.map((row) => row.subjectCode)).toEqual(["MATH7"]);
   });
 
   it("keeps rotating Science core even when the payload disagrees", async () => {

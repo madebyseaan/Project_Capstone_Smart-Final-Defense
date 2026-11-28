@@ -278,6 +278,11 @@ export async function syncSubjectGradeLevels(
         const gradeLevel = gradeLevelFor(grade);
         const name = resolveSubjectName(code, gradeLevel);
         const rotation = rotationFieldsFor(code, subjectPayload);
+        const hasBaseOverrides =
+          baseRow != null &&
+          baseRow.writtenWorkWeight !== null &&
+          baseRow.perfTaskWeight !== null &&
+          baseRow.quarterlyAssessWeight !== null;
         try {
           const created = await db.subject.create({
             data: {
@@ -286,6 +291,15 @@ export async function syncSubjectGradeLevels(
               displayName: computeDisplayName(code, name),
               type,
               ...(rotation ?? {}),
+              isNonPromotional:
+                baseRow?.isNonPromotional ?? code.toUpperCase().startsWith("HG"),
+              ...(hasBaseOverrides
+                ? {
+                    writtenWorkWeight: baseRow.writtenWorkWeight,
+                    perfTaskWeight: baseRow.perfTaskWeight,
+                    quarterlyAssessWeight: baseRow.quarterlyAssessWeight,
+                  }
+                : {}),
               programCodes: rotatingScience ? [] : (subjectPayload.programCodes ?? []),
               isCoreCurriculum: rotatingScience
                 ? true
