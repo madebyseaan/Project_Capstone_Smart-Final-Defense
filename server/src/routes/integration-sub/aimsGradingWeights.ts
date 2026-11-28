@@ -37,7 +37,7 @@ const assignmentInclude = {
 
 export function mapEffectiveWeightsSource(source: EffectiveWeights["source"]): GradingWeightSource {
   if (source === "subject-override") return "SUBJECT_DEFAULT";
-  if (source === "subject-type") return "GROUP_DEFAULT";
+  if (source === "subject-type" || source === "grading-profile") return "GROUP_DEFAULT";
   return "GENERIC_FALLBACK";
 }
 

@@ -7,6 +7,13 @@ import { getActiveSchoolYearLabel } from "../../lib/schoolYearResolver";
 import { logger } from "../../lib/logger";
 import { getIntegrationV1ActiveTerm, getEnrollProNow } from "../../lib/enrollproClient";
 import { isDemoTermMode } from "../../lib/demoTermMode";
+import { GENERIC_FALLBACK_WEIGHTS } from "../../lib/gradingWeightsCore";
+
+// Weight resolution now lives in the shared pure core + mode-aware loader.
+// Re-exported here so existing imports keep working unchanged.
+export { resolveEffectiveWeightsForClassAssignment } from "../../lib/gradingWeights";
+export type { EffectiveWeights } from "../../lib/gradingWeights";
+export { GENERIC_FALLBACK_WEIGHTS };
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -35,21 +42,7 @@ export interface ClassAssignmentWithRelations {
   section: { _count: { enrollments: number } };
 }
 
-export interface EffectiveWeights {
-  ww: number;
-  pt: number;
-  qa: number;
-  source: "subject-override" | "subject-type" | "generic-fallback";
-  updatedAt?: Date | null;
-}
-
 // ─── Constants ────────────────────────────────────────────────────────────────
-
-export const GENERIC_FALLBACK_WEIGHTS = {
-  ww: 20,
-  pt: 50,
-  qa: 30,
-} as const;
 
 export const TERM_CACHE_TTL_MS = 60_000;
 
@@ -234,76 +227,6 @@ export function getBaseSubjectName(subjectName: string): string {
 /** Legacy filter — kept for archived-year SF10/SF5 read paths and advisory exclusion. */
 export function isHomeroomGuidanceSubjectCode(subjectCode?: string | null): boolean {
   return (subjectCode ?? '').toUpperCase().startsWith('HG');
-}
-
-// ─── Weight Resolver ──────────────────────────────────────────────────────────
-
-export async function resolveEffectiveWeightsForClassAssignment(classAssignmentId: string): Promise<EffectiveWeights> {
-  const classAssignment = await prisma.classAssignment.findUnique({
-    where: { id: classAssignmentId },
-    select: {
-      updatedAt: true,
-      subject: {
-        select: {
-          name: true,
-          type: true,
-          writtenWorkWeight: true,
-          perfTaskWeight: true,
-          quarterlyAssessWeight: true,
-          updatedAt: true,
-        },
-      },
-    },
-  });
-
-  if (!classAssignment) {
-    return {
-      ww: GENERIC_FALLBACK_WEIGHTS.ww,
-      pt: GENERIC_FALLBACK_WEIGHTS.pt,
-      qa: GENERIC_FALLBACK_WEIGHTS.qa,
-      source: "generic-fallback",
-      updatedAt: null,
-    };
-  }
-
-  const subjectName = classAssignment.subject.name.trim();
-  const baseSubjectName = getBaseSubjectName(subjectName);
-
-  if (
-    classAssignment.subject.writtenWorkWeight !== null &&
-    classAssignment.subject.perfTaskWeight !== null &&
-    classAssignment.subject.quarterlyAssessWeight !== null
-  ) {
-    return {
-      ww: classAssignment.subject.writtenWorkWeight,
-      pt: classAssignment.subject.perfTaskWeight,
-      qa: classAssignment.subject.quarterlyAssessWeight,
-      source: "subject-override",
-      updatedAt: classAssignment.subject.updatedAt,
-    };
-  }
-
-  const gradingConfig = await prisma.gradingConfig.findUnique({
-    where: { subjectType: classAssignment.subject.type },
-  });
-
-  if (gradingConfig) {
-    return {
-      ww: gradingConfig.writtenWorkWeight,
-      pt: gradingConfig.performanceTaskWeight,
-      qa: gradingConfig.quarterlyAssessWeight,
-      source: "subject-type",
-      updatedAt: gradingConfig.updatedAt,
-    };
-  }
-
-  return {
-    ww: GENERIC_FALLBACK_WEIGHTS.ww,
-    pt: GENERIC_FALLBACK_WEIGHTS.pt,
-    qa: GENERIC_FALLBACK_WEIGHTS.qa,
-    source: "generic-fallback",
-    updatedAt: classAssignment.updatedAt,
-  };
 }
 
 // ─── Grade Calculation ────────────────────────────────────────────────────────

@@ -123,6 +123,7 @@ describe("mapEffectiveWeightsSource", () => {
   it("maps SMART source names to the AIMS contract", () => {
     expect(mapEffectiveWeightsSource("subject-override")).toBe("SUBJECT_DEFAULT");
     expect(mapEffectiveWeightsSource("subject-type")).toBe("GROUP_DEFAULT");
+    expect(mapEffectiveWeightsSource("grading-profile")).toBe("GROUP_DEFAULT");
     expect(mapEffectiveWeightsSource("generic-fallback")).toBe("GENERIC_FALLBACK");
   });
 });
