@@ -317,6 +317,7 @@ remediation project (see Decision DEC-0).
 
 | ID | Task | Files | Acceptance | Tests |
 |---|---|---|---|---|
+| **B0.1** | Keep `GradingProfile` in the academic wipe allow-list | `server/scripts/wipe-academic.ts` | Add `GradingProfile` to `allowed` and the KEEP summary; `wipe-academic` succeeds with profiles present | Script dry-run/test |
 | **B1** | Prisma migration: `ClassificationSource`, Subject fields, `GradingProfile` | `server/prisma/schema.prisma`, `server/prisma/migrations/<timestamp>_subject_classification_profiles/migration.sql` | `prisma generate` succeeds; migration is additive; existing rows keep working | Migration on test DB |
 | **B2** | Seed 2026-2027 profiles | `server/src/lib/gradingProfiles.ts` (new), `server/prisma/seed.ts`, startup ensure | `CORE_2026` 20/50/30; `MAPEH_2026` 20/60/20; `TLE_2026` 20/60/20 | Unit/seed test |
 | **B3** | Extract shared pure resolver | `server/src/lib/gradingWeightsCore.ts` (new), `server/src/routes/grades-sub/helpers.ts`, `server/prisma/canonicalGrade.ts` | Runtime and scripts use the same precedence; no duplicated logic | Unit: all precedence branches |
@@ -647,6 +648,8 @@ Do not run destructive tests against the production database.
 | ECR/AIMS consumers break | Additive API fields; keep `type`/`subjectType`; mapping helper |
 | Migration on production data | Additive migration; backup; dry-run backfill; rollback plan |
 | Admin edits weights for wrong year | Profile UI shows school year; audit; scoped recompute |
+| Migration history incomplete on test DB | B1 validated with `db execute` + empty `migrate diff`; run `prisma migrate status` on staging before deploy; baseline if needed; never `db execute` in production without recording |
+| Full seed resets `GradingConfig` but preserves `GradingProfile` | Decide: delete profiles in `seed.ts` for a deterministic full reset, or document why profiles are preserved |
 | `gradeLevels` changes | C0 rules: create only listed grades; retire dropped rows; tests |
 | Unknown catalog version | C9 fallback; never trust unversioned new fields |
 | ATLAS omits profile for unknown codes | `MISSING_CLASSIFICATION` + `needsReview`; no silent CORE |
@@ -698,7 +701,12 @@ Context:
 - Historical grades are frozen (DEC-0). Do not recompute pre-2026-2027.
 - Dual-read lasts one full term (DEC-5).
 
-Scope for this run: B3 and B4 only. Do not start B5, C2, or the admin UI.
+Scope for this run: B0.1, B3, and B4. Do not start B5, C2, or the admin UI.
+
+B0.1: Fix server/scripts/wipe-academic.ts.
+- Add GradingProfile to the `allowed` keep-list and the KEEP summary.
+- B2 seeds profiles, so a wipe-academic run currently fails the catalog catch-all.
+- Separate commit. No behavior change to the wipe itself.
 
 B3: Extract one pure resolver used by runtime and seed/repair scripts.
 - Precedence in ATLAS mode: subject override → GradingProfile(classAssignment.gradingProfileKey
