@@ -496,6 +496,7 @@ export function resolveWeights(input: ResolveWeightsInput): {
 | ID | Task | Files | Acceptance | Tests |
 |---|---|---|---|---|
 | **D1** | Admin classification API | `server/src/routes/admin-sub/subjectClassification.ts` (new), `server/src/routes/admin.ts` | List/filter/detail; approve/reject declared; manual override; bulk approve; provisional special-program confirmation; role-guarded | API tests |
+| **D1.1** | Align classification audit entries | `server/src/lib/subjectClassificationSync.ts`, `server/src/lib/subjectGradeLevelsSync.ts` | Use `AuditAction.CONFIG` and `targetType: SubjectClassification` consistently | Existing tests |
 | **D2** | Classification review page | `src/pages/admin/SubjectClassification.tsx` (new), `src/App.tsx`, `src/layouts/AdminLayout.tsx`, `src/lib/api.ts` | Table + filters + detail drawer; approve/reject/override; shows declared vs effective, source, review reason, provisional flag, grade counts | Component/manual |
 | **D3** | Profile config UI | `src/pages/admin/GradingProfiles.tsx` (new) or tab in `GradingConfig.tsx` | List by school year; edit weights; sum=100 validation; reset defaults; add profile key; audit | UI/API tests |
 | **D4** | Health/dashboard card | `server/src/lib/systemHealth.ts`, `src/pages/admin/SystemHealth.tsx` | Shows counts, last sync, and last `subjectCatalogVersion`; links to review page | Unit/manual |
@@ -750,9 +751,8 @@ Definition of done:
 ## 12. Orchestrator notes
 
 - Tracks A and B do not wait for ATLAS. They reduce risk immediately.
-- Current state: A1-A3, B0-B5, C2a are complete. Next is C2b, then C3, then D1/D2.
-- Track C is unblocked: ATLAS cleared Phase 2 on 2026-11-28 and resolved
-  `gradeLevels`/`programCodes`. Start C2b now.
+- Current state: A1-A3, B0-B5, C2a, C2b, C2b.1, C3 are complete. Next is D1 (review API), then D2 (UI).
+- Track C is complete. Track D is the human review layer.
 - The handoff doc is already fact-checked and patched; do not re-litigate the policy basis
   unless the signed DO 015 PDF contradicts a statement.
 - If the workhorse finds a conflict between this plan and `AGENTS.md`, `AGENTS.md` wins; update
