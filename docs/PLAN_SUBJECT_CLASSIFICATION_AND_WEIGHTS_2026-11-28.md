@@ -441,6 +441,7 @@ export function resolveWeights(input: ResolveWeightsInput): {
 | **C0** | Implement agreed `gradeLevels` rules | `server/src/lib/atlasSync.ts`, `server/src/lib/subjectClassification.ts` | Create only grades listed by ATLAS; retire dropped grades; SMART→ATLAS sends base code; no base-code migration | Integration |
 | **C1** | Zod schema for ATLAS classification fields | `server/src/schemas/atlasSubject.ts` (new) or `server/src/schemas/atlas.ts` | Optional fields; `subjectCatalogVersion`; `gradeLevels: int[]`; unknown profile key allowed; bad types rejected; `effectiveFrom` accepts SY label or ISO date and normalizes to SY | Unit fixtures |
 | **C2** | Consume fields in `atlasSync.ts` | `server/src/lib/atlasSync.ts` | Existing subject: update classification, never name; new subject: create with declared fields; expand/retire internal subjects from `gradeLevels`; new class assignments snapshot the effective profile key; audit changes; continue on one bad subject | Integration fixtures |
+| **C2b.1** | Inherit non-promotional / weight overrides on expanded rows | `server/src/lib/subjectGradeLevelsSync.ts` | New grade rows copy `isNonPromotional` from the base row; `HG*` defaults to true; complete subject weight overrides are copied | Unit + integration |
 | **C3** | Consume fields in `atlasScheduleSync.ts` | `server/src/lib/atlasScheduleSync.ts` | Auto-created subjects get fallback type + `source=INFERRED` + `needsReview`; respects `gradeLevels` and retired rows; no duplicate logic | Integration |
 | **C4** | Reclassification safety | `server/src/lib/atlasSync.ts`, `server/src/lib/gradingProfiles.ts` | If grades exist, store `declaredGradingProfileKey`, keep effective, set `needsReview`; no auto-recompute | Integration: with/without grades |
 | **C5** | Program validation | `server/src/lib/atlasSync.ts`, `server/src/lib/subjectClassification.ts` (new) | `[]` = all programs; `["REGULAR"]` = regular-only; assignment to a section outside the list → `PROGRAM_MISMATCH` warning | Integration |
@@ -660,6 +661,7 @@ Do not run destructive tests against the production database.
 | Unknown catalog version | C9 fallback; never trust unversioned new fields |
 | ATLAS omits profile for unknown codes | `MISSING_CLASSIFICATION` + `needsReview`; no silent CORE |
 | HG counted as promotional | Keep `isNonPromotional = true`; test promotion excludes it |
+| Expanded grade rows default `isNonPromotional=false` | C2b.1 inherits from base; `HG*` defaults true; promotion test |
 
 ---
 
