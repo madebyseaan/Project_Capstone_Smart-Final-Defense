@@ -25,6 +25,7 @@ import { prisma } from "../src/lib/prisma";
 import { collectCounts, runWipe, type TableCount, type WipeOptions } from "../src/lib/wipe";
 import { invalidateAllCaches } from "../src/lib/syncCache";
 import { ensureGradingConfigs } from "../src/lib/gradingConfig";
+import { ensureGradingProfiles } from "../src/lib/gradingProfiles";
 
 // ---------------------------------------------------------------------------
 // Arg parsing
@@ -182,6 +183,12 @@ async function main(): Promise<void> {
   }
   if (gradingConfigs.normalized.length > 0) {
     console.log(`[wipe] Normalized DepEd-default grading configs: ${gradingConfigs.normalized.join(", ")}`);
+  }
+
+  // GradingProfile survives the wipe; recreate the defaults if missing.
+  const gradingProfiles = await ensureGradingProfiles(prisma);
+  if (gradingProfiles.created.length > 0) {
+    console.log(`[wipe] Created grading profiles: ${gradingProfiles.created.join(", ")}`);
   }
 
   console.log("\n[wipe] Done. Next steps:");

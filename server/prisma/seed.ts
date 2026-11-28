@@ -14,6 +14,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import bcrypt from "bcryptjs";
 import { ensureSf6Template } from "../src/lib/sf6Template";
 import { ensureGradingConfigs } from "../src/lib/gradingConfig";
+import { ensureGradingProfiles } from "../src/lib/gradingProfiles";
 
 const connectionString = process.env.DATABASE_URL!;
 const prisma = new PrismaClient({
@@ -92,6 +93,12 @@ async function main() {
       (gradingConfigs.normalized.length > 0
         ? ` (normalized: ${gradingConfigs.normalized.join(", ")})`
         : ""),
+  );
+
+  // SY 2026-2027 grading profiles (create-only; existing rows are preserved).
+  const gradingProfiles = await ensureGradingProfiles(prisma);
+  console.log(
+    `Seeded grading profiles: ${gradingProfiles.created.join(", ") || "(none — already present)"}`,
   );
 
   const saltRounds = 10;

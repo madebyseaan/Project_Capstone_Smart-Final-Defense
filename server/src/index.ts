@@ -49,6 +49,7 @@ import { globalErrorHandler, apiNotFoundHandler } from "./middleware/errorHandle
 import { loadSecurityPolicy } from "./lib/securityPolicy";
 import { ensureSf6Template } from "./lib/sf6Template";
 import { ensureGradingConfigs } from "./lib/gradingConfig";
+import { ensureGradingProfiles } from "./lib/gradingProfiles";
 
 const app = express();
 const PORT = process.env.PORT || 5003;
@@ -261,6 +262,22 @@ async function autoSeedGradingConfigs(): Promise<void> {
   }
 }
 
+/**
+ * Ensure the SY 2026-2027 grading profiles exist.
+ * Idempotent, create-only; existing profiles are never overwritten.
+ */
+async function autoSeedGradingProfiles(): Promise<void> {
+  try {
+    const result = await ensureGradingProfiles(prisma);
+    if (result.created.length > 0) {
+      console.log(`[Startup] Created grading profiles: ${result.created.join(', ')}.`);
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error('[Startup] Failed to ensure grading profiles:', message);
+  }
+}
+
 // Start server
 const server = app.listen(PORT, async () => {
   console.log(`Server running on http://localhost:${PORT}`);
@@ -282,6 +299,8 @@ const server = app.listen(PORT, async () => {
   await autoSeedSf6Template();
   // Ensure DepEd default GradingConfig rows exist (safe to run on every start)
   await autoSeedGradingConfigs();
+  // Ensure the 2026-2027 grading profiles exist (create-only)
+  await autoSeedGradingProfiles();
   // Load enforced security policy (login attempts / password rules)
   await loadSecurityPolicy();
   // Start unified sync scheduler to periodically sync EnrollPro and ATLAS

@@ -49,11 +49,12 @@ export const WIPE_ORDER: readonly string[] = [
 export const KEPT_TABLES: readonly string[] = [
   "SystemSettings",
   "GradingConfig",
+  "GradingProfile",
   "TransmutationEntry",
   "_prisma_migrations",
 ] as const;
 
-// Config tables to KEEP: SystemSettings, GradingConfig, TransmutationEntry
+// Config tables to KEEP: SystemSettings, GradingConfig, GradingProfile, TransmutationEntry
 
 export interface WipeOptions {
   keepUsers?: boolean;
