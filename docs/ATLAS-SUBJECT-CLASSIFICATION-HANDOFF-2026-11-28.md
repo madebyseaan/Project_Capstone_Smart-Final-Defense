@@ -144,7 +144,7 @@ new fields are absent.
 | Field | Type | Required | Semantics |
 |---|---|---|---|
 | `gradingProfile` | string | Yes (new subjects) | Versioned key describing the grading weight policy, e.g. `CORE_2026`, `MAPEH_2026`, `TLE_2026`. **Not** the numbers. Pattern: `^[A-Z][A-Z0-9_]{2,49}$`. |
-| `programCodes` | string[] | Yes | Programs that include this subject. `[]` = available to all programs (core). Use the same codes as EnrollPro `programType`: `REGULAR`, `SPA`, `SPS`, `STE`, and future codes. |
+| `programCodes` | string[] | Yes | Programs that include this subject. `[]` = available to all programs (core). A regular-only subject emits `["REGULAR"]`. Use the same codes as EnrollPro `programType`: `REGULAR`, `SPA`, `SPS`, `STE`, and future codes. |
 | `isCoreCurriculum` | boolean | Yes | `true` = core learning area for all learners. `false` = program-specific / specialized / additional. Independent of `gradingProfile`. |
 | `learningArea` | object | Yes | Canonical learning area used for form rows. `{ "code": "SCIENCE", "label": "Science" }`. Replaces SMART's hardcoded name table. |
 | `componentOf` | string \| null | Optional (phase 2) | Parent learning area when this subject is a component, e.g. `MUSIC`/`ARTS`/`PE`/`HEALTH` → `"MAPEH"`. `null` = own row. |
@@ -480,15 +480,19 @@ what we suggest ATLAS declare under the new contract.
 | `STE_APPLIED_CHEM` | CORE | 20/50/30 | `CORE_2026` | `["STE"]` | false | Applied Chemistry |
 | `STE_APPLIED_PHYS` | CORE | 20/50/30 | `CORE_2026` | `["STE"]` | false | Applied Physics |
 | `STE_ROBOTICS` | CORE | 20/50/30 | `CORE_2026` | `["STE"]` | false | Robotics |
-| `SPFL_*`, `SPJ_*`, `SPR_*` | CORE (fallback) | 20/50/30 | TBD | TBD | TBD | TBD |
-| `HG*` | CORE | 20/50/30 | `CORE_2026` (confirm) | `[]` | false (non-promotional) | Homeroom Guidance |
+| `DEVL_READING` | CORE | 20/50/30 | `CORE_2026` (confirm) | `["SPA","SPS"]` | false (confirm) | Developmental Reading |
+| `SPFL_*`, `SPJ_*`, `SPR_*` | CORE (fallback) | 20/50/30 | none (ATLAS emits no profile) | TBD | TBD | TBD |
+| `HG*` | CORE | 20/50/30 | `CORE_2026` (confirmed) | `[]` | false (non-promotional) | Homeroom Guidance |
+
+> `programCodes: []` means "available to all programs". A regular-only subject emits
+> `["REGULAR"]`, not `[]`.
 
 Two rows deserve explicit confirmation:
 
 - **`STE_APPLIED_CHEM`** — currently core weights. Is that the school's approved supplementary
   policy for STE in SY 2026-2027?
-- **`SPFL_*`, `SPJ_*`, `SPR_*`** — currently fall through to CORE because no prefix rule
-  exists. These are exactly the silent-failure cases this contract is meant to eliminate.
+- **`SPFL_*`, `SPJ_*`, `SPR_*`** — ATLAS emits no profile for them. SMART keeps the current
+  fallback and flags them `needsReview` until the school classifies them.
 
 The SPA/SPS rows are also school supplementary policy, not a DepEd universal mapping. The
 school head/division should confirm all three program mappings before ATLAS encodes them.

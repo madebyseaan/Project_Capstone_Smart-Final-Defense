@@ -88,3 +88,54 @@
 - Unrecognized code → no `gradingProfile`, no `programCodes`, flagged for review on your side.
 - Archived subject → `isActive: false` with classification retained.
 - Re-sync with an identical payload → no duplicates, no recompute.
+
+---
+
+## Addendum — 2026-11-28 (`gradeLevels` + `programCodes`)
+
+ATLAS answer to SMART's follow-up.
+
+### 1. Grade-suffixed rows — acceptable, no ATLAS migration
+
+ATLAS emits **one row per subject** with `gradeLevels[]` (`SCI_BIO` + `[7,8,9,10]`). How SMART
+stores it internally is SMART's business; one row per grade (`SCI_BIO7..10`) is fine because
+SMART's keys — grades, forms, AIMS, EnrollPro, history — are grade-keyed. The suffix is
+SMART-internal and ATLAS will never emit it.
+
+Three conditions:
+
+- **SMART → ATLAS always sends the base code.** ATLAS does not resolve `SCI_BIO7`; if a callback,
+  schedule sync or teaching-load handoff needs a grade, send it as a field, not as part of the
+  code.
+- **`gradeLevels` is authoritative in both directions.** SMART may create an internal row only
+  for a grade ATLAS lists, and when ATLAS drops a grade from `gradeLevels`, retire that internal
+  row (do not keep it assignable). Keep the row, stop offering it — same pattern as sections
+  leaving EnrollPro.
+- **No base-code-only requirement from ATLAS.** No separate migration needed.
+
+### 2. `programCodes` — confirmed, corrected on ATLAS's side
+
+`[]` = available to all programs. **A regular-only subject emits `["REGULAR"]`.** ATLAS
+corrected its first cut (commit `5d422072`, with a test pinning all four cases):
+
+| Scopes in ATLAS | `programCodes` emitted |
+|---|---|
+| REGULAR + SPA + SPS + STE | `[]` (all programs) |
+| `["REGULAR"]` | `["REGULAR"]` |
+| `["SPA"]` | `["SPA"]` |
+| `["SPA","SPS"]` | `["SPA","SPS"]` |
+
+Live catalog: every core subject (FIL, ENG, MATH, SCI_BIO, SCI_CHEM, SCI_ES, AP, ESP, HG, MAPEH,
+TLE) carries all four scopes and emits `[]`; `SPA_SPEC` → `["SPA"]`, `SPS_SPEC` → `["SPS"]`,
+`STE_*` → `["STE"]`, `DEVL_READING` → `["SPA","SPS"]`.
+
+### 3. Fixtures
+
+The eight fixtures will appear in `docs/handoffs/smart-subject-classification-fixtures.json`
+once the classification migration reaches live (queued in ATLAS's auto release; backfill and
+fixture export run immediately after).
+
+### 4. `HG`
+
+`HG` is core-graded but **non-promotional**: `isCoreCurriculum: false`, `CORE_2026` profile.
+Treat it as a form row that does not drive promotion, matching SMART's current handling.

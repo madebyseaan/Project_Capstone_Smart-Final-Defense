@@ -57,41 +57,46 @@ ATLAS accepted the contract in principle and is building Phase 1 now. The full r
 | Phase 1 | Ships with the next ATLAS release | Track C can start as soon as the fields are live |
 | Coverage | ATLAS expects 100% of active G7–G10 subjects in the same release | Phase 3 gate is realistic |
 | Contract version | `subjectCatalogVersion: "2026.1"`; missing/unknown → fall back | Add version handling to Track C |
-| `gradeLevels` | ATLAS sends `int[]`; `SCI_BIO` is one stable code for grades 7–10; "read `gradeLevels`, not append a suffix" | **Clarification needed — see §2.2** |
-| `programCodes` | REGULAR-only scope emits `[]` | Confirm `[]` = all programs vs regular-only |
+| `gradeLevels` | ATLAS sends `int[]`; SMART may keep internal grade-suffixed rows; no base-code migration. Read `gradeLevels` as authoritative, create only listed grades, retire dropped grades; SMART→ATLAS always sends the base code | **Resolved — see §2.2** |
+| `programCodes` | `[]` = all programs; `["REGULAR"]` = regular-only. ATLAS corrected its first cut | **Resolved — see §2.2** |
 | `componentOf` | `null` in Phase 1; ATLAS models MAPEH as one subject | Keep component grouping as legacy fallback only |
 | `SPFL_*` / `SPJ_*` / `SPR_*` | ATLAS emits **no** `gradingProfile`; never guesses `CORE` | SMART must flag `needsReview`, not infer |
 | Special programs | SPA/SPS/STE profiles are provisional school policy | Keep school-head confirmation gate |
 | `isActive: false` | Archive for scheduling, keep history, never delete | Matches current SMART behavior |
 | Grade scope | ATLAS covers G7–G10 only; no SHS in this endpoint | No SHS work in this plan |
 
-### 2.2 Open clarification — `gradeLevels` vs grade-suffixed codes
+### 2.2 Resolved — `gradeLevels` and `programCodes` (2026-11-28)
 
-ATLAS says SMART should read `gradeLevels` and not append a suffix to the code. SMART's current
-model is grade-suffixed:
+ATLAS confirmed the compatibility approach and corrected its `programCodes` rule. Full text in
+the addendum of `docs/ATLAS-SUBJECT-CLASSIFICATION-ANSWERS-2026-11-28.md`.
 
-- `resolveSubjectCode("SCI_BIO", "GRADE_9")` → `SCI_BIO9`
-- `Subject.code` is unique per grade variant.
-- `isSubjectAlignedWithGrade()` checks the trailing digit against the section grade.
-- AIMS, EnrollPro, SF9/SF10, and historical grades are keyed by those codes.
+**Grade-suffixed rows are approved.** ATLAS emits one subject with `gradeLevels[]`; SMART may
+store one internal row per grade (`SCI_BIO7` … `SCI_BIO10`). The suffix is SMART-internal and
+ATLAS will never emit it. Three conditions:
 
-**Proposed compatibility approach (needs ATLAS confirmation):**
+1. **SMART → ATLAS always sends the base code.** ATLAS does not resolve `SCI_BIO7`; if a grade
+   is needed, send it as a field, not as part of the code.
+2. **`gradeLevels` is authoritative both ways.** Create an internal row only for a grade ATLAS
+   lists. When ATLAS drops a grade, retire the internal row: keep it for history, stop offering
+   it for new assignments.
+3. **No base-code-only migration.** The existing grade-suffixed model stays.
 
-1. Read `gradeLevels` as the authoritative list of grades for the ATLAS subject.
-2. Materialize one SMART `Subject` row per grade (`SCI_BIO7` … `SCI_BIO10`) using the existing
-   internal suffix. The suffix becomes a SMART-internal key, not an assumption about the ATLAS
-   code.
-3. Stop inferring the grade from the section alone; use `gradeLevels` to decide which rows to
-   create or update.
-4. Keep `isSubjectAlignedWithGrade()` for legacy rows; new rows are aligned by construction.
+**`programCodes` is corrected.** `[]` = all programs. A regular-only subject emits
+`["REGULAR"]`, not `[]`.
 
-If ATLAS requires a single base-code row with no grade variants, that is a separate migration
-affecting historical grades, AIMS/EnrollPro codes, and forms. It is **out of scope** for this
-plan until ATLAS confirms.
+| Scopes in ATLAS | `programCodes` |
+|---|---|
+| REGULAR + SPA + SPS + STE | `[]` |
+| REGULAR only | `["REGULAR"]` |
+| SPA only | `["SPA"]` |
+| SPA + SPS | `["SPA", "SPS"]` |
 
-Also clarify `programCodes: []`: the contract says "available to all programs"; ATLAS says
-"REGULAR-only scope emits `[]`". These agree only if REGULAR means the base curriculum available
-to all learners. If ATLAS needs an explicit regular-only scope, it should emit `["REGULAR"]`.
+Live catalog examples: every core subject (FIL, ENG, MATH, SCI_BIO, SCI_CHEM, SCI_ES, AP, ESP,
+HG, MAPEH, TLE) emits `[]`; `SPA_SPEC` → `["SPA"]`; `SPS_SPEC` → `["SPS"]`; `STE_*` → `["STE"]`;
+`DEVL_READING` → `["SPA","SPS"]`.
+
+**`HG` is confirmed non-promotional.** `isCoreCurriculum: false`, `CORE_2026` profile. Treat it
+as a form row that does not drive promotion, matching current behavior.
 
 ---
 
@@ -117,9 +122,10 @@ to all learners. If ATLAS needs an explicit regular-only scope, it should emit `
 | G16 | ECR template selection uses `subject.type` | Will break when profile keys replace type | Medium | No |
 | G17 | AIMS/advisory APIs expose only `type` | Consumers cannot see the declared profile | Low | Partly |
 | G18 | No health counters for unclassified subjects | Problems surface only after grades are wrong | Medium | No |
-| G19 | ATLAS sends `gradeLevels`; SMART currently appends the section grade to the code | Catalog gaps / wrong grade variants if the section grade differs from the subject's grade list | High | Yes |
+| G19 | ATLAS sends `gradeLevels`; SMART appends the section grade and never retires dropped grades | Catalog gaps / stale assignable subjects | High | Yes |
 | G20 | `subjectCatalogVersion` is not parsed | An incompatible future payload could be trusted silently | Medium | Yes |
 | G21 | ATLAS emits no `gradingProfile` for unknown codes | SMART's legacy fallback still yields `CORE`; must flag `needsReview` instead | High | Yes |
+| G22 | No retirement flag when ATLAS drops a grade from `gradeLevels` | Dropped subject stays selectable for new assignments | Medium | Yes |
 
 ---
 
@@ -152,6 +158,8 @@ model Subject {
   needsReview               Boolean @default(false)
   needsReviewReason         String?
   effectiveFrom             String?              // SY label from ATLAS, e.g. "2026-2027"
+  retiredAt                 DateTime?             // ATLAS dropped this grade; keep history, stop assigning
+  retiredReason             String?
   atlasClassification       Json?                // last ATLAS payload for audit/diff
 }
 ```
@@ -199,6 +207,8 @@ Notes:
 - Keep `Subject.type` and `GradingConfig` as the legacy fallback for at least one release.
 - Do **not** remove `MATH_SCIENCE` yet if any historical data or tests depend on it. Retire it
   in Track F after a data audit.
+- When ATLAS drops a grade from `gradeLevels`, set `Subject.retiredAt`; keep the row and its
+  historical grades, but exclude it from new assignment options and schedule sync.
 
 ### 4.2 Resolution precedence
 
@@ -322,6 +332,8 @@ ALTER TABLE "Subject"
   ADD COLUMN "needsReview" BOOLEAN NOT NULL DEFAULT false,
   ADD COLUMN "needsReviewReason" TEXT,
   ADD COLUMN "effectiveFrom" TEXT,
+  ADD COLUMN "retiredAt" TIMESTAMP(3),
+  ADD COLUMN "retiredReason" TEXT,
   ADD COLUMN "atlasClassification" JSONB;
 
 ALTER TABLE "ClassAssignment" ADD COLUMN "gradingProfileKey" TEXT;
@@ -407,17 +419,19 @@ export function resolveWeights(input: ResolveWeightsInput): {
 
 | ID | Task | Files | Acceptance | Tests |
 |---|---|---|---|---|
-| **C0** | Clarify `gradeLevels` with ATLAS | `docs/ATLAS-SUBJECT-CLASSIFICATION-FOLLOWUP-2026-11-28.md` (new) | ATLAS confirms SMART may keep internal grade-suffixed rows, or a base-code migration is opened separately | Written answer |
+| **C0** | Implement agreed `gradeLevels` rules | `server/src/lib/atlasSync.ts`, `server/src/lib/subjectClassification.ts` | Create only grades listed by ATLAS; retire dropped grades; SMART→ATLAS sends base code; no base-code migration | Integration |
 | **C1** | Zod schema for ATLAS classification fields | `server/src/schemas/atlasSubject.ts` (new) or `server/src/schemas/atlas.ts` | Optional fields; `subjectCatalogVersion`; `gradeLevels: int[]`; unknown profile key allowed; bad types rejected; `effectiveFrom` accepts SY label or ISO date and normalizes to SY | Unit fixtures |
-| **C2** | Consume fields in `atlasSync.ts` | `server/src/lib/atlasSync.ts` | Existing subject: update classification, never name; new subject: create with declared fields; expand one internal subject per `gradeLevels`; new class assignments snapshot the effective profile key; audit changes; continue on one bad subject | Integration fixtures |
-| **C3** | Consume fields in `atlasScheduleSync.ts` | `server/src/lib/atlasScheduleSync.ts` | Auto-created subjects get fallback type + `source=INFERRED` + `needsReview`; uses `gradeLevels`; no duplicate logic | Integration |
+| **C2** | Consume fields in `atlasSync.ts` | `server/src/lib/atlasSync.ts` | Existing subject: update classification, never name; new subject: create with declared fields; expand/retire internal subjects from `gradeLevels`; new class assignments snapshot the effective profile key; audit changes; continue on one bad subject | Integration fixtures |
+| **C3** | Consume fields in `atlasScheduleSync.ts` | `server/src/lib/atlasScheduleSync.ts` | Auto-created subjects get fallback type + `source=INFERRED` + `needsReview`; respects `gradeLevels` and retired rows; no duplicate logic | Integration |
 | **C4** | Reclassification safety | `server/src/lib/atlasSync.ts`, `server/src/lib/gradingProfiles.ts` | If grades exist, store `declaredGradingProfileKey`, keep effective, set `needsReview`; no auto-recompute | Integration: with/without grades |
-| **C5** | Program validation | `server/src/lib/atlasSync.ts`, `server/src/lib/subjectClassification.ts` (new) | Subject assigned to a section whose program is not in `programCodes` → `PROGRAM_MISMATCH` warning; `[]` treated as all programs | Integration |
-| **C6** | Sync summary + audit | `server/src/lib/atlasSync.ts`, `server/src/lib/logger.ts` | Log counts: created, updated, reclassified, unknownProfile, missingProgram, missingClassification, invalidPayload, skippedInactive | Log assertion / manual |
+| **C5** | Program validation | `server/src/lib/atlasSync.ts`, `server/src/lib/subjectClassification.ts` (new) | `[]` = all programs; `["REGULAR"]` = regular-only; assignment to a section outside the list → `PROGRAM_MISMATCH` warning | Integration |
+| **C6** | Sync summary + audit | `server/src/lib/atlasSync.ts`, `server/src/lib/logger.ts` | Log counts: created, updated, reclassified, retired, unknownProfile, missingProgram, missingClassification, invalidPayload, skippedInactive | Log assertion / manual |
 | **C7** | Idempotency | `server/src/lib/atlasSync.ts` | Re-sync with identical payload produces no writes and no audit entries | Integration |
 | **C8** | `needsReview` reasons | `server/src/lib/subjectClassification.ts` | Enum-like strings: `UNKNOWN_PROFILE`, `PROGRAM_MISMATCH`, `MISSING_CLASSIFICATION`, `RECLASSIFICATION_PENDING`, `SPECIAL_PROGRAM_CONFIRMATION`, `INVALID_PAYLOAD` | Unit |
 | **C9** | Catalog version handling | `server/src/lib/atlasSync.ts`, `server/src/schemas/atlasSubject.ts`, `SyncHistory.metadata` | Missing/unknown `subjectCatalogVersion` → fall back to legacy/dual; store the last seen version for health | Unit + integration |
 | **C10** | Local fixtures | `server/src/__tests__/fixtures/atlas-subject-classification.json` (new) | Covers the ATLAS acceptance list; swap to `docs/handoffs/smart-subject-classification-fixtures.json` when ATLAS ships it | Fixture tests |
+| **C11** | Outbound base-code audit | `server/src/lib/sync/httpClient.ts`, all `atlasPost` call sites | SMART→ATLAS always sends the base code; grade is a separate field, never a code suffix | Search + unit |
+| **C12** | Retire dropped grades | `server/src/lib/atlasSync.ts`, `server/src/routes/admin-sub/classAssignments.ts` | Dropped grade → `Subject.retiredAt`; keep history; exclude from new assignment options and schedule sync | Integration |
 
 **C2 rules:**
 
@@ -440,11 +454,17 @@ export function resolveWeights(input: ResolveWeightsInput): {
 7. Skip inactive ATLAS subjects for creation; existing rows stay.
 8. Special programs: set `SPECIAL_PROGRAM_CONFIRMATION` until the school head/division approves
    the SPA/SPS/STE profile. Clear it through the admin approval flow.
-9. `gradeLevels`: create/update one internal subject per grade entry (`SCI_BIO7` … `SCI_BIO10`).
-   Do not create a base-code row unless it already exists. The suffix is SMART-internal.
+9. `gradeLevels`: create/update only the grades ATLAS lists (`SCI_BIO7` … `SCI_BIO10`). When a
+   grade disappears, set `retiredAt` on that internal row: keep grades and history, exclude it
+   from new assignments. Never delete the row. Do not create a base-code row unless it already
+   exists. The suffix is SMART-internal.
 10. `subjectCatalogVersion`: if missing or unknown, do not trust the new fields for computation;
     run the legacy/dual fallback and record a warning. Store the last seen version in
     `SyncHistory.metadata.atlas.subjectCatalogVersion`.
+11. `programCodes`: `[]` = all programs; `["REGULAR"]` = regular-only; any other list is an
+    explicit allow-list. Validate against the section's program.
+12. Outbound: SMART→ATLAS payloads always carry the base code. A grade is a separate field.
+    Never send `SCI_BIO7`.
 
 ### Track D — Admin UI & observability
 
@@ -584,8 +604,8 @@ Rollback rules:
 
 | Layer | Cases |
 |---|---|
-| Unit | Resolver precedence; 3 modes; unknown profile; missing profile; effective year; ECR template group; classification diff; program validation; `gradeLevels` expansion; `subjectCatalogVersion` missing/unknown |
-| Integration | ATLAS sync fixture; reclassification with grades; reclassification without grades; idempotent re-sync; archived subject; rotation + componentOf; unknown code with no profile → `needsReview`; provisional special program; admin approve/reject/override |
+| Unit | Resolver precedence; 3 modes; unknown profile; missing profile; effective year; ECR template group; classification diff; program validation (`[]`, `["REGULAR"]`, explicit lists); `gradeLevels` expansion/retirement; `subjectCatalogVersion` missing/unknown; HG non-promotional |
+| Integration | ATLAS sync fixture; reclassification with grades; reclassification without grades; idempotent re-sync; archived subject; dropped grade retires the row; rotation + componentOf; unknown code with no profile → `needsReview`; provisional special program; admin approve/reject/override |
 | Regression | `ecr-export-weights`, `aims-grading-weights`, `grade-derivation`, `term-finalization`, `promotion`, `remedial`, `sf10` snapshots |
 | Historical | Change 2026-2027 profile; assert 2025-2026 stored grades unchanged |
 | Seed/wipe | Fresh seed creates `GradingConfig` and `GradingProfile`; no fallback surprise |
@@ -610,17 +630,18 @@ Do not run destructive tests against the production database.
 | ECR/AIMS consumers break | Additive API fields; keep `type`/`subjectType`; mapping helper |
 | Migration on production data | Additive migration; backup; dry-run backfill; rollback plan |
 | Admin edits weights for wrong year | Profile UI shows school year; audit; scoped recompute |
-| `gradeLevels` conflicts with SMART's grade-suffixed rows | C0 clarification; keep internal rows; base-code migration only if ATLAS insists |
+| `gradeLevels` changes | C0 rules: create only listed grades; retire dropped rows; tests |
 | Unknown catalog version | C9 fallback; never trust unversioned new fields |
 | ATLAS omits profile for unknown codes | `MISSING_CLASSIFICATION` + `needsReview`; no silent CORE |
+| HG counted as promotional | Keep `isNonPromotional = true`; test promotion excludes it |
 
 ---
 
 ## 10. Decisions
 
 > **Resolved 2026-11-28:** DEC-0 = freeze pre-2026-2027 grades; DEC-5 = one full term of dual-read.
-> ATLAS accepted the contract in principle (DEC-1). DEC-7 (`gradeLevels`) is the only open
-> contract question.
+> ATLAS accepted the contract in principle (DEC-1) and confirmed the grade-suffix and
+> `programCodes` rules (DEC-7). No contract questions remain.
 
 | ID | Decision | Status |
 |---|---|---|
@@ -631,7 +652,7 @@ Do not run destructive tests against the production database.
 | **DEC-4** | Year-scope per-subject weight overrides | Defer; global override + frozen history is acceptable for now |
 | **DEC-5** | Dual-read duration | **RESOLVED: one full term** |
 | **DEC-6** | Who approves reclassifications | Admin only in v1; registrar read-only |
-| **DEC-7** | `gradeLevels` vs grade-suffixed codes | Pending ATLAS (C0); proposed: keep internal rows |
+| **DEC-7** | `gradeLevels` vs grade-suffixed codes | **RESOLVED: keep internal rows; no base-code migration** |
 
 ---
 
@@ -648,15 +669,19 @@ Context:
 - Read docs/ATLAS-SUBJECT-CLASSIFICATION-HANDOFF-2026-11-28.md.
 - Read docs/ATLAS-SUBJECT-CLASSIFICATION-ANSWERS-2026-11-28.md.
 - ATLAS accepted the contract in principle. Phase 1 ships with its next release.
-- `gradeLevels` interpretation is still being clarified with ATLAS (C0). Keep SMART's
-  internal grade-suffixed rows for now.
+- `gradeLevels` is resolved: keep SMART's internal grade-suffixed rows; read `gradeLevels` as
+  authoritative; create only listed grades; retire dropped grades; SMART→ATLAS sends the base
+  code.
+- `programCodes`: `[]` = all programs; `["REGULAR"]` = regular-only. `HG` is non-promotional.
 - Do not change default grading behavior. Use SUBJECT_CLASSIFICATION_MODE=LEGACY.
 - Historical grades are frozen (DEC-0). Do not recompute pre-2026-2027.
 - Dual-read lasts one full term (DEC-5).
 - Start with Track A (immediate safety), then Track B (schema/resolver).
-- Track C1/C2 can start with local fixtures; do not switch to ATLAS mode until the
-  gradeLevels answer and the Phase 3 gate are settled.
+- Track C1/C2 can start with local fixtures; do not switch to ATLAS mode until Phase 1 is
+  live and the Phase 3 gate is met.
 - Do not modify .env or .env.* files.
+- Do not change subject-code derivation, `resolveSubjectCode()`, or
+  `isSubjectAlignedWithGrade()` in the A1-A3 run. Track C covers `gradeLevels`.
 - Use pnpm, not npm. Run pnpm install in root and server/ if needed.
 - Keep files under 1000 lines.
 - Make small, focused commits. No unrelated refactors.
@@ -676,8 +701,8 @@ Start with A1-A3, then report back before moving to B1.
 ## 12. Orchestrator notes
 
 - Tracks A and B do not wait for ATLAS. They reduce risk immediately.
-- Track C is blocked on the ATLAS Phase 1 release and the `gradeLevels` clarification (C0), not
-  on the contract being sent. ATLAS accepted the contract on 2026-11-28.
+- Track C is blocked on the ATLAS Phase 1 release, not on the contract. ATLAS accepted the
+  contract and resolved `gradeLevels`/`programCodes` on 2026-11-28.
 - The handoff doc is already fact-checked and patched; do not re-litigate the policy basis
   unless the signed DO 015 PDF contradicts a statement.
 - If the workhorse finds a conflict between this plan and `AGENTS.md`, `AGENTS.md` wins; update

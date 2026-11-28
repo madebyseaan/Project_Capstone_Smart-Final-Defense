@@ -5,7 +5,8 @@
 | **Date** | 2026-11-28 |
 | **From** | SMART |
 | **To** | ATLAS |
-| **Status** | Optional — only send if you want certainty before the fixture handoff |
+| **Status** | **ANSWERED 2026-11-28** — grade-suffixed rows approved; `programCodes` corrected; no migration |
+| **Answer** | `docs/ATLAS-SUBJECT-CLASSIFICATION-ANSWERS-2026-11-28.md` (Addendum) |
 | **Responds to** | `docs/ATLAS-SUBJECT-CLASSIFICATION-ANSWERS-2026-11-28.md` |
 
 Thanks — the contract, the Phase 1 field list, the profile keys, and the versioning rule are all
