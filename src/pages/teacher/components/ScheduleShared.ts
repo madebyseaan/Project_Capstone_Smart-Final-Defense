@@ -312,13 +312,29 @@ export function getTimeSlots(
     const visibleEvents = specialEvents.filter((event) => eventAppliesToViewer(event, viewer));
     const eventsByWindow = new Map<string, ScheduleSpecialEvent[]>();
     const breaksByWindow = new Map<string, BreakSlot[]>();
-    const seen = new Set<string>();
 
+    // BREAKS-2: render one band per (window, eventType), not one per payload
+    // row. Scoped rows of the same type on one window (e.g. SPA/SPS/STE
+    // lunches) are the same break; a window whose rows disagree on type stays
+    // split (BEC Flag + STE Lunch). `eventName` is display text and is only a
+    // grouping fallback for legacy rows without `eventType`.
+    const groups = new Map<
+      string,
+      { windowKey: string; event: ScheduleSpecialEvent; days: Set<string> }
+    >();
     for (const event of visibleEvents) {
       const windowKey = `${event.startTime}-${event.endTime}`;
-      const identity = `${windowKey}|${eventIdentity(event)}`;
-      if (seen.has(identity)) continue;
-      seen.add(identity);
+      const groupKey = `${windowKey}|${event.eventType ?? event.eventName}`;
+      const existing = groups.get(groupKey);
+      if (existing) {
+        for (const day of event.days) existing.days.add(day);
+        continue;
+      }
+      groups.set(groupKey, { windowKey, event, days: new Set(event.days) });
+    }
+
+    for (const group of groups.values()) {
+      const { event, windowKey } = group;
 
       const windowEvents = eventsByWindow.get(windowKey) ?? [];
       windowEvents.push(event);
@@ -332,7 +348,7 @@ export function getTimeSlots(
         eventName: event.eventName,
         breakType: classifyBreak(event.eventType, event.eventName),
         durationMin: timeToMinutes(event.endTime) - timeToMinutes(event.startTime),
-        days: [...event.days],
+        days: [...group.days],
         eventType: event.eventType,
         eventId: event.eventId,
       });

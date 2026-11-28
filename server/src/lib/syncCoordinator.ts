@@ -138,6 +138,8 @@ export interface DependencyHealthSnapshot {
 export async function runUnifiedSync(options?: {
   forceBranding?: boolean;
   source?: string;
+  /** Extra context persisted to SyncHistory (e.g. inbound webhook payload). */
+  metadata?: Record<string, unknown>;
 }): Promise<UnifiedSyncResult> {
   const source = options?.source ?? 'scheduled';
 
@@ -507,6 +509,8 @@ export async function runUnifiedSync(options?: {
     timestamp: lastFullSyncAt.toISOString(),
     durationMs,
     dependencies: dependencySnapshot,
+    ...(options?.metadata ? { metadata: options.metadata } : {}),
+    ...(error ? { error } : {}),
     result: {
       enrollpro: enrollproResult ? {
         studentsFetched: enrollproResult.studentsFetched,
@@ -537,6 +541,7 @@ export async function runUnifiedSync(options?: {
     completedAt: lastFullSyncAt,
     result: lastSyncResult,
     metadata: {
+      ...(options?.metadata ?? {}),
       cycle: syncCycleCount,
       dependencySnapshot,
     },

@@ -2217,6 +2217,8 @@ export interface ScheduleDataDto {
   entries: ScheduleEntryDto[];
   byDay: Record<string, ScheduleEntryDto[]>;
   count: number;
+  hiddenCount: number;
+  hiddenGradeLevels: string[];
   requestedTermIndex: number | null;
   activeTermIndex: number | null;
   terms: ScheduleTermInfo[];
@@ -2681,7 +2683,13 @@ export const adminApi = {
   getDashboard: () => api.get<AdminDashboard>("/admin/dashboard"),
 
   // Dev / Demo tools
-  seedScores: (body: { action: "seed" | "clear"; finalized?: boolean; clearFirst?: boolean }) =>
+  seedScores: (body: {
+    action: "seed" | "clear";
+    finalized?: boolean;
+    clearFirst?: boolean;
+    /** "all-pass" seeds no retained/remedial/program-failure learners. */
+    profile?: "default" | "all-pass";
+  }) =>
     api.post<{
       message: string;
       output?: string;

@@ -569,14 +569,21 @@ export default function (router: Router) {
   // script, so rollover stays safe.
   router.post("/dev/seed-scores", authenticateToken, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
     try {
-      const { action, finalized, clearFirst, confirmArchivedGrades } = req.body as {
+      const { action, finalized, clearFirst, confirmArchivedGrades, profile } = req.body as {
         action?: "seed" | "clear";
         finalized?: boolean;
         clearFirst?: boolean;
         /** Explicit opt-in: also erase grades on archived assignments. */
         confirmArchivedGrades?: boolean;
+        /** Seed profile: mixed demo (default) or everyone passing. */
+        profile?: "default" | "all-pass";
       };
       const user = req.user!;
+      const seedProfile = profile === "all-pass" ? "all-pass" : "default";
+      const profileLabel =
+        seedProfile === "all-pass"
+          ? "all-pass (no failing grades)"
+          : "mixed demo (1 retained, 1 remedial, 1 program failure)";
 
       const schoolYearLabel = await getActiveSchoolYearLabel();
 
@@ -670,13 +677,20 @@ export default function (router: Router) {
         // program-failure learner (G7-G9, exactly 1 in-program subject) who
         // rolls into a BEC/Regular section next school year. The script's own
         // defaults stay 2/2/0 for manual runs; only this dev tool pins the
-        // controlled profile.
+        // controlled profile. The all-pass profile pins every special picker to
+        // 0 so no learner can end up retained, remedial, or failing a program.
+        const profileArgs =
+          seedProfile === "all-pass"
+            ? ["--retained", "0", "--remedial", "0", "--program-fail", "0"]
+            : [
+                "--retained", "1", "--remedial", "1",
+                "--retained-grade", "9", "--remedial-grade", "8",
+                "--program-fail", "1", "--program-fail-program", "STE",
+              ];
         const scriptArgs = [
           "--transpile-only", "prisma/seed-teacher-scores.ts", "--all", "--complete-transferees",
           "--prior-school-records",
-          "--retained", "1", "--remedial", "1",
-          "--retained-grade", "9", "--remedial-grade", "8",
-          "--program-fail", "1", "--program-fail-program", "STE",
+          ...profileArgs,
         ];
         if (finalized) scriptArgs.push("--finalized");
         if (clearFirst) {
@@ -721,7 +735,7 @@ export default function (router: Router) {
           user,
           "Dev Seed: Scores",
           "Dev",
-          `Seeded simulated scores for ${schoolYearLabel}${finalized ? " (finalized + EOSY)" : " (draft)"}` +
+          `Seeded simulated scores for ${schoolYearLabel} [${profileLabel}]${finalized ? " (finalized + EOSY)" : " (draft)"}` +
             (clearFirst && riskItems.length > 0
               ? confirmArchivedGrades === true
                 ? ` — confirmed erase of ${riskItems.reduce((sum, item) => sum + item.gradeCount, 0)} grade(s) on ${riskItems.length} archived class(es)`
@@ -733,7 +747,7 @@ export default function (router: Router) {
 
         const summaryLine = output.split("\n").filter((l) => l.includes("GRAND SUMMARY") || l.includes("Total grades") || l.includes("EOSY finalize") || l.includes("sections OK") || l.includes("PROGRAM FAIL") || l.includes("RETAINED") || l.includes("REMEDIAL") || l.includes("Prior-school records")).join("\n").trim();
         res.json({
-          message: `Seeding complete for ${schoolYearLabel}${finalized ? " — grades finalized and EOSY-ready (rollover safe)" : " — draft grades (finalize via EOSY page)"}`,
+          message: `Seeding complete for ${schoolYearLabel} — ${profileLabel}${finalized ? " — grades finalized and EOSY-ready (rollover safe)" : " — draft grades (finalize via EOSY page)"}`,
           output: output.slice(-4000),
           summary: summaryLine || output.slice(-1200),
         });

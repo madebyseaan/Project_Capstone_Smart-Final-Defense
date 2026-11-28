@@ -75,7 +75,7 @@ export default function TeacherLayout() {
     return saved === 'true';
   });
   const { colors, logoUrl, schoolName, currentSchoolYear } = useTheme();
-  const { atlasOffline, enrollproOffline } = useSyncStream();
+  const { atlasOffline, enrollproOffline, rolloverVersion } = useSyncStream({ notifyOnRollover: true });
   const hasAdvisory = useHasAdvisory();
 
   const visibleNavigationGroups = hasAdvisory === false
@@ -438,7 +438,7 @@ export default function TeacherLayout() {
         {/* Page content — bottom padding clears the mobile nav + safe area */}
         <main className="flex-1 p-4 pb-[calc(env(safe-area-inset-bottom)+5.5rem)] lg:p-8 lg:pb-8">
           <div key={location.pathname} className="motion-page min-h-full">
-            <Outlet />
+            <Outlet key={rolloverVersion} />
           </div>
         </main>
       </div>

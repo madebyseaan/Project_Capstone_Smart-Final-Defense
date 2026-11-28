@@ -15,8 +15,10 @@
  *  - §4.3 rooms are keyed by ATLAS `room.id`; the human label (name +
  *        buildingName) comes from the nested `entry.room` object and is kept in
  *        the crosswalk. A raw surrogate id is never presented as a room number.
- *  - §4.4 duplicate special-event windows (two "Lunch Break" rows) are real data
- *        and are stored verbatim — never de-duplicated, never invented.
+ *  - §4.4/BREAKS-2 special-event rows are identified by `eventId` (type + scope
+ *        + window + weekday). Breaks are school-year scoped: the same ids come
+ *        back in every per-term read, so the stored union holds one row per id
+ *        and same-window rows of *different* types stay split.
  *  - §7.2 `revisionMarker` is persisted; the ScheduleEntry rewrite is skipped
  *        when the revision identity and per-term entry counts are unchanged.
  *  - §5  `409 ACTIVE_SCHOOL_YEAR_AMBIGUOUS` is surfaced as a conflict state —
@@ -34,6 +36,7 @@ import {
   inferSubjectTypeFromCode,
 } from './atlasUtils';
 import { computeDisplayName } from './subjectDisplay';
+import { collapseSchoolYearSpecialEvents } from './atlasBreaks';
 import {
   normalizeAtlasPublishedPayload,
   toAtlasScheduleFailure,
@@ -528,7 +531,8 @@ export async function syncAtlasPublishedSchedule(
       revisionMarker: payload.source.revisionMarker,
       revisionId: payload.source.activeRevisionId,
       entries: payload.entries,
-      // Re-stamp events with the effective term so the union stays per-term (§4.4).
+      // Re-stamp events with the effective term; the stored union is later
+      // collapsed to the school-year set (§4.4/BREAKS-2, see step 6).
       specialEvents: payload.specialEvents.map(e => ({ ...e, termIndex })),
       timeSlots: payload.timeSlots,
     };
@@ -667,9 +671,14 @@ export async function syncAtlasPublishedSchedule(
     logger.info('[AtlasSync] Published schedule unchanged (revision identity + counts match) — ScheduleEntry rewrite skipped');
   }
 
-  // 6. Persist the `source` block + verbatim specialEvents (§4.4: duplicate
-  //    break windows preserved) and the time-slot period boundaries.
-  const specialEvents: AtlasSpecialEvent[] = fetchedTerms.flatMap(t => t.specialEvents);
+  // 6. Persist the `source` block + the school-year specialEvents set and the
+  //    time-slot period boundaries. BREAKS-2 rows repeat in every per-term
+  //    payload (same `eventId`), so collapse by id and clear the term stamp:
+  //    the route filters by term and a single term stamp would hide the break
+  //    from the other terms. Same-window rows of different types stay split.
+  const specialEvents: AtlasSpecialEvent[] = collapseSchoolYearSpecialEvents(
+    fetchedTerms.flatMap(t => t.specialEvents),
+  );
   const timeSlots: AtlasTimeSlot[] = (() => {
     const seen = new Set<string>();
     const slots: AtlasTimeSlot[] = [];

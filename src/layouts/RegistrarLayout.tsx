@@ -87,7 +87,7 @@ export default function RegistrarLayout() {
     return saved === 'true';
   });
   const { logoUrl, schoolName, currentSchoolYear } = useTheme();
-  const { atlasOffline, enrollproOffline } = useSyncStream();
+  const { atlasOffline, enrollproOffline, rolloverVersion } = useSyncStream({ notifyOnRollover: true });
 
   useEffect(() => {
     localStorage.setItem("smart_active_portal", "registrar");
@@ -421,7 +421,7 @@ export default function RegistrarLayout() {
 
         {/* Page content */}
         <main className="p-4 lg:p-8 flex-1">
-          <Outlet />
+          <Outlet key={rolloverVersion} />
         </main>
       </div>
     </div>

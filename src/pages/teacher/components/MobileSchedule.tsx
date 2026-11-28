@@ -42,6 +42,7 @@ interface DayBreakItem {
   eventName: string;
   breakType: BreakType;
   durationMin: number;
+  eventType: string | null;
 }
 
 type DayItem = DayClassItem | DayBreakItem;
@@ -121,6 +122,7 @@ export default function MobileSchedule({
           eventName: slot.eventName,
           breakType: slot.breakType,
           durationMin: slot.durationMin,
+          eventType: slot.eventType,
         });
         continue;
       }
@@ -146,6 +148,7 @@ export default function MobileSchedule({
             eventName: event.eventName,
             breakType: classifyBreak(event.eventType, event.eventName),
             durationMin: timeToMinutes(slot.end) - timeToMinutes(slot.start),
+            eventType: event.eventType,
           });
         }
       }
@@ -331,7 +334,7 @@ export default function MobileSchedule({
               {dayItems.map((item) => {
                 if (item.type === "break") {
                   return (
-                    <div key={`break-${item.start}-${item.end}`} className="flex gap-3">
+                    <div key={`break-${item.start}-${item.end}-${item.eventType ?? item.eventName}`} className="flex gap-3">
                       <div className="w-14 shrink-0 pt-1.5 text-left">
                         <p className="whitespace-nowrap text-[0.8rem] font-semibold tabular-nums text-muted-foreground">
                           {formatTime12h(item.start)}

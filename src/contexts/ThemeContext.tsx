@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, type ReactNode } from "react";
+import { createContext, useContext, useState, useEffect, useRef, type ReactNode } from "react";
 import axios from "axios";
 import { getPortalToken } from "@/lib/api";
 
@@ -265,6 +265,7 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
     const newDivision = settings.division || "";
     const newRegion = settings.region || "";
     const newSchoolId = settings.schoolId || "";
+    const newSchoolYear = settings.currentSchoolYear || currentSchoolYear;
 
     setColors(newColors);
     setLogoUrl(newLogoUrl);
@@ -273,14 +274,32 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
     setSchoolDivision(newDivision);
     setSchoolRegion(newRegion);
     setSchoolId(newSchoolId);
+    setCurrentSchoolYear(newSchoolYear);
 
     // Persist to localStorage
-    saveThemeCache({ colors: newColors, logoUrl: newLogoUrl, schoolName: newSchoolName, schoolAddress: newAddress, schoolDivision: newDivision, schoolRegion: newRegion, schoolId: newSchoolId });
+    saveThemeCache({ colors: newColors, logoUrl: newLogoUrl, schoolName: newSchoolName, schoolAddress: newAddress, schoolDivision: newDivision, schoolRegion: newRegion, schoolId: newSchoolId, currentSchoolYear: newSchoolYear });
 
     // Apply to document
     applyThemeToDocument(newColors);
     updateBrowserMetadata(newSchoolName, newLogoUrl);
   };
+
+  // Keep a stable reference so the sync listener below never goes stale.
+  const refreshThemeRef = useRef(refreshTheme);
+  refreshThemeRef.current = refreshTheme;
+
+  // A successful EnrollPro rollover changes the active school year and may
+  // change branding. Refetch the public settings so the sidebar/header update
+  // without a browser reload.
+  useEffect(() => {
+    const onSyncComplete = (event: Event) => {
+      const detail = (event as CustomEvent<{ source?: string; error?: string }>).detail;
+      if (detail?.source !== "enrollpro-rollover" || detail?.error) return;
+      void refreshThemeRef.current();
+    };
+    window.addEventListener("smart:sync-complete", onSyncComplete);
+    return () => window.removeEventListener("smart:sync-complete", onSyncComplete);
+  }, []);
 
   useEffect(() => {
     refreshTheme();

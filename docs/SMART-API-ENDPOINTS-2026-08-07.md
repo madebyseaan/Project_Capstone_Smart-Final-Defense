@@ -49,11 +49,29 @@ Called by EnrollPro during EOSY rollover validation to verify/pull final SMART a
 }
 ```
 
-### 2. EnrollPro Event Webhook
+### 2. EnrollPro Event Webhooks
 
 | Method | Endpoint | Auth Header | Purpose |
 |---|---|---|---|
-| `POST` | `/api/integration/enrollpro-webhook` | `X-API-Key: <key>` | Triggers immediate background sync in SMART when EnrollPro data changes. |
+| `POST` | `/api/integration/enrollpro-webhook` | `X-EnrollPro-API-Key` (legacy `X-API-Key` also accepted) | Generic refresh hint — SMART drops its EnrollPro cache and triggers a background sync when EnrollPro data changes. |
+| `POST` | `/api/integration/rollover-webhook` | `X-EnrollPro-API-Key` | School-year rollover committed — verifies the new active year, then runs a forced full sync. See `ENROLLPRO_ROLLOVER_WEBHOOK_CONTRACT.md`. |
+
+Both endpoints use `ENROLLPRO_API_KEY`, are CSRF-exempt, and fail closed with `401` when the key is missing or wrong.
+
+Generic webhook payload (all fields optional — unknown fields are ignored):
+
+```json
+{
+  "topics": ["school-year", "enrollment"],
+  "event": "invalidate",
+  "timestamp": "2026-11-28T10:00:00.000Z"
+}
+```
+
+- `topics` may be an array or a comma/space-separated string (`"enrollment, sectioning"`). An empty or missing topic list is treated as a full refresh hint.
+- Response: `202 { "status": "accepted", "topics": [...] }`. Malformed bodies return `400 INVALID_PAYLOAD`.
+- SMART invalidates `enrollpro:*` caches (except `enrollpro:eosy:*`) immediately and calls `triggerImmediateSync("enrollpro-webhook")`.
+- Bursts of generic webhooks are coalesced by the coordinator's 60-second trigger gap and the single-flight sync lock. The 5-minute scheduler remains the fallback.
 
 ### 3. System Health & Partner Status
 

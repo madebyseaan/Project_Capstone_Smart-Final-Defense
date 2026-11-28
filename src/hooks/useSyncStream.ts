@@ -15,6 +15,8 @@
  */
 
 import { useState, useEffect, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { getPortalLoginPath, getPortalRefreshToken, getPortalToken, getRefreshTokenKey, getTokenKey } from "@/lib/api";
 
 // ---------------------------------------------------------------------------
@@ -25,6 +27,10 @@ const AUTH_REFRESH_URL = '/api/auth/refresh';
 const INITIAL_BACKOFF_MS = 2_000;
 const MAX_BACKOFF_MS = 30_000;
 
+// Several components mount useSyncStream at once (layout + page). React Query
+// invalidation and the rollover refresh event must fire once per sync cycle.
+let lastRolloverRefreshAt: string | null = null;
+
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
@@ -33,6 +39,14 @@ export interface SyncCompletePayload {
   source: string;
   timestamp: string;
   durationMs?: number;
+  error?: string;
+  metadata?: {
+    rolloverWebhook?: {
+      fromYear?: string | null;
+      toYear?: string | null;
+      verification?: string;
+    };
+  };
   dependencies?: {
     enrollpro?: { online: boolean };
     atlas?: { online: boolean };
@@ -46,6 +60,8 @@ export interface SyncCompletePayload {
 export interface UseSyncStreamOptions {
   /** Called each time a SYNC_COMPLETE event arrives. */
   onSyncComplete?: (payload: SyncCompletePayload) => void;
+  /** Show a toast when an EnrollPro rollover-triggered sync finishes. */
+  notifyOnRollover?: boolean;
 }
 
 export interface SyncSkippedPayload {
@@ -62,6 +78,8 @@ export interface SyncSkippedPayload {
 export interface UseSyncStreamReturn {
   /** Increments by 1 on every SYNC_COMPLETE event. Safe to use as a useEffect dep. */
   syncVersion: number;
+  /** Increments once per successful EnrollPro rollover — key page outlets to remount them. */
+  rolloverVersion: number;
   /** True while the SSE connection is open. */
   isConnected: boolean;
   /** Timestamp of the last successful sync cycle. */
@@ -77,10 +95,15 @@ export interface UseSyncStreamReturn {
 // ---------------------------------------------------------------------------
 export function useSyncStream(options?: UseSyncStreamOptions): UseSyncStreamReturn {
   const [syncVersion, setSyncVersion] = useState(0);
+  const [rolloverVersion, setRolloverVersion] = useState(0);
   const [isConnected, setIsConnected] = useState(false);
   const [lastSyncAt, setLastSyncAt] = useState<Date | null>(null);
   const [atlasOffline, setAtlasOffline] = useState(false);
   const [enrollproOffline, setEnrollproOffline] = useState(false);
+  const queryClient = useQueryClient();
+  // Per-instance guard: every hook instance bumps its own rolloverVersion once,
+  // while the shared module guard below keeps global refreshes to one per cycle.
+  const handledRolloverAtRef = useRef<string | null>(null);
 
   // Keep a stable ref to the latest options so the effect closure doesn't go stale.
   const optionsRef = useRef(options);
@@ -180,12 +203,58 @@ export function useSyncStream(options?: UseSyncStreamOptions): UseSyncStreamRetu
                   if (deps?.enrollpro) setEnrollproOffline(!deps.enrollpro.online);
                   else setEnrollproOffline(false);
                   optionsRef.current?.onSyncComplete?.(typed);
+                  if (optionsRef.current?.notifyOnRollover && typed.source === 'enrollpro-rollover') {
+                    const toYear = typed.metadata?.rolloverWebhook?.toYear;
+                    if (typed.error) {
+                      toast.error('Rollover sync failed', {
+                        id: 'enrollpro-rollover-sync',
+                        description: typed.error,
+                      });
+                    } else {
+                      toast.success(
+                        toYear ? `School year ${toYear} is now active` : 'EnrollPro rollover synced',
+                        {
+                          id: 'enrollpro-rollover-sync',
+                          description: 'SMART data has been refreshed automatically.',
+                        },
+                      );
+                    }
+                  }
+
+                  // A successful rollover changed the active school year. Make
+                  // every mounted view refresh without a browser reload:
+                  //  - invalidate React Query caches (React Query pages)
+                  //  - emit one event; App remounts the route tree so axios/
+                  //    useEffect pages refetch, and ThemeContext refetches the
+                  //    active-year label.
+                  if (typed.source === 'enrollpro-rollover' && !typed.error) {
+                    if (handledRolloverAtRef.current !== typed.timestamp) {
+                      handledRolloverAtRef.current = typed.timestamp;
+                      setRolloverVersion((version) => version + 1);
+                    }
+                    if (typed.timestamp !== lastRolloverRefreshAt) {
+                      lastRolloverRefreshAt = typed.timestamp;
+                      void queryClient.invalidateQueries();
+                      window.dispatchEvent(
+                        new CustomEvent('smart:sync-complete', { detail: typed }),
+                      );
+                    }
+                  }
                 }
               } else if (payload.type === 'SYNC_SKIPPED') {
                 if (!cancelled) {
-                  const deps = (payload as SyncSkippedPayload).dependencies;
+                  const skipped = payload as SyncSkippedPayload;
+                  const deps = skipped.dependencies;
                   if (deps?.atlas) setAtlasOffline(!deps.atlas.online);
                   if (deps?.enrollpro) setEnrollproOffline(!deps.enrollpro.online);
+                  if (optionsRef.current?.notifyOnRollover && skipped.source === 'enrollpro-rollover') {
+                    toast.error('Rollover sync skipped', {
+                      id: 'enrollpro-rollover-sync',
+                      description:
+                        skipped.reason ??
+                        'EnrollPro is unavailable — SMART will retry automatically.',
+                    });
+                  }
                 }
               }
             } catch {
@@ -219,7 +288,7 @@ export function useSyncStream(options?: UseSyncStreamOptions): UseSyncStreamRetu
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
       abortRef.current?.abort();
     };
-  }, []); // Connect once on mount; cleanup on unmount.
+  }, [queryClient]); // Connect once on mount; reconnect only if the client changes.
 
-  return { syncVersion, isConnected, lastSyncAt, atlasOffline, enrollproOffline };
+  return { syncVersion, rolloverVersion, isConnected, lastSyncAt, atlasOffline, enrollproOffline };
 }

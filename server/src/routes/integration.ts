@@ -28,11 +28,14 @@ import { addSyncSseClient, removeSyncSseClient } from '../lib/sseManager';
 import { getActiveSchoolYearLabel } from '../lib/schoolYearResolver';
 import { resolveCurrentTerm } from './grades-sub/helpers';
 import registerAimsGradingWeights from './integration-sub/aimsGradingWeights';
+import registerRolloverWebhook from './integration-sub/rolloverWebhook';
+import registerEnrollProWebhook from './integration-sub/enrollproWebhook';
 import { serviceAuth } from '../middleware/serviceAuth';
 import { maskId } from '../lib/redact';
 import { buildSf10Records } from '../lib/sf10';
 import { getAtlasBaseUrl } from '../config/services';
 import { parseTermSelector } from '../schemas/atlasSchedule';
+import { dedupeSpecialEvents } from '../lib/atlasBreaks';
 import {
   fetchTeacherDraftSchedule,
   resolveAtlasFacultyRefs,
@@ -518,6 +521,7 @@ router.get(
 // ---------------------------------------------------------------------------
 
 const TERM_INDEX_BY_LABEL: Record<string, number> = { T1: 1, T2: 2, T3: 3 };
+const GRADE_LEVEL_ORDER: Record<string, number> = { GRADE_7: 7, GRADE_8: 8, GRADE_9: 9, GRADE_10: 10 };
 
 interface ScheduleTermRow {
   termIndex: number;
@@ -608,6 +612,29 @@ function mapShiftWindows(raw: unknown): ScheduleShiftWindowView[] {
     .filter(w => w.startTime && w.endTime);
 }
 
+/**
+ * Grade levels that actually operate in a school year: at least one section
+ * has a non-archived ENROLLED learner. Keeps the timetable from showing grade
+ * levels the school no longer runs when EnrollPro/ATLAS still publish their
+ * sections and schedule (e.g. a phase-out year with Grade 7 only).
+ *
+ * Fail-open (`null`) when the year has no enrollments on record at all, so a
+ * freshly opened year never blanks every teacher schedule before the first
+ * enrollment sync lands.
+ */
+async function findOperatingGradeLevels(schoolYear: string): Promise<Set<string> | null> {
+  const rows = await prisma.section.findMany({
+    where: {
+      schoolYear,
+      enrollments: { some: { schoolYear, status: 'ENROLLED', isArchived: false } },
+    },
+    select: { gradeLevel: true },
+    distinct: ['gradeLevel'],
+  });
+  if (rows.length === 0) return null;
+  return new Set(rows.map(r => r.gradeLevel));
+}
+
 async function findTeacherScheduleEntries(teacherId: string, schoolYear: string, termIndex: number | null) {
   return prisma.scheduleEntry.findMany({
     where: {
@@ -635,10 +662,23 @@ async function buildScheduleResponse(teacherId: string, requestedTermIndex: numb
   const resolvedTermIndex = TERM_INDEX_BY_LABEL[await resolveCurrentTerm()] ?? null;
   const termIndex = requestedTermIndex ?? resolvedTermIndex;
 
-  const [entries, meta] = await Promise.all([
+  const [allEntries, meta, operatingGradeLevels] = await Promise.all([
     findTeacherScheduleEntries(teacherId, schoolYear, termIndex),
     prisma.atlasScheduleMeta.findUnique({ where: { schoolYear } }),
+    findOperatingGradeLevels(schoolYear),
   ]);
+
+  // Hide timetable rows for grade levels the school is no longer operating in
+  // this school year (upstream sections/schedule can lag behind enrollment).
+  const entries = operatingGradeLevels
+    ? allEntries.filter(e => operatingGradeLevels.has(e.section.gradeLevel))
+    : allEntries;
+  const hiddenEntries = operatingGradeLevels
+    ? allEntries.filter(e => !operatingGradeLevels.has(e.section.gradeLevel))
+    : [];
+  const hiddenGradeLevels = Array.from(new Set(hiddenEntries.map(e => e.section.gradeLevel))).sort(
+    (a, b) => (GRADE_LEVEL_ORDER[a] ?? 99) - (GRADE_LEVEL_ORDER[b] ?? 99) || a.localeCompare(b),
+  );
 
   const roomIds = Array.from(new Set(entries.map(e => e.roomId).filter((id): id is number => id != null)));
   const roomRows = roomIds.length > 0
@@ -675,22 +715,27 @@ async function buildScheduleResponse(teacherId: string, requestedTermIndex: numb
     .sort((a, b) => a.order - b.order);
 
   // §4.4 / BREAKS-2: specialEvents[] is the school-wide break union typed and
-  // scoped by the producer. Duplicate windows are real; a window whose stored
-  // rows disagree on type is served as one event per stored type.
-  const specialEvents: ScheduleSpecialEventView[] = ((meta?.specialEvents ?? []) as any[])
-    .map(e => ({
-      eventName: String(e.eventName ?? ''),
-      startTime: String(e.startTime ?? ''),
-      endTime: String(e.endTime ?? ''),
-      dayOfWeek: e.dayOfWeek != null ? String(e.dayOfWeek) : null,
-      days: Array.isArray(e.days) ? e.days.map(String) : [],
-      eventType: e.eventType != null ? String(e.eventType) : null,
-      eventId: e.eventId != null ? String(e.eventId) : null,
-      scope: mapSpecialEventScope(e.scope),
-      termIndex: e.termIndex != null ? Number(e.termIndex) : null,
-    }))
-    .filter(e => e.eventName && e.startTime && e.endTime)
-    .filter(e => termIndex == null || e.termIndex == null || e.termIndex === termIndex);
+  // scoped by the producer. The stored set is already collapsed to one row per
+  // `eventId`, but legacy rows may carry the same break once per term — dedupe
+  // after the term filter so a term-scoped read never drops a break whose first
+  // stored copy happens to be stamped with another term. Same-window rows that
+  // disagree on type are kept (Flag + Lunch on one window).
+  const specialEvents: ScheduleSpecialEventView[] = dedupeSpecialEvents(
+    ((meta?.specialEvents ?? []) as any[])
+      .map(e => ({
+        eventName: String(e.eventName ?? ''),
+        startTime: String(e.startTime ?? ''),
+        endTime: String(e.endTime ?? ''),
+        dayOfWeek: e.dayOfWeek != null ? String(e.dayOfWeek) : null,
+        days: Array.isArray(e.days) ? e.days.map(String) : [],
+        eventType: e.eventType != null ? String(e.eventType) : null,
+        eventId: e.eventId != null ? String(e.eventId) : null,
+        scope: mapSpecialEventScope(e.scope),
+        termIndex: e.termIndex != null ? Number(e.termIndex) : null,
+      }))
+      .filter(e => e.eventName && e.startTime && e.endTime)
+      .filter(e => termIndex == null || e.termIndex == null || e.termIndex === termIndex),
+  );
 
   const timeSlots = ((meta?.timeSlots ?? []) as any[])
     .map(s => ({ startTime: String(s.startTime ?? ''), endTime: String(s.endTime ?? '') }))
@@ -717,6 +762,8 @@ async function buildScheduleResponse(teacherId: string, requestedTermIndex: numb
     entries: entriesWithRooms,
     byDay,
     count: entriesWithRooms.length,
+    hiddenCount: hiddenEntries.length,
+    hiddenGradeLevels,
     requestedTermIndex: termIndex,
     activeTermIndex: resolvedTermIndex,
     terms: terms.map(t => ({ order: t.order, identity: t.identity, displayLabel: t.displayLabel })),
@@ -890,5 +937,7 @@ router.get(
 );
 
 registerAimsGradingWeights(router);
+registerRolloverWebhook(router);
+registerEnrollProWebhook(router);
 
 export default router;

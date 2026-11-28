@@ -113,6 +113,15 @@ export default function TeacherSchedule() {
           <span>Viewing a historical (archived) school year.</span>
         </div>
       )}
+      {(schedule?.hiddenCount ?? 0) > 0 && (schedule?.count ?? 0) > 0 && (
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Info className="w-4 h-4" />
+          <span>
+            {schedule!.hiddenCount} timetable entr{schedule!.hiddenCount === 1 ? "y" : "ies"} hidden — no learners
+            are enrolled in {schedule!.hiddenGradeLevels.map(formatGradeShort).join(", ")} this school year.
+          </span>
+        </div>
+      )}
     </>
   );
 
@@ -227,9 +236,13 @@ export default function TeacherSchedule() {
             <div className="w-20 h-20 rounded-[1.75rem] bg-muted flex items-center justify-center mb-6">
               <CalendarClock className="w-9 h-9 text-muted-foreground" />
             </div>
-            <h3 className="font-bold text-foreground text-2xl mb-2">No Schedule Published</h3>
+            <h3 className="font-bold text-foreground text-2xl mb-2">
+              {(schedule?.hiddenCount ?? 0) > 0 ? "No Classes This School Year" : "No Schedule Published"}
+            </h3>
             <p className="text-muted-foreground font-medium max-w-sm mx-auto leading-relaxed mb-8 text-center">
-              Your weekly timetable will appear here once your administrator publishes it.
+              {(schedule?.hiddenCount ?? 0) > 0
+                ? `Your published timetable only covers ${schedule!.hiddenGradeLevels.map(formatGradeShort).join(", ")}, and no learners are enrolled in ${schedule!.hiddenGradeLevels.length === 1 ? "that grade level" : "those grade levels"} this school year. Classes will appear here once learners are enrolled.`
+                : "Your weekly timetable will appear here once your administrator publishes it."}
             </p>
 
             {/* Feature hints */}
