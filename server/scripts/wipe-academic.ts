@@ -16,7 +16,7 @@
  * KEPT (by default):
  *   - User accounts (ADMIN / REGISTRAR / TEACHER) + Teacher profiles
  *   - SystemSettings (branding, EnrollPro credentials, policies)
- *   - GradingConfig, TransmutationEntry
+ *   - GradingConfig, GradingProfile, TransmutationEntry
  *   - ExcelTemplate uploads (SF forms)
  *
  * SystemSettings academic pointers are reset: active school year, term,
@@ -188,7 +188,7 @@ function printPlan(flags: Flags): void {
   );
   console.log(`          ${flags.wipeTemplates ? "Excel templates DELETED" : "Excel templates kept"}`);
   console.log(
-    `          SystemSettings: ${flags.resetBranding ? "BRANDING RESET" : "branding kept"}, EnrollPro credentials, GradingConfig, TransmutationEntry.`,
+    `          SystemSettings: ${flags.resetBranding ? "BRANDING RESET" : "branding kept"}, EnrollPro credentials, GradingConfig, GradingProfile, TransmutationEntry.`,
   );
   console.log("  RESET:  active school year, current term, term dates, grade/transition locks, Atlas markers.");
 }
@@ -262,6 +262,7 @@ async function verifyWiped(tx: Prisma.TransactionClient, flags: Flags): Promise<
   const allowed = new Set([
     "SystemSettings",
     "GradingConfig",
+    "GradingProfile",
     "TransmutationEntry",
     "_prisma_migrations",
   ]);
