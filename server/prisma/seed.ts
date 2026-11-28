@@ -13,6 +13,7 @@ import { PrismaClient, Role, Term } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import bcrypt from "bcryptjs";
 import { ensureSf6Template } from "../src/lib/sf6Template";
+import { ensureGradingConfigs } from "../src/lib/gradingConfig";
 
 const connectionString = process.env.DATABASE_URL!;
 const prisma = new PrismaClient({
@@ -82,6 +83,16 @@ async function main() {
   await prisma.transmutationEntry.deleteMany({});
   await prisma.subject.deleteMany({});
   console.log("Tables cleaned.");
+
+  // The bootstrap seed deletes GradingConfig; recreate the DepEd defaults so
+  // MAPEH/TLE never silently fall back to 20/50/30 after a fresh seed.
+  const gradingConfigs = await ensureGradingConfigs(prisma);
+  console.log(
+    `Seeded default grading configs: ${gradingConfigs.created.join(", ")}` +
+      (gradingConfigs.normalized.length > 0
+        ? ` (normalized: ${gradingConfigs.normalized.join(", ")})`
+        : ""),
+  );
 
   const saltRounds = 10;
   const adminPasswordHash = bcrypt.hashSync(admin.password, saltRounds);

@@ -12,6 +12,7 @@ import "dotenv/config";
 import bcrypt from "bcryptjs";
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
+import { ensureGradingConfigs } from "../src/lib/gradingConfig";
 
 const connectionString = process.env.DATABASE_URL ?? "";
 const dbName = (() => {
@@ -74,6 +75,11 @@ async function main() {
     update: { schoolYearId: year.id, currentSchoolYear: year.label, currentTerm: "T1", gradeLock: false },
     create: { id: "main", schoolYearId: year.id, currentSchoolYear: year.label, currentTerm: "T1", gradeLock: false },
   });
+
+  const gradingConfigs = await ensureGradingConfigs(prisma);
+  if (gradingConfigs.created.length > 0) {
+    console.log(`[seed-offline-fixtures] Created grading configs: ${gradingConfigs.created.join(", ")}`);
+  }
 
   const admin = await upsertUser({
     username: process.env.SMART_TEST_ADMIN_EMAIL!,

@@ -48,6 +48,7 @@ import { auditContextMiddleware } from "./middleware/auditContext";
 import { globalErrorHandler, apiNotFoundHandler } from "./middleware/errorHandler";
 import { loadSecurityPolicy } from "./lib/securityPolicy";
 import { ensureSf6Template } from "./lib/sf6Template";
+import { ensureGradingConfigs } from "./lib/gradingConfig";
 
 const app = express();
 const PORT = process.env.PORT || 5003;
@@ -240,6 +241,26 @@ async function autoSeedSf6Template(): Promise<void> {
   }
 }
 
+/**
+ * Ensure the DepEd default GradingConfig rows exist.
+ * Idempotent and safe to run on every start; admin-customized rows are never
+ * overwritten. No grade recompute happens here — stored grades are realigned
+ * by the scoped admin actions only.
+ */
+async function autoSeedGradingConfigs(): Promise<void> {
+  try {
+    const result = await ensureGradingConfigs(prisma);
+    if (result.created.length > 0) {
+      console.log(`[Startup] Created default grading configs: ${result.created.join(', ')}.`);
+    }
+    if (result.normalized.length > 0) {
+      console.log(`[Startup] Normalized DepEd-default grading configs: ${result.normalized.join(', ')}.`);
+    }
+  } catch (err: any) {
+    console.error('[Startup] Failed to ensure grading configs:', err.message);
+  }
+}
+
 // Start server
 const server = app.listen(PORT, async () => {
   console.log(`Server running on http://localhost:${PORT}`);
@@ -259,6 +280,8 @@ const server = app.listen(PORT, async () => {
   await autoSeedTransmutationTable();
   // Register the shipped SF6 template when missing (safe to run on every start)
   await autoSeedSf6Template();
+  // Ensure DepEd default GradingConfig rows exist (safe to run on every start)
+  await autoSeedGradingConfigs();
   // Load enforced security policy (login attempts / password rules)
   await loadSecurityPolicy();
   // Start unified sync scheduler to periodically sync EnrollPro and ATLAS

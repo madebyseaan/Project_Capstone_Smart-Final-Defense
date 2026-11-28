@@ -24,6 +24,7 @@ dotenv.config({ path: path.resolve(__dirname, "../.env") });
 import { prisma } from "../src/lib/prisma";
 import { collectCounts, runWipe, type TableCount, type WipeOptions } from "../src/lib/wipe";
 import { invalidateAllCaches } from "../src/lib/syncCache";
+import { ensureGradingConfigs } from "../src/lib/gradingConfig";
 
 // ---------------------------------------------------------------------------
 // Arg parsing
@@ -172,6 +173,16 @@ async function main(): Promise<void> {
 
   // 3. Invalidate caches (harmless in CLI, correctness if ever imported)
   invalidateAllCaches();
+
+  // 4. Recreate DepEd default grading configs if the config table was empty.
+  //    Admin-customized rows are never overwritten.
+  const gradingConfigs = await ensureGradingConfigs(prisma);
+  if (gradingConfigs.created.length > 0) {
+    console.log(`[wipe] Created default grading configs: ${gradingConfigs.created.join(", ")}`);
+  }
+  if (gradingConfigs.normalized.length > 0) {
+    console.log(`[wipe] Normalized DepEd-default grading configs: ${gradingConfigs.normalized.join(", ")}`);
+  }
 
   console.log("\n[wipe] Done. Next steps:");
   console.log("  1. Verify server/.env school-scoped vars (ENROLLPRO_SCHOOL_YEAR_ID, ATLAS_SCHOOL_ID, ATLAS_SCHOOL_YEAR_ID)");
