@@ -517,4 +517,26 @@ describe("D1 health", () => {
     expect(response.body.missingProfile).toBeGreaterThanOrEqual(1);
     expect(response.body.lastSubjectCatalogVersion).toBe("2026.1");
   });
+
+  it("returns active-SY grading profile options for admins only", async () => {
+    const response = await request(app)
+      .get("/api/admin/subject-classification/profiles")
+      .set(auth(adminToken));
+
+    expect(response.status).toBe(200);
+    const keys = (response.body.profiles as Array<{ key: string }>).map((profile) => profile.key);
+    expect(keys).toEqual(["CORE_2026", "MAPEH_2026"]);
+    expect(response.body.profiles[0]).toMatchObject({
+      writtenWorkWeight: 20,
+      performanceTaskWeight: 50,
+      quarterlyAssessWeight: 30,
+      templateGroup: "CORE",
+      source: "SYSTEM",
+    });
+
+    const teacher = await request(app)
+      .get("/api/admin/subject-classification/profiles")
+      .set(auth(teacherToken));
+    expect(teacher.status).toBe(403);
+  });
 });

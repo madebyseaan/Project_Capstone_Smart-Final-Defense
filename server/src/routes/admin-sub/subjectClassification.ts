@@ -12,6 +12,7 @@ import {
   bulkApproveSubjectClassifications,
   getSubjectClassification,
   getSubjectClassificationHealth,
+  listGradingProfileOptions,
   listSubjectClassifications,
   overrideSubjectClassification,
   rejectSubjectClassification,
@@ -104,6 +105,19 @@ export default function (router: Router) {
         res.json(await getSubjectClassificationHealth());
       } catch (error) {
         sendError(res, error, "fetch subject classification health");
+      }
+    },
+  );
+
+  router.get(
+    "/subject-classification/profiles",
+    authenticateToken,
+    requireAdmin,
+    async (_req: AuthRequest, res: Response): Promise<void> => {
+      try {
+        res.json({ profiles: await listGradingProfileOptions() });
+      } catch (error) {
+        sendError(res, error, "fetch grading profile options");
       }
     },
   );

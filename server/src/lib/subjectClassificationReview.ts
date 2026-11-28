@@ -91,6 +91,7 @@ export interface BulkApproveResult {
     recompute?: RecomputeSummary | null;
   }>;
   counts: { approved: number; skipped: number; failed: number };
+  recompute: RecomputeSummary | null;
 }
 
 export class SubjectClassificationReviewError extends Error {
@@ -295,11 +296,17 @@ async function requireProfile(
   return trimmed;
 }
 
-export async function approveSubjectClassification(
-  id: string,
-  actor: ReviewActor,
-  ipAddress?: string,
-): Promise<ApproveResult> {
+interface AppliedApproval {
+  subject: SubjectRow;
+  updated: SubjectRow;
+  declaredKey: string;
+  activeSchoolYear: string;
+  activeGradeCount: number;
+  activeAssignmentCount: number;
+}
+
+/** Validate + write an approval. No recompute and no audit (see finalizeApproval). */
+async function applyApproval(id: string): Promise<AppliedApproval> {
   const activeSchoolYear = await getActiveSchoolYearLabel();
   const subject = await loadSubjectRow(id);
 
@@ -335,6 +342,7 @@ export async function approveSubjectClassification(
         classificationSource: ClassificationSource.ATLAS,
         classificationSyncedAt: new Date(),
       },
+      select: SUBJECT_SELECT,
     }),
     prisma.classAssignment.updateMany({
       where: { subjectId: subject.id, schoolYear: activeSchoolYear },
@@ -342,10 +350,23 @@ export async function approveSubjectClassification(
     }),
   ]);
 
-  let recompute: RecomputeSummary | null = null;
-  if (activeGrades > 0) {
-    recompute = await recomputeStoredGrades({ schoolYear: activeSchoolYear });
-  }
+  return {
+    subject,
+    updated,
+    declaredKey,
+    activeSchoolYear,
+    activeGradeCount: activeGrades,
+    activeAssignmentCount: assignmentUpdate.count,
+  };
+}
+
+async function finalizeApproval(
+  applied: AppliedApproval,
+  actor: ReviewActor,
+  ipAddress: string | undefined,
+  recompute: RecomputeSummary | null,
+): Promise<ApproveResult> {
+  const { subject, declaredKey, activeSchoolYear, activeGradeCount, activeAssignmentCount } = applied;
 
   await audit(
     "APPROVED",
@@ -353,14 +374,14 @@ export async function approveSubjectClassification(
     actor,
     ipAddress,
     AuditSeverity.WARNING,
-    `declared ${declaredKey} -> effective; active SY grades=${activeGrades}; ` +
-      `active SY assignment snapshots=${assignmentUpdate.count}` +
+    `declared ${declaredKey} -> effective; active SY grades=${activeGradeCount}; ` +
+      `active SY assignment snapshots=${activeAssignmentCount}` +
       (recompute ? `; recomputed ${recompute.updated}/${recompute.scanned}` : ""),
     {
       gradingProfileKey: declaredKey,
       activeSchoolYear,
-      activeSchoolYearGradeCount: activeGrades,
-      activeSchoolYearAssignmentCount: assignmentUpdate.count,
+      activeSchoolYearGradeCount: activeGradeCount,
+      activeSchoolYearAssignmentCount: activeAssignmentCount,
       recompute: recompute
         ? { scanned: recompute.scanned, updated: recompute.updated }
         : null,
@@ -368,12 +389,22 @@ export async function approveSubjectClassification(
   );
 
   return {
-    subject: toItem(
-      { ...subject, ...updated, _count: subject._count },
-      activeGrades,
-    ),
+    subject: toItem(applied.updated, activeGradeCount),
     recompute,
   };
+}
+
+export async function approveSubjectClassification(
+  id: string,
+  actor: ReviewActor,
+  ipAddress?: string,
+): Promise<ApproveResult> {
+  const applied = await applyApproval(id);
+  const recompute =
+    applied.activeGradeCount > 0
+      ? await recomputeStoredGrades({ schoolYear: applied.activeSchoolYear })
+      : null;
+  return finalizeApproval(applied, actor, ipAddress, recompute);
 }
 
 export async function rejectSubjectClassification(
@@ -488,17 +519,18 @@ export async function bulkApproveSubjectClassifications(
 
   const results: BulkApproveResult["results"] = [];
   const counts = { approved: 0, skipped: 0, failed: 0 };
+  const appliedApprovals: Array<{ applied: AppliedApproval; resultIndex: number }> = [];
 
   for (const id of ids) {
     try {
-      const approved = await approveSubjectClassification(id, actor, ipAddress);
+      const applied = await applyApproval(id);
       counts.approved += 1;
       results.push({
         id,
         status: "APPROVED",
-        gradingProfileKey: approved.subject.gradingProfileKey,
-        recompute: approved.recompute,
+        gradingProfileKey: applied.declaredKey,
       });
+      appliedApprovals.push({ applied, resultIndex: results.length - 1 });
     } catch (error) {
       if (error instanceof SubjectClassificationReviewError) {
         counts.skipped += 1;
@@ -521,7 +553,48 @@ export async function bulkApproveSubjectClassifications(
     }
   }
 
-  return { results, counts };
+  // One recompute for the whole batch (active SY only), after every valid
+  // approval has been written. Skipped ids never trigger work.
+  const activeSchoolYear = appliedApprovals[0]?.applied.activeSchoolYear ?? null;
+  const anyActiveGrades = appliedApprovals.some(
+    (entry) => entry.applied.activeGradeCount > 0,
+  );
+  const recompute =
+    activeSchoolYear && anyActiveGrades
+      ? await recomputeStoredGrades({ schoolYear: activeSchoolYear })
+      : null;
+
+  for (const { applied, resultIndex } of appliedApprovals) {
+    const finalized = await finalizeApproval(applied, actor, ipAddress, recompute);
+    results[resultIndex].gradingProfileKey = finalized.subject.gradingProfileKey;
+  }
+
+  return { results, counts, recompute };
+}
+
+export interface GradingProfileOption {
+  key: string;
+  writtenWorkWeight: number;
+  performanceTaskWeight: number;
+  quarterlyAssessWeight: number;
+  templateGroup: string;
+  source: string;
+}
+
+export async function listGradingProfileOptions(): Promise<GradingProfileOption[]> {
+  const schoolYear = await getActiveSchoolYearLabel();
+  return prisma.gradingProfile.findMany({
+    where: { schoolYear },
+    select: {
+      key: true,
+      writtenWorkWeight: true,
+      performanceTaskWeight: true,
+      quarterlyAssessWeight: true,
+      templateGroup: true,
+      source: true,
+    },
+    orderBy: { key: "asc" },
+  });
 }
 
 export async function getSubjectClassificationHealth(): Promise<SubjectClassificationHealth> {
