@@ -205,7 +205,7 @@ afterAll(async () => {
     where: { schoolYear: YEAR, key: { in: PROFILE_KEYS } },
   }).catch(() => {});
   await prisma.auditLog.deleteMany({
-    where: { target: "Subject", targetType: "CLASSIFICATION" },
+    where: { target: "Subject", targetType: "SubjectClassification" },
   }).catch(() => {});
   await prisma.teacher.deleteMany({ where: { id: teacherId } }).catch(() => {});
   await prisma.user.deleteMany({ where: { id: { in: [userId, teacherUserId] } } }).catch(() => {});
@@ -382,12 +382,18 @@ describe("ATLAS classification ingest", () => {
 
     const grade = await prisma.grade.findUnique({ where: { id: gradeId } });
     expect(grade).toMatchObject({ initialGrade: 81, quarterlyGrade: 84 });
+
+    const audit = await prisma.auditLog.findFirst({
+      where: { targetId: fixtures.RECLASS.id, targetType: "SubjectClassification" },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(audit?.action).toBe("CONFIG");
   });
 
   it("is idempotent on an identical re-sync (no writes or audit noise)", async () => {
     const before = await prisma.subject.findUnique({ where: { id: fixtures.CORE.id } });
     const auditBefore = await prisma.auditLog.count({
-      where: { target: "Subject", targetType: "CLASSIFICATION" },
+      where: { target: "Subject", targetType: "SubjectClassification" },
     });
 
     const result = await apply(classificationPayload());
@@ -397,7 +403,7 @@ describe("ATLAS classification ingest", () => {
     expect(after?.classificationSyncedAt?.getTime()).toBe(before?.classificationSyncedAt?.getTime());
 
     const auditAfter = await prisma.auditLog.count({
-      where: { target: "Subject", targetType: "CLASSIFICATION" },
+      where: { target: "Subject", targetType: "SubjectClassification" },
     });
     expect(auditAfter).toBe(auditBefore);
   });

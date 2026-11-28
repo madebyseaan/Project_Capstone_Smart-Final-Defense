@@ -76,7 +76,7 @@ afterAll(async () => {
     where: { schoolYear: YEAR, key: { in: PROFILE_KEYS } },
   }).catch(() => {});
   await prisma.auditLog.deleteMany({
-    where: { target: "Subject", targetType: "CLASSIFICATION", createdAt: { gte: testStartedAt } },
+    where: { target: "Subject", targetType: "SubjectClassification", createdAt: { gte: testStartedAt } },
   }).catch(() => {});
   await prisma.teacher.deleteMany({ where: { id: teacherId } }).catch(() => {});
   await prisma.user.deleteMany({ where: { id: { in: [userId, teacherUserId] } } }).catch(() => {});
@@ -217,13 +217,14 @@ describe("C2b grade-level expansion", () => {
     const audits = await prisma.auditLog.findMany({
       where: {
         target: "Subject",
-        targetType: "CLASSIFICATION",
+        targetType: "SubjectClassification",
         targetId: { in: [grade8.id, grade10.id] },
       },
       orderBy: { createdAt: "asc" },
     });
     expect(audits.some((row) => row.details.includes("retired"))).toBe(true);
     expect(audits.some((row) => row.details.includes("retirement cleared"))).toBe(true);
+    expect(audits.every((row) => row.action === "CONFIG")).toBe(true);
   });
 
   it("is idempotent on an identical expansion pass", async () => {

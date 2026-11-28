@@ -176,10 +176,10 @@ async function auditGradeLevelChange(
   version: string,
 ): Promise<void> {
   await createAuditLog(
-    AuditAction.UPDATE,
+    AuditAction.CONFIG,
     { id: null, role: "SYSTEM", firstName: "Atlas", lastName: "GradeLevels" },
     "Subject",
-    "CLASSIFICATION",
+    "SubjectClassification",
     action === "RETIRED"
       ? `ATLAS gradeLevels removed ${subject.code} (base ${baseCode}); row retired, history kept.`
       : `ATLAS gradeLevels restored ${subject.code} (base ${baseCode}); retirement cleared.`,

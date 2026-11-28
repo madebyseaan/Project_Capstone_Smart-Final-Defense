@@ -410,10 +410,10 @@ export async function applyAtlasSubjectClassification(
         plan.reason === "RECLASSIFICATION_PENDING";
 
       await createAuditLog(
-        AuditAction.UPDATE,
+        AuditAction.CONFIG,
         { id: null, role: "SYSTEM", firstName: "Atlas", lastName: "Classification" },
         "Subject",
-        "CLASSIFICATION",
+        "SubjectClassification",
         `ATLAS classification for ${target.code} (SY ${options.schoolYear}, catalog ${version}): ` +
           plan.changes.join("; ") +
           (plan.reason ? ` [needsReview=${plan.reason}]` : ""),
