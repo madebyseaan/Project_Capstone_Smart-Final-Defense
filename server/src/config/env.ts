@@ -5,6 +5,41 @@
 
 import { validateServiceEnv } from "./services";
 
+/**
+ * Grading-classification rollout mode.
+ *
+ * - LEGACY: current behavior; subject type + GradingConfig only (default).
+ * - DUAL:   compute legacy and profile weights, return legacy, log mismatches.
+ * - ATLAS:  profile weights are authoritative with legacy fallback.
+ *
+ * Track A only parses the value; Track B wires the resolver. Defaulting to
+ * LEGACY keeps existing grading behavior unchanged until ATLAS is ready.
+ */
+export const SUBJECT_CLASSIFICATION_MODES = ["LEGACY", "DUAL", "ATLAS"] as const;
+export type SubjectClassificationMode = (typeof SUBJECT_CLASSIFICATION_MODES)[number];
+
+export function parseSubjectClassificationMode(
+  value: string | undefined,
+): SubjectClassificationMode {
+  const raw = (value ?? "").trim();
+  if (!raw) return "LEGACY";
+
+  const normalized = raw.toUpperCase();
+  if ((SUBJECT_CLASSIFICATION_MODES as readonly string[]).includes(normalized)) {
+    return normalized as SubjectClassificationMode;
+  }
+
+  throw new Error(
+    `[FATAL] Invalid SUBJECT_CLASSIFICATION_MODE "${raw}". ` +
+      `Expected one of: ${SUBJECT_CLASSIFICATION_MODES.join(", ")}. ` +
+      `Unset it (defaults to LEGACY) or use one of the values above.`,
+  );
+}
+
+export function getSubjectClassificationMode(): SubjectClassificationMode {
+  return parseSubjectClassificationMode(process.env.SUBJECT_CLASSIFICATION_MODE);
+}
+
 function requireEnv(name: string): string {
   const value = process.env[name];
   if (!value) {
@@ -48,6 +83,15 @@ export function validateEnv(): void {
     }
     console.error("\nSet these in server/.env. Each school deployment MUST have its own values.");
     console.error("Wrong values = wrong students silently synced.\n");
+    process.exit(1);
+  }
+
+  // Subject-classification rollout mode. Invalid values must stop the app
+  // before it serves any grade with the wrong weights.
+  try {
+    getSubjectClassificationMode();
+  } catch (error) {
+    console.error(`\n${error instanceof Error ? error.message : String(error)}\n`);
     process.exit(1);
   }
 
