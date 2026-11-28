@@ -172,6 +172,24 @@ model Subject {
   perfTaskWeight        Int?
   quarterlyAssessWeight Int?
   isNonPromotional      Boolean           @default(false)
+  // Subject classification (ATLAS declares facts; SMART owns numeric profiles)
+  gradingProfileKey         String?              // effective key, e.g. "CORE_2026"
+  declaredGradingProfileKey String?              // ATLAS-declared key, pending approval
+  programCodes              String[]             @default([])
+  isCoreCurriculum          Boolean?
+  learningAreaCode          String?
+  learningAreaLabel         String?
+  componentOf               String?
+  displayOrder              Int?
+  classificationSource      ClassificationSource @default(INFERRED)
+  classificationUpdatedAt   DateTime?
+  classificationSyncedAt    DateTime?
+  needsReview               Boolean              @default(false)
+  needsReviewReason         String?
+  effectiveFrom             String?              // SY label from ATLAS, e.g. "2026-2027"
+  retiredAt                 DateTime?
+  retiredReason             String?
+  atlasClassification       Json?                // last ATLAS payload for audit/diff
   // Atlas rotation metadata — null = non-rotating subject
   rotationTermGroupId   String? // e.g. "SCIENCE", "TLE_EXPLORATORY"
   rotationTermRank      Int? // 1, 2, or 3 — maps to T1, T2, T3 on SF9
@@ -188,6 +206,7 @@ model ClassAssignment {
   subjectId          String
   sectionId          String
   schoolYear         String
+  gradingProfileKey  String?         // snapshot of the profile effective for this class + SY
   teachingMinutes    Int?
   isActive           Boolean         @default(true)
   archivedAt         DateTime?
@@ -666,6 +685,24 @@ model GradingConfig {
   updatedAt             DateTime    @updatedAt
 }
 
+model GradingProfile {
+  id                    String   @id @default(cuid())
+  key                   String // "CORE_2026"
+  schoolYear            String // "2026-2027"
+  writtenWorkWeight     Int
+  performanceTaskWeight Int
+  quarterlyAssessWeight Int
+  templateGroup         String   @default("CORE") // CORE | PERFORMANCE
+  isDepEdDefault        Boolean  @default(true)
+  source                String   @default("SYSTEM") // SYSTEM | ADMIN | ATLAS
+  notes                 String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@unique([key, schoolYear])
+  @@index([schoolYear])
+}
+
 model TransmutationEntry {
   id              String   @id @default(cuid())
   minGrade        Float
@@ -749,6 +786,12 @@ enum SubjectType {
   MAPEH
   TLE
   MATH_SCIENCE
+}
+
+enum ClassificationSource {
+  ATLAS
+  INFERRED
+  ADMIN
 }
 
 enum WorkloadType {
