@@ -8,6 +8,7 @@ import { validateTransmutationEntries, validateTransmutationRowChange } from "..
 import {
   getActiveTermLabels,
   getActiveSchoolYear,
+  getActiveSchoolYearLabel,
   invalidateSchoolYearCache,
 } from "../../lib/schoolYearResolver";
 import {
@@ -17,22 +18,92 @@ import {
 import { logger } from "../../lib/logger";
 import { validate } from "../../middleware/validate";
 import { gradingConfigSchema, gradingModeUpdateSchema } from "../../schemas/admin";
-import { recomputeStoredGrades } from "../../lib/gradeRecalc";
+import {
+  describeRecomputeScope,
+  recomputeStoredGrades,
+  type RecomputeScope,
+  type RecomputeSummary,
+} from "../../lib/gradeRecalc";
+import { ensureGradingConfigs } from "../../lib/gradingConfig";
 import { requireAdmin } from "./helpers";
+
+interface RealignActor {
+  id?: string | null;
+  username?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  role: string;
+}
+
+interface RealignOptions {
+  /** Defaults to the active school year (DEC-0: historical years stay frozen). */
+  schoolYear?: string;
+  /** Explicit opt-in to recompute every school year. Audited as CRITICAL. */
+  allYears?: boolean;
+  actor?: RealignActor;
+  ipAddress?: string;
+}
 
 /**
  * Weights/transmutation changes invalidate every stored quarterlyGrade.
  * Re-derive them from the stored category PS values so teacher and registrar
  * surfaces stay aligned (see lib/gradeRecalc.ts).
+ *
+ * Scoped to the active school year by default. Recomputing all years — which
+ * rewrites historical grades — requires `allYears: true` and leaves a
+ * CRITICAL audit entry.
  */
-async function realignStoredGrades(context: string): Promise<void> {
+async function realignStoredGrades(
+  context: string,
+  options: RealignOptions = {},
+): Promise<RecomputeSummary | null> {
   try {
-    const summary = await recomputeStoredGrades();
+    let scope: RecomputeScope;
+    if (options.allYears) {
+      scope = { allYears: true };
+    } else {
+      const schoolYear = options.schoolYear ?? (await getActiveSchoolYearLabel());
+      scope = { schoolYear };
+    }
+
+    const summary = await recomputeStoredGrades(scope);
     logger.info(
-      `[GradingConfig] Stored grades realigned after ${context}: ${summary.updated}/${summary.scanned} updated`,
+      `[GradingConfig] Stored grades realigned after ${context} (${describeRecomputeScope(scope)}): ` +
+        `${summary.updated}/${summary.scanned} updated`,
     );
+
+    if (options.allYears) {
+      await createAuditLog(
+        AuditAction.CONFIG,
+        options.actor ?? { id: "system", firstName: "Grade", lastName: "Recalc", role: "SYSTEM" },
+        "Grading Weights",
+        "Config",
+        `Recomputed stored grades for ALL school years after ${context}: ` +
+          `${summary.updated}/${summary.scanned} updated. Historical years were included by explicit request.`,
+        options.ipAddress,
+        AuditSeverity.CRITICAL,
+        undefined,
+        { scope: "ALL_YEARS", context, scanned: summary.scanned, updated: summary.updated },
+      );
+    }
+
+    return summary;
   } catch (err: any) {
     logger.error(`[GradingConfig] Stored grade realignment after ${context} failed:`, err.message);
+    if (options.allYears) {
+      await createAuditLog(
+        AuditAction.CONFIG,
+        options.actor ?? { id: "system", firstName: "Grade", lastName: "Recalc", role: "SYSTEM" },
+        "Grading Weights",
+        "Config",
+        `All-years grade recompute after ${context} FAILED: ${err.message}`,
+        options.ipAddress,
+        AuditSeverity.CRITICAL,
+        undefined,
+        { scope: "ALL_YEARS", context, failed: true },
+      );
+    }
+    return null;
   }
 }
 
@@ -41,52 +112,11 @@ export default function (router: Router) {
 
   router.get("/grading-config", authenticateToken, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
     try {
-      const defaultConfigs = [
-        { subjectType: SubjectType.CORE, ww: 20, pt: 50, qa: 30 },
-        { subjectType: SubjectType.MATH_SCIENCE, ww: 20, pt: 50, qa: 30 },
-        { subjectType: SubjectType.MAPEH, ww: 20, pt: 60, qa: 20 },
-        { subjectType: SubjectType.TLE, ww: 20, pt: 60, qa: 20 },
-      ] as const;
+      // Self-heals a wiped/missing config table and normalizes drifted DepEd
+      // defaults. Admin-customized rows are never overwritten.
+      const ensured = await ensureGradingConfigs(prisma);
 
-      const existing = await prisma.gradingConfig.findMany({
-        orderBy: { subjectType: "asc" },
-      });
-
-      const existingByType = new Map(existing.map((row) => [row.subjectType, row]));
-      let normalized = false;
-
-      for (const config of defaultConfigs) {
-        const current = existingByType.get(config.subjectType);
-
-        const shouldNormalizeDepEdDefaults =
-          current &&
-          current.isDepEdDefault &&
-          (current.writtenWorkWeight !== config.ww ||
-            current.performanceTaskWeight !== config.pt ||
-            current.quarterlyAssessWeight !== config.qa);
-
-        if (!current || shouldNormalizeDepEdDefaults) {
-          await prisma.gradingConfig.upsert({
-            where: { subjectType: config.subjectType },
-            update: {
-              writtenWorkWeight: config.ww,
-              performanceTaskWeight: config.pt,
-              quarterlyAssessWeight: config.qa,
-              isDepEdDefault: true,
-            },
-            create: {
-              subjectType: config.subjectType,
-              writtenWorkWeight: config.ww,
-              performanceTaskWeight: config.pt,
-              quarterlyAssessWeight: config.qa,
-              isDepEdDefault: true,
-            },
-          });
-          normalized = true;
-        }
-      }
-
-      if (normalized) {
+      if (ensured.created.length > 0 || ensured.normalized.length > 0) {
         await realignStoredGrades("grading-config normalization");
       }
 
@@ -214,6 +244,49 @@ export default function (router: Router) {
   });
 
   // ── Grading Mode ─────────────────────────────────────────────────────────
+
+  /**
+   * Dangerous, explicit repair: recompute every stored grade across every
+   * school year. Historical years are frozen by default (DEC-0), so this
+   * endpoint requires a typed confirmation and writes a CRITICAL audit entry.
+   */
+  router.post("/grading-config/recompute-all-years", authenticateToken, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+      const confirm = req.body?.confirm;
+      if (confirm !== "RECOMPUTE_ALL_YEARS") {
+        res.status(400).json({
+          code: "CONFIRMATION_REQUIRED",
+          message:
+            'All-years recompute rewrites historical grades. Send { "confirm": "RECOMPUTE_ALL_YEARS" } to proceed.',
+        });
+        return;
+      }
+
+      const summary = await realignStoredGrades("manual all-years recompute", {
+        allYears: true,
+        actor: req.user
+          ? {
+              id: req.user.id,
+              username: req.user.username,
+              firstName: req.user.username,
+              lastName: "",
+              role: req.user.role,
+            }
+          : undefined,
+        ipAddress: req.ip,
+      });
+
+      if (!summary) {
+        res.status(500).json({ message: "All-years grade recompute failed. Check server logs." });
+        return;
+      }
+
+      res.json({ scope: "ALL_YEARS", recompute: summary });
+    } catch (err: any) {
+      logger.error("Error running all-years grade recompute:", err);
+      res.status(500).json({ message: "Failed to recompute grades for all school years" });
+    }
+  });
 
   type GradingModeGuard = {
     canChange: boolean;

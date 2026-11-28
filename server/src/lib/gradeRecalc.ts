@@ -18,7 +18,7 @@
  * Raw scores are never touched — only the derived columns.
  */
 
-import { GradingMode } from "@prisma/client";
+import { GradingMode, Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { logger } from "./logger";
 import { getTransmutationTable } from "./transmutationCache";
@@ -26,10 +26,20 @@ import { getGradingModeForSchoolYear } from "./gradingMode";
 import { deriveGradeValues } from "./gradeDerivation";
 import { resolveEffectiveWeightsForClassAssignment } from "../routes/grades-sub/helpers";
 
-export interface RecomputeOptions {
-  schoolYear?: string;
-  modeOverride?: GradingMode;
-}
+/**
+ * Every recompute must name its scope. Historical grades (DEC-0: pre-2026-2027
+ * is frozen) must never be rewritten by a routine weight/transmutation edit.
+ *
+ * - { schoolYear }   — normal admin changes (active school year).
+ * - { schoolYears }  — deliberate multi-year repair, audited by the caller.
+ * - { allYears: true } — dangerous; requires an explicit admin action + audit.
+ */
+export type RecomputeScope =
+  | { schoolYear: string; schoolYears?: never; allYears?: never }
+  | { schoolYears: string[]; schoolYear?: never; allYears?: never }
+  | { allYears: true; schoolYear?: never; schoolYears?: never };
+
+export type RecomputeOptions = RecomputeScope & { modeOverride?: GradingMode };
 
 export interface RecomputeSummary {
   scanned: number;
@@ -37,6 +47,47 @@ export interface RecomputeSummary {
   unrecomputable: number;
   durationMs: number;
   byMode: Record<GradingMode, number>;
+}
+
+/**
+ * Runtime guard for callers that bypass TypeScript (scripts, JSON input).
+ * Refuses an empty scope instead of silently recomputing every year.
+ */
+export function assertRecomputeScope(scope: RecomputeScope): void {
+  const candidate = (scope ?? {}) as {
+    schoolYear?: unknown;
+    schoolYears?: unknown;
+    allYears?: unknown;
+  };
+  const hasSchoolYear =
+    typeof candidate.schoolYear === "string" && candidate.schoolYear.trim().length > 0;
+  const hasSchoolYears = Array.isArray(candidate.schoolYears) && candidate.schoolYears.length > 0;
+  const hasAllYears = candidate.allYears === true;
+
+  const scopeCount = [hasSchoolYear, hasSchoolYears, hasAllYears].filter(Boolean).length;
+  if (scopeCount !== 1) {
+    throw new Error(
+      "[GradeRecalc] Recompute scope required: pass exactly one of " +
+        "{ schoolYear }, { schoolYears }, or { allYears: true }. " +
+        "Unscoped recomputes are refused so historical grades stay frozen.",
+    );
+  }
+}
+
+export function describeRecomputeScope(scope: RecomputeScope): string {
+  if ("schoolYear" in scope && scope.schoolYear) return `SY ${scope.schoolYear}`;
+  if ("schoolYears" in scope && scope.schoolYears) return `SYs ${scope.schoolYears.join(", ")}`;
+  return "ALL school years";
+}
+
+function buildRecomputeWhere(scope: RecomputeScope): Prisma.GradeWhereInput | undefined {
+  if ("schoolYear" in scope && scope.schoolYear) {
+    return { classAssignment: { is: { schoolYear: scope.schoolYear } } };
+  }
+  if ("schoolYears" in scope && scope.schoolYears) {
+    return { classAssignment: { is: { schoolYear: { in: scope.schoolYears } } } };
+  }
+  return undefined;
 }
 
 let queue: Promise<unknown> = Promise.resolve();
@@ -47,7 +98,8 @@ let queue: Promise<unknown> = Promise.resolve();
  * Idempotent: rows already matching the canonical formula are not written.
  * Concurrent calls are serialized so a run always picks up the latest config.
  */
-export function recomputeStoredGrades(options: RecomputeOptions = {}): Promise<RecomputeSummary> {
+export function recomputeStoredGrades(options: RecomputeOptions): Promise<RecomputeSummary> {
+  assertRecomputeScope(options);
   const next = queue.then(() => run(options));
   queue = next.catch(() => {});
   return next;
@@ -57,9 +109,7 @@ async function run(options: RecomputeOptions): Promise<RecomputeSummary> {
   const startedAt = Date.now();
 
   const grades = await prisma.grade.findMany({
-    where: options.schoolYear
-      ? { classAssignment: { is: { schoolYear: options.schoolYear } } }
-      : undefined,
+    where: buildRecomputeWhere(options),
     select: {
       id: true,
       classAssignmentId: true,
@@ -202,7 +252,8 @@ async function run(options: RecomputeOptions): Promise<RecomputeSummary> {
 
   if (summary.updated > 0 || summary.unrecomputable > 0) {
     logger.info(
-      `[GradeRecalc] Recomputed stored grades: ${summary.updated}/${summary.scanned} updated` +
+      `[GradeRecalc] Recomputed stored grades (${describeRecomputeScope(options)}): ` +
+        `${summary.updated}/${summary.scanned} updated` +
         (summary.unrecomputable > 0 ? `, ${summary.unrecomputable} missing PS values (skipped)` : "") +
         ` (TRANSMUTED=${byMode[GradingMode.TRANSMUTED]}, ZERO_BASED=${byMode[GradingMode.ZERO_BASED]})` +
         ` in ${summary.durationMs}ms`,
