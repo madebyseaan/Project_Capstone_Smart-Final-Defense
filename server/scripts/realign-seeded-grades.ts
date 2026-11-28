@@ -3,6 +3,7 @@ import { GradingMode, PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { resolveCanonicalWeights } from "../prisma/canonicalGrade";
 import { deriveGradeValues } from "../src/lib/gradeDerivation";
+import { getSubjectClassificationMode } from "../src/config/env";
 
 const connectionString = process.env.DATABASE_URL!;
 const prisma = new PrismaClient({
@@ -25,6 +26,9 @@ async function main() {
   const table = await prisma.transmutationEntry.findMany({ orderBy: { minGrade: "asc" } });
   if (table.length === 0) throw new Error("TransmutationEntry table is empty — aborting");
   const gradingConfigs = await prisma.gradingConfig.findMany();
+  const classificationMode = getSubjectClassificationMode();
+  const gradingProfiles =
+    classificationMode === "LEGACY" ? [] : await prisma.gradingProfile.findMany();
   const schoolYears = await prisma.schoolYear.findMany({ select: { label: true, gradingMode: true } });
   const modeByYear = new Map(schoolYears.map((year) => [year.label, year.gradingMode]));
 
@@ -46,7 +50,11 @@ async function main() {
     if (ptObj) { data.perfTaskScores = ptObj; shapesFixed++; }
 
     // 2. Recompute initialGrade + quarterlyGrade from stored PS with canonical weights + table
-    const w = resolveCanonicalWeights(g.classAssignment.subject, gradingConfigs);
+    const w = resolveCanonicalWeights(g.classAssignment.subject, gradingConfigs, {
+      classAssignment: g.classAssignment,
+      profiles: gradingProfiles,
+      mode: classificationMode,
+    });
     const mode = modeByYear.get(g.classAssignment.schoolYear) ?? GradingMode.TRANSMUTED;
     const derived = deriveGradeValues(
       {

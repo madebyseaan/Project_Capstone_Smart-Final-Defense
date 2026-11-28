@@ -1,8 +1,9 @@
 import "dotenv/config";
 import { PrismaClient, Term, GradeStatus } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { makeTransmuter, resolveCanonicalWeights, type Weights } from "./canonicalGrade";
+import { makeTransmuter, resolveCanonicalWeights, GENERIC_FALLBACK_WEIGHTS, type Weights } from "./canonicalGrade";
 import { finalizeSectionEosy } from "../src/lib/promotion";
+import { getSubjectClassificationMode } from "../src/config/env";
 
 const connectionString = process.env.DATABASE_URL!;
 const prisma = new PrismaClient({
@@ -30,16 +31,27 @@ async function loadTransmutationTable() {
   return table;
 }
 
-async function loadWeightResolver(): Promise<(subjectCode: string) => Weights> {
-  const [subjects, gradingConfigs] = await Promise.all([
+async function loadWeightResolver(): Promise<(classAssignmentId: string, subjectCode: string) => Weights> {
+  const [subjects, gradingConfigs, classAssignments] = await Promise.all([
     prisma.subject.findMany(),
     prisma.gradingConfig.findMany(),
+    prisma.classAssignment.findMany({
+      select: { id: true, schoolYear: true, gradingProfileKey: true },
+    }),
   ]);
+  const classificationMode = getSubjectClassificationMode();
+  const gradingProfiles =
+    classificationMode === "LEGACY" ? [] : await prisma.gradingProfile.findMany();
   const byCode = new Map(subjects.map((s) => [s.code, s]));
-  return (subjectCode: string): Weights => {
+  const assignmentById = new Map(classAssignments.map((ca) => [ca.id, ca]));
+  return (classAssignmentId: string, subjectCode: string): Weights => {
     const subject = byCode.get(subjectCode);
-    if (subject) return resolveCanonicalWeights(subject, gradingConfigs);
-    return { ww: 20, pt: 50, qa: 30 };
+    if (!subject) return { ...GENERIC_FALLBACK_WEIGHTS };
+    return resolveCanonicalWeights(subject, gradingConfigs, {
+      classAssignment: assignmentById.get(classAssignmentId),
+      profiles: gradingProfiles,
+      mode: classificationMode,
+    });
   };
 }
 
@@ -426,7 +438,7 @@ async function main() {
 
       for (const ca of assignments) {
         const subjectGroup = getSubjectGroup(ca.subject_code);
-        const weights = resolveWeights(ca.subject_code);
+        const weights = resolveWeights(ca.ca_id, ca.subject_code);
         const isFailed = special?.failedSubjectCodes.includes(ca.subject_code) ?? false;
 
         const { wwScores, ptScores, qaScore } = generateScores(

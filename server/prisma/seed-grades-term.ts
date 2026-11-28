@@ -2,6 +2,7 @@ import "dotenv/config";
 import { PrismaClient, Term, GradeStatus } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { makeTransmuter, resolveCanonicalWeights } from "./canonicalGrade";
+import { getSubjectClassificationMode } from "../src/config/env";
 
 const connectionString = process.env.DATABASE_URL!;
 const prisma = new PrismaClient({
@@ -226,6 +227,9 @@ async function main() {
   }
   transmute = makeTransmuter(transmutationTable);
   const gradingConfigs = await prisma.gradingConfig.findMany();
+  const classificationMode = getSubjectClassificationMode();
+  const gradingProfiles =
+    classificationMode === "LEGACY" ? [] : await prisma.gradingProfile.findMany();
 
   let adminUserId: string | null = null;
   if (args.finalized) {
@@ -314,7 +318,11 @@ async function main() {
       let sectionGrades = 0;
       for (const ca of cas) {
         const isHG = ca.subject.code.startsWith("HG");
-        const weights = resolveCanonicalWeights(ca.subject, gradingConfigs);
+        const weights = resolveCanonicalWeights(ca.subject, gradingConfigs, {
+          classAssignment: ca,
+          profiles: gradingProfiles,
+          mode: classificationMode,
+        });
 
         for (const enrollment of sorted) {
           const tier = studentTiers.get(enrollment.studentId) ?? "AVERAGE";
