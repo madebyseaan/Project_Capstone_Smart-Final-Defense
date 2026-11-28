@@ -15,6 +15,7 @@ import {
   Calendar,
   FileText,
   Archive,
+  Tags,
   type LucideIcon,
 } from "lucide-react";
 import { EntityAvatar } from "@/components/EntityAvatar";
@@ -64,6 +65,7 @@ const navigationGroups: { title: string; items: NavItem[] }[] = [
     title: "ACADEMICS",
     items: [
       { name: "Class Assignments", href: "/admin/assignments", icon: BookOpen },
+      { name: "Subject Classification", href: "/admin/subject-classification", icon: Tags },
       { name: "Grade Edit Requests", href: "/admin/edit-requests", icon: FileText },
     ]
   },

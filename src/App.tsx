@@ -61,6 +61,7 @@ const TeacherArchives = lazy(() => import('./pages/admin/TeacherArchives'))
 const SystemSettings = lazy(() => import('./pages/admin/SystemSettings'))
 const ClassAssignments = lazy(() => import('./pages/admin/ClassAssignments'))
 const EditRequests = lazy(() => import('./pages/admin/EditRequests'))
+const SubjectClassification = lazy(() => import('./pages/admin/SubjectClassification'))
 const SystemHealth = lazy(() => import('./pages/admin/SystemHealth'))
 
 function PageLoader() {
@@ -174,6 +175,7 @@ function App() {
         <Route path="health" element={<SystemHealth />} />
         <Route path="assignments" element={<ClassAssignments />} />
         <Route path="edit-requests" element={<EditRequests />} />
+        <Route path="subject-classification" element={<SubjectClassification />} />
         <Route path="*" element={<AdminUnknownRoute />} />
       </Route>
 

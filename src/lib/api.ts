@@ -2632,6 +2632,79 @@ export interface GradingModeRecomputeSummary {
   byMode: Record<GradingMode, number>;
 }
 
+export type SubjectClassificationSource = "ATLAS" | "INFERRED" | "ADMIN";
+
+export interface SubjectClassificationItem {
+  id: string;
+  code: string;
+  name: string;
+  type: string;
+  gradingProfileKey: string | null;
+  declaredGradingProfileKey: string | null;
+  classificationSource: SubjectClassificationSource;
+  needsReview: boolean;
+  needsReviewReason: string | null;
+  programCodes: string[];
+  isCoreCurriculum: boolean | null;
+  learningArea: { code: string | null; label: string | null };
+  componentOf: string | null;
+  effectiveFrom: string | null;
+  retiredAt: string | null;
+  retiredReason: string | null;
+  classificationUpdatedAt: string | null;
+  classificationSyncedAt: string | null;
+  activeSchoolYearGradeCount: number;
+  classAssignmentCount: number;
+}
+
+export interface SubjectClassificationListResponse {
+  subjects: SubjectClassificationItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+export interface SubjectClassificationDetailResponse {
+  subject: SubjectClassificationItem;
+}
+
+export interface SubjectClassificationMutationResponse {
+  message: string;
+  subject: SubjectClassificationItem;
+  recompute: GradingModeRecomputeSummary | null;
+}
+
+export interface SubjectClassificationBulkApproveResponse {
+  results: Array<{
+    id: string;
+    status: "APPROVED" | "SKIPPED" | "FAILED";
+    reason?: string;
+    message?: string;
+    gradingProfileKey?: string | null;
+  }>;
+  counts: { approved: number; skipped: number; failed: number };
+  recompute: GradingModeRecomputeSummary | null;
+}
+
+export interface SubjectClassificationProfileOption {
+  key: string;
+  writtenWorkWeight: number;
+  performanceTaskWeight: number;
+  quarterlyAssessWeight: number;
+  templateGroup: string;
+  source: string;
+}
+
+export interface SubjectClassificationHealth {
+  total: number;
+  byReason: Record<string, number>;
+  bySource: Record<string, number>;
+  retired: number;
+  missingProfile: number;
+  lastSubjectCatalogVersion: string | null;
+}
+
 export interface TeacherArchiveRow {
   id: string;
   schoolYearId: string;
@@ -2823,6 +2896,51 @@ export const adminApi = {
   ) => api.put<{ message: string; config: GradingConfig }>(`/admin/grading-config/${subjectType}`, data),
 
   resetGradingConfig: () => api.post<{ message: string; configs: GradingConfig[]; termLabels: TermLabels }>("/admin/grading-config/reset"),
+
+  // Subject Classification Review
+  getSubjectClassifications: (params?: {
+    search?: string;
+    program?: string;
+    profile?: string;
+    needsReview?: boolean;
+    reason?: string;
+    retired?: boolean;
+    page?: number;
+    pageSize?: number;
+  }) => api.get<SubjectClassificationListResponse>("/admin/subject-classification", { params }),
+
+  getSubjectClassification: (id: string) =>
+    api.get<SubjectClassificationDetailResponse>(`/admin/subject-classification/${id}`),
+
+  getSubjectClassificationProfiles: () =>
+    api.get<{ profiles: SubjectClassificationProfileOption[] }>(
+      "/admin/subject-classification/profiles",
+    ),
+
+  getSubjectClassificationHealth: () =>
+    api.get<SubjectClassificationHealth>("/admin/subject-classification/health"),
+
+  approveSubjectClassification: (id: string) =>
+    api.post<SubjectClassificationMutationResponse>(
+      `/admin/subject-classification/${id}/approve`,
+    ),
+
+  rejectSubjectClassification: (id: string) =>
+    api.post<SubjectClassificationMutationResponse>(
+      `/admin/subject-classification/${id}/reject`,
+    ),
+
+  overrideSubjectClassification: (id: string, gradingProfileKey: string) =>
+    api.put<SubjectClassificationMutationResponse>(
+      `/admin/subject-classification/${id}/override`,
+      { gradingProfileKey },
+    ),
+
+  bulkApproveSubjectClassifications: (ids: string[]) =>
+    api.post<SubjectClassificationBulkApproveResponse>(
+      "/admin/subject-classification/bulk-approve",
+      { ids },
+    ),
 
   // Class Assignments (Teaching Load)
   getClassAssignmentOptions: (schoolYear?: string) =>
