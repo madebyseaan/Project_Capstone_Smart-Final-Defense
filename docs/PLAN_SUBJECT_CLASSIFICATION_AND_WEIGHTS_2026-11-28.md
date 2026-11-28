@@ -432,8 +432,8 @@ export function resolveWeights(input: ResolveWeightsInput): {
 
 ### Track C — ATLAS ingestion (Phase 2 unblocked 2026-11-28)
 
-> **C2 is split.** C2a ingests the new fields, stores classification, and sets flags (next run).
-> C2b covers `gradeLevels` expansion/retirement, schedule sync, and the approval flow.
+> **C2 is split.** C2a ingests fields and flags (complete). C2b covers `gradeLevels`
+> expansion/retirement and schedule sync. D1/D2 cover the approval API/UI.
 
 | ID | Task | Files | Acceptance | Tests |
 |---|---|---|---|---|
@@ -747,9 +747,9 @@ Definition of done:
 ## 12. Orchestrator notes
 
 - Tracks A and B do not wait for ATLAS. They reduce risk immediately.
-- Current state: A1-A3, B0-B5 are complete. Next is C2a, then C2b.
+- Current state: A1-A3, B0-B5, C2a are complete. Next is C2b, then D1/D2.
 - Track C is unblocked: ATLAS cleared Phase 2 on 2026-11-28 and resolved
-  `gradeLevels`/`programCodes`. Start C2a now.
+  `gradeLevels`/`programCodes`. Start C2b now.
 - The handoff doc is already fact-checked and patched; do not re-litigate the policy basis
   unless the signed DO 015 PDF contradicts a statement.
 - If the workhorse finds a conflict between this plan and `AGENTS.md`, `AGENTS.md` wins; update
