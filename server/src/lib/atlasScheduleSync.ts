@@ -256,9 +256,8 @@ interface PersistParams {
   facultyIndex: AtlasFacultyIndex;
 }
 
-async function persistScheduleEntries(params: PersistParams): Promise<void> {
+export async function persistScheduleEntries(params: PersistParams): Promise<void> {
   const { schoolYearLabel, terms, epSectionById, sectionByKey, subjectByCode, facultyIndex } = params;
-
   const epSectionByName = new Map<string, any>();
   for (const [, s] of epSectionById) {
     if (s?.name) epSectionByName.set(s.name.trim().toLowerCase(), s);
@@ -273,6 +272,7 @@ async function persistScheduleEntries(params: PersistParams): Promise<void> {
   let skippedNoSubject = 0;
   let skippedNoSection = 0;
   let skippedNoFaculty = 0;
+  let skippedRetired = 0;
 
   for (const term of terms) {
     totalPubEntries += term.entries.length;
@@ -320,7 +320,7 @@ async function persistScheduleEntries(params: PersistParams): Promise<void> {
   if (filteredScheduleEntries.length === 0) {
     if (totalPubEntries > 0) {
       console.log(
-        `[AtlasSync] Schedule diag: totalPub=${totalPubEntries}, terms=${terms.map(t => `${t.termIndex}:${t.entries.length}`).join('|')}, skippedNoSubject=${skippedNoSubject}, skippedNoSection=${skippedNoSection}, skippedNoFaculty=${skippedNoFaculty}, resolved=0`,
+        `[AtlasSync] Schedule diag: totalPub=${totalPubEntries}, terms=${terms.map(t => `${t.termIndex}:${t.entries.length}`).join('|')}, skippedNoSubject=${skippedNoSubject}, skippedNoSection=${skippedNoSection}, skippedNoFaculty=${skippedNoFaculty}, skippedRetired=${skippedRetired}, resolved=0`,
       );
     } else {
       console.log('[AtlasSync] Schedule diag: no published schedule entries found from ATLAS');
@@ -362,6 +362,10 @@ async function persistScheduleEntries(params: PersistParams): Promise<void> {
 
     const smartSubjectCode = resolveSubjectCode(entry.subjectCode, entry.gradeLevel);
     let subject = subjectByCode.get(smartSubjectCode);
+    if (subject?.retiredAt) {
+      skippedRetired++;
+      continue;
+    }
     if (!subject) {
       try {
         const autoName = resolveSubjectName(smartSubjectCode, entry.gradeLevel);
@@ -373,12 +377,21 @@ async function persistScheduleEntries(params: PersistParams): Promise<void> {
             name: autoName,
             displayName: computeDisplayName(smartSubjectCode, autoName),
             type: inferSubjectTypeFromCode(smartSubjectCode),
+            // No profile is guessed for schedule-only subjects: fallback type,
+            // inferred source, and a review flag until ATLAS classifies it.
+            classificationSource: "INFERRED",
+            needsReview: true,
+            needsReviewReason: "MISSING_CLASSIFICATION",
           },
         });
         subjectByCode.set(smartSubjectCode, subject);
       } catch { continue; }
     }
     if (!subject) continue;
+    if (subject.retiredAt) {
+      skippedRetired++;
+      continue;
+    }
 
     const section = sectionByKey.get(`${entry.sectionName.trim()}:${entry.gradeLevel}`);
     if (!section) continue;
@@ -424,6 +437,12 @@ async function persistScheduleEntries(params: PersistParams): Promise<void> {
     }
   }
 
+  if (skippedRetired > 0) {
+    logger.info(
+      `[AtlasSync] Skipped ${skippedRetired} schedule entr${skippedRetired === 1 ? "y" : "ies"} for retired subject(s)`,
+    );
+  }
+
   const staleIds = Array.from(existingByKey.values()).map(e => e.id);
   if (staleIds.length > 0 && epSectionById.size > 0) {
     await prisma.scheduleEntry.deleteMany({ where: { id: { in: staleIds } } });
@@ -438,7 +457,7 @@ async function persistScheduleEntries(params: PersistParams): Promise<void> {
     console.log(`[AtlasSync] Schedule entries: created=${scheduleCreated}, cleaned=${scheduleCleaned}`);
   }
   console.log(
-    `[AtlasSync] Schedule diag: totalPub=${totalPubEntries}, terms=${terms.map(t => `${t.termIndex}:${t.entries.length}`).join('|')}, skippedNoSubject=${skippedNoSubject}, skippedNoSection=${skippedNoSection}, skippedNoFaculty=${skippedNoFaculty}, resolved=${allScheduleEntries.length}`,
+    `[AtlasSync] Schedule diag: totalPub=${totalPubEntries}, terms=${terms.map(t => `${t.termIndex}:${t.entries.length}`).join('|')}, skippedNoSubject=${skippedNoSubject}, skippedNoSection=${skippedNoSection}, skippedNoFaculty=${skippedNoFaculty}, skippedRetired=${skippedRetired}, resolved=${allScheduleEntries.length}`,
   );
 }
 

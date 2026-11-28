@@ -47,6 +47,7 @@ import {
   type AtlasClassificationSyncSummary,
 } from './subjectClassificationSync';
 import { syncSubjectGradeLevels } from './subjectGradeLevelsSync';
+import { ensureAtlasClassAssignment } from './atlasClassAssignmentSync';
 
 import { getActiveSchoolYearLabel } from './schoolYearResolver';
 import { computeResolutionConfidence, exceedsRatio, MAX_ARCHIVE_RATIO } from './syncGuard';
@@ -658,7 +659,7 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
       if (!section) continue;
       const smartSubjectCode = resolveSubjectCode(load.subjectCode, section.gradeLevel);
       const subject = subjectByCode.get(smartSubjectCode);
-      if (subject) {
+      if (subject && subject.retiredAt == null) {
         desiredAssignmentPairs.add(`${load.smartTeacherId}:${subject.id}:${section.id}`);
       }
     }
@@ -670,6 +671,7 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
     const sectionByKey = sectionByKeyPre;
 
     let hgLoadsSkipped = 0;
+    let retiredLoadsSkipped = 0;
 
     // Idempotency guard: check if this POPULATED version was already applied
     const currentScope = `${ATLAS_SCHOOL_ID}:${atlasSchoolYearId}`;
@@ -712,30 +714,25 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
         logger.debug(`[AtlasSync] Auto-created subject "${smartSubjectCode}" ("${autoName}")`);
       }
 
-      const teachingMinutes = null;
+      if (subject.retiredAt != null) {
+        // Keep any existing assignment untouched; never assign or reactivate a
+        // retired subject. Stale-check also preserves these rows.
+        retiredLoadsSkipped++;
+        continue;
+      }
+
       const desiredKey = `${load.smartTeacherId}:${subject.id}:${section.id}`;
       desiredAssignmentPairs.add(desiredKey);
 
       if (!skipUpserts) {
         try {
-          await prisma.classAssignment.upsert({
-            where: {
-              teacherId_subjectId_sectionId_schoolYear: {
-                teacherId: load.smartTeacherId,
-                subjectId: subject.id,
-                sectionId: section.id,
-                schoolYear: schoolYearLabel,
-              },
-            },
-            update: { teachingMinutes, isActive: true, archivedAt: null, archivedReason: null, successorTeacherId: null },
-            create: {
-              teacherId: load.smartTeacherId,
-              subjectId: subject.id,
-              sectionId: section.id,
-              schoolYear: schoolYearLabel,
-              teachingMinutes,
-              isActive: true,
-            },
+          await ensureAtlasClassAssignment(prisma, {
+            teacherId: load.smartTeacherId,
+            subjectId: subject.id,
+            sectionId: section.id,
+            schoolYear: schoolYearLabel,
+            subjectRetiredAt: subject.retiredAt,
+            gradingProfileKey: subject.gradingProfileKey,
           });
           created++;
         } catch (err: any) {
@@ -857,7 +854,15 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
           teacherId: { in: allAtlasMatchedTeacherIds },
           schoolYear: schoolYearLabel,
         },
-        select: { id: true, teacherId: true, subjectId: true, sectionId: true, isActive: true, source: true },
+        select: {
+          id: true,
+          teacherId: true,
+          subjectId: true,
+          sectionId: true,
+          isActive: true,
+          source: true,
+          subject: { select: { retiredAt: true } },
+        },
       });
 
       const archiveIds: string[] = [];
@@ -867,6 +872,13 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
       const archiveMeta = new Map<string, { isReassignment: boolean; successorTeacherId: string | null }>();
 
       for (const assignment of currentAssignments) {
+        // Retired subjects keep their existing assignments: never archive or
+        // reactivate them here (retirement is a catalog fact, not ownership).
+        if (assignment.subject.retiredAt != null) {
+          preservedMissingCount++;
+          continue;
+        }
+
         // MANUAL assignments are protected from Atlas stale-check
         if (assignment.source === 'MANUAL') {
           preservedMissingCount++;
@@ -1066,6 +1078,7 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
     }
 
     if (hgLoadsSkipped > 0) logger.info(`[AtlasSync] Skipped ${hgLoadsSkipped} Homeroom Guidance loads (HG is a location, not a subject)`);
+    if (retiredLoadsSkipped > 0) logger.info(`[AtlasSync] Skipped ${retiredLoadsSkipped} load row(s) for retired subjects (existing assignments preserved)`);
     // Applied = resolved ownership pairs present in SMART for the current year.
     // `created` only counts upserts this cycle and is 0 on idempotent re-runs,
     // which would wrongly read as "nothing applied" in the health panel.

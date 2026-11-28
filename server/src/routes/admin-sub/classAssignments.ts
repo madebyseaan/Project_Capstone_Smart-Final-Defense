@@ -166,7 +166,7 @@ export default function (router: Router) {
           include: { user: { select: { firstName: true, lastName: true, email: true } } },
           orderBy: { user: { lastName: "asc" } },
         }),
-        prisma.subject.findMany({ orderBy: { name: "asc" } }),
+        prisma.subject.findMany({ where: { retiredAt: null }, orderBy: { name: "asc" } }),
         prisma.section.findMany({
           where: { schoolYear },
           orderBy: [{ gradeLevel: "asc" }, { name: "asc" }],
@@ -312,9 +312,18 @@ export default function (router: Router) {
         res.status(400).json({ message: "teacherId, subjectId, sectionId, and schoolYear are required" });
         return;
       }
-      const subject = await prisma.subject.findUnique({ where: { id: subjectId }, select: { code: true, name: true } });
+      const subject = await prisma.subject.findUnique({
+        where: { id: subjectId },
+        select: { code: true, name: true, retiredAt: true, gradingProfileKey: true },
+      });
       if (!subject) {
         res.status(404).json({ message: "Subject not found" });
+        return;
+      }
+      if (subject.retiredAt != null) {
+        res.status(400).json({
+          message: "This subject is retired in ATLAS and cannot be assigned to new classes.",
+        });
         return;
       }
       if (subject.code.toUpperCase().startsWith('HG')) {
@@ -330,6 +339,7 @@ export default function (router: Router) {
           schoolYear,
           teachingMinutes: null,
           source: 'MANUAL',
+          gradingProfileKey: subject.gradingProfileKey,
         },
         include: {
           teacher: { include: { user: { select: { firstName: true, lastName: true } } } },
@@ -387,13 +397,20 @@ export default function (router: Router) {
         where: { id: assignmentId },
         include: {
           teacher: { include: { user: { select: { firstName: true, lastName: true } } } },
-          subject: { select: { id: true, name: true, code: true } },
+          subject: { select: { id: true, name: true, code: true, retiredAt: true } },
           section: { select: { id: true, name: true } },
         },
       });
 
       if (!assignment) {
         res.status(404).json({ message: "Assignment not found" });
+        return;
+      }
+
+      if (assignment.subject.retiredAt != null) {
+        res.status(400).json({
+          message: "This subject is retired in ATLAS and cannot be restored or reassigned.",
+        });
         return;
       }
 
