@@ -445,7 +445,7 @@ export function resolveWeights(input: ResolveWeightsInput): {
 | **C5** | Program validation | `server/src/lib/atlasSync.ts`, `server/src/lib/subjectClassification.ts` (new) | `[]` = all programs; `["REGULAR"]` = regular-only; assignment to a section outside the list → `PROGRAM_MISMATCH` warning | Integration |
 | **C6** | Sync summary + audit | `server/src/lib/atlasSync.ts`, `server/src/lib/logger.ts` | Log counts: created, updated, reclassified, retired, unknownProfile, missingProgram, missingClassification, invalidPayload, skippedInactive | Log assertion / manual |
 | **C7** | Idempotency | `server/src/lib/atlasSync.ts` | Re-sync with identical payload produces no writes and no audit entries | Integration |
-| **C8** | `needsReview` reasons | `server/src/lib/subjectClassification.ts` | Enum-like strings: `UNKNOWN_PROFILE`, `PROGRAM_MISMATCH`, `MISSING_CLASSIFICATION`, `RECLASSIFICATION_PENDING`, `SPECIAL_PROGRAM_CONFIRMATION`, `INVALID_PAYLOAD` | Unit |
+| **C8** | `needsReview` reasons | `server/src/lib/subjectClassification.ts` | Enum-like strings: `UNKNOWN_PROFILE`, `PROGRAM_MISMATCH`, `MISSING_CLASSIFICATION`, `RECLASSIFICATION_PENDING`, `SPECIAL_PROGRAM_CONFIRMATION`, `ADMIN_OVERRIDE`, `INVALID_PAYLOAD` | Unit |
 | **C9** | Catalog version handling | `server/src/lib/atlasSync.ts`, `server/src/schemas/atlasSubject.ts`, `SyncHistory.metadata` | Missing/unknown `subjectCatalogVersion` → fall back to legacy/dual; store the last seen version for health | Unit + integration |
 | **C10** | Local fixtures | `server/src/__tests__/fixtures/atlas-subject-classification.json` (new) | Covers the ATLAS acceptance list; swap to `docs/handoffs/smart-subject-classification-fixtures.json` when ATLAS ships it | Fixture tests |
 | **C11** | Outbound base-code audit | `server/src/lib/sync/httpClient.ts`, all `atlasPost` call sites | SMART→ATLAS always sends the base code; grade is a separate field, never a code suffix | Search + unit |
@@ -486,6 +486,8 @@ export function resolveWeights(input: ResolveWeightsInput): {
 13. Rotating Science branches (`SCI_BIO`, `SCI_CHEM`, `SCI_ES`): `isCoreCurriculum: true`,
     `programCodes: []`, `CORE_2026`. Rotation metadata handles term placement. Never flag them
     as STE or special-program extras.
+14. Never overwrite an `ADMIN` override: store `declaredGradingProfileKey`, keep the effective
+    key, set `needsReview = ADMIN_OVERRIDE`.
 
 ### Track D — Admin UI & observability
 
