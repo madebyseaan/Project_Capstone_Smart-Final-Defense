@@ -42,9 +42,11 @@ import {
 import { computeDisplayName } from './subjectDisplay';
 import { validateRotationMetadata } from './rotationMetadata';
 import {
+  ATLAS_SUBJECT_CATALOG_VERSION,
   applyAtlasSubjectClassification,
   type AtlasClassificationSyncSummary,
 } from './subjectClassificationSync';
+import { syncSubjectGradeLevels } from './subjectGradeLevelsSync';
 
 import { getActiveSchoolYearLabel } from './schoolYearResolver';
 import { computeResolutionConfidence, exceedsRatio, MAX_ARCHIVE_RATIO } from './syncGuard';
@@ -315,6 +317,9 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
     try {
       const atlasSubjectsData = await atlasGet(`/subjects?schoolId=${ATLAS_SCHOOL_ID}`);
       const atlasSubjects: any[] = atlasSubjectsData.subjects ?? [];
+      const atlasCatalogVersion = (atlasSubjectsData as { subjectCatalogVersion?: unknown })
+        .subjectCatalogVersion;
+      const gradeLevelsAware = atlasCatalogVersion === ATLAS_SUBJECT_CATALOG_VERSION;
       // Pre-load existing subjects to check for grade-suffixed duplicates
       const existingSubjects = await prisma.subject.findMany({ select: { code: true } });
       const existingCodes = new Set(existingSubjects.map(s => s.code));
@@ -387,6 +392,15 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
           continue;
         }
 
+        // C2b: when ATLAS declares gradeLevels with a recognized catalog
+        // version, grade-specific rows are created by the expansion pass below.
+        // Never create the base-code row in that case.
+        const hasGradeLevels =
+          gradeLevelsAware &&
+          Array.isArray(atlasSubj.gradeLevels) &&
+          atlasSubj.gradeLevels.length > 0;
+        if (hasGradeLevels) continue;
+
         // Brand new subject — create it with proper display name (not ATLAS abbreviation)
         const properName = resolveSubjectName(code);
         const inferredType = inferSubjectTypeFromCode(code);
@@ -416,6 +430,25 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
         }
       } else {
         lastRotationRejectionSignature = null;
+      }
+
+      // C2b: ensure one internal row per declared grade, retire dropped grades,
+      // and reactivate returned grades. Runs before classification so the new
+      // rows are classified in the same sync. No base-code rows.
+      try {
+        const gradeLevelsSummary = await syncSubjectGradeLevels(prisma, atlasSubjectsData, {
+          schoolYear: schoolYearLabel,
+        });
+        logger.debug(
+          `[AtlasSync] Grade levels: version=${gradeLevelsSummary.version ?? 'missing'}, ` +
+            `applied=${gradeLevelsSummary.applied}, created=${gradeLevelsSummary.created}, ` +
+            `retired=${gradeLevelsSummary.retired}, reactivated=${gradeLevelsSummary.reactivated}`,
+        );
+      } catch (gradeLevelsErr) {
+        const message =
+          gradeLevelsErr instanceof Error ? gradeLevelsErr.message : String(gradeLevelsErr);
+        errors.push(`Subject grade-level sync failed: ${message}`);
+        logger.warn(`[AtlasSync] Subject grade-level sync failed: ${message}`);
       }
 
       // C2a: consume the classification contract. Only a recognized
