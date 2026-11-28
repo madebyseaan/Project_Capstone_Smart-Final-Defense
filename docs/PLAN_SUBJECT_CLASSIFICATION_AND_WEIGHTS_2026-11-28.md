@@ -54,7 +54,7 @@ ATLAS accepted the contract in principle and is building Phase 1 now. The full r
 |---|---|---|
 | Catalog origin | ATLAS is authoritative; it does not mirror EnrollPro | No change to the ownership model |
 | Profile keys | `CORE_2026` / `MAPEH_2026` / `TLE_2026` accepted | Keep the versioned-key design |
-| Phase 1 | Ships with the next ATLAS release | Track C can start as soon as the fields are live |
+| Phase 1 | ATLAS cleared Phase 2 to start on 2026-11-28 | Track C is unblocked; start after the resolver |
 | Coverage | ATLAS expects 100% of active G7–G10 subjects in the same release | Phase 3 gate is realistic |
 | Contract version | `subjectCatalogVersion: "2026.1"`; missing/unknown → fall back | Add version handling to Track C |
 | `gradeLevels` | ATLAS sends `int[]`; SMART may keep internal grade-suffixed rows; no base-code migration. Read `gradeLevels` as authoritative, create only listed grades, retire dropped grades; SMART→ATLAS always sends the base code | **Resolved — see §2.2** |
@@ -97,6 +97,20 @@ HG, MAPEH, TLE) emits `[]`; `SPA_SPEC` → `["SPA"]`; `SPS_SPEC` → `["SPS"]`; 
 
 **`HG` is confirmed non-promotional.** `isCoreCurriculum: false`, `CORE_2026` profile. Treat it
 as a form row that does not drive promotion, matching current behavior.
+
+### 2.3 Phase 2 greenlit — rotating Science and unclassified codes (2026-11-28)
+
+ATLAS cleared Phase 2 to start now: read/store `classificationSource: ATLAS`, flag unknowns as
+`needsReview`, and log mismatches against prefix inference.
+
+Two classification rules:
+
+1. **Rotating Science branches are core, not program extras.** `SCI_BIO`, `SCI_CHEM`, and
+   `SCI_ES` are each one term of one Science class. They are `isCoreCurriculum: true`,
+   `programCodes: []`, and follow `CORE_2026`. Rotation metadata handles term placement. Do not
+   classify them as STE or special-program subjects.
+2. **`SPFL_*`, `SPJ_*`, `SPR_*` still have no profile on purpose.** ATLAS will not guess. SMART
+   keeps the current fallback and flags them `needsReview` until the school classifies them.
 
 ---
 
@@ -415,7 +429,7 @@ export function resolveWeights(input: ResolveWeightsInput): {
 - `ATLAS`: return profile when found; otherwise legacy; set `needsReview` at sync time, not in
   the hot path.
 
-### Track C — ATLAS ingestion (after ATLAS emits fields)
+### Track C — ATLAS ingestion (Phase 2 unblocked 2026-11-28)
 
 | ID | Task | Files | Acceptance | Tests |
 |---|---|---|---|---|
@@ -465,6 +479,9 @@ export function resolveWeights(input: ResolveWeightsInput): {
     explicit allow-list. Validate against the section's program.
 12. Outbound: SMART→ATLAS payloads always carry the base code. A grade is a separate field.
     Never send `SCI_BIO7`.
+13. Rotating Science branches (`SCI_BIO`, `SCI_CHEM`, `SCI_ES`): `isCoreCurriculum: true`,
+    `programCodes: []`, `CORE_2026`. Rotation metadata handles term placement. Never flag them
+    as STE or special-program extras.
 
 ### Track D — Admin UI & observability
 
@@ -605,7 +622,7 @@ Rollback rules:
 | Layer | Cases |
 |---|---|
 | Unit | Resolver precedence; 3 modes; unknown profile; missing profile; effective year; ECR template group; classification diff; program validation (`[]`, `["REGULAR"]`, explicit lists); `gradeLevels` expansion/retirement; `subjectCatalogVersion` missing/unknown; HG non-promotional |
-| Integration | ATLAS sync fixture; reclassification with grades; reclassification without grades; idempotent re-sync; archived subject; dropped grade retires the row; rotation + componentOf; unknown code with no profile → `needsReview`; provisional special program; admin approve/reject/override |
+| Integration | ATLAS sync fixture; reclassification with grades; reclassification without grades; idempotent re-sync; archived subject; dropped grade retires the row; rotation + componentOf; rotating Science stays core (`[]`, `CORE_2026`); unknown code with no profile → `needsReview`; provisional special program; admin approve/reject/override |
 | Regression | `ecr-export-weights`, `aims-grading-weights`, `grade-derivation`, `term-finalization`, `promotion`, `remedial`, `sf10` snapshots |
 | Historical | Change 2026-2027 profile; assert 2025-2026 stored grades unchanged |
 | Seed/wipe | Fresh seed creates `GradingConfig` and `GradingProfile`; no fallback surprise |
@@ -661,39 +678,55 @@ Do not run destructive tests against the production database.
 Paste this into the new workhorse session:
 
 ```
-You are implementing the SMART subject-classification and grading-weight plan in
+You are implementing B3-B4 of the SMART subject-classification plan in
 docs/PLAN_SUBJECT_CLASSIFICATION_AND_WEIGHTS_2026-11-28.md.
 
 Context:
+- A1-A3 and B0-B2 are complete. Worktree is clean.
 - Read AGENTS.md first.
 - Read docs/ATLAS-SUBJECT-CLASSIFICATION-HANDOFF-2026-11-28.md.
 - Read docs/ATLAS-SUBJECT-CLASSIFICATION-ANSWERS-2026-11-28.md.
-- ATLAS accepted the contract in principle. Phase 1 ships with its next release.
+- ATLAS accepted the contract and cleared Phase 2 on 2026-11-28.
 - `gradeLevels` is resolved: keep SMART's internal grade-suffixed rows; read `gradeLevels` as
   authoritative; create only listed grades; retire dropped grades; SMART→ATLAS sends the base
   code.
 - `programCodes`: `[]` = all programs; `["REGULAR"]` = regular-only. `HG` is non-promotional.
-- Do not change default grading behavior. Use SUBJECT_CLASSIFICATION_MODE=LEGACY.
+- Rotating Science (`SCI_BIO`, `SCI_CHEM`, `SCI_ES`) is core: `isCoreCurriculum: true`,
+  `programCodes: []`, `CORE_2026`. Never treat it as STE/special-program.
+- `SPFL_*`, `SPJ_*`, `SPR_*` have no profile on purpose: keep fallback, flag `needsReview`.
+- Keep SUBJECT_CLASSIFICATION_MODE=LEGACY by default. No behavior change in LEGACY.
 - Historical grades are frozen (DEC-0). Do not recompute pre-2026-2027.
 - Dual-read lasts one full term (DEC-5).
-- Start with Track A (immediate safety), then Track B (schema/resolver).
-- Track C1/C2 can start with local fixtures; do not switch to ATLAS mode until Phase 1 is
-  live and the Phase 3 gate is met.
-- Do not modify .env or .env.* files.
-- Do not change subject-code derivation, `resolveSubjectCode()`, or
-  `isSubjectAlignedWithGrade()` in the A1-A3 run. Track C covers `gradeLevels`.
-- Use pnpm, not npm. Run pnpm install in root and server/ if needed.
-- Keep files under 1000 lines.
-- Make small, focused commits. No unrelated refactors.
 
-Definition of done for each task:
-1. Code + migration (if any) implemented.
-2. Unit/integration tests added or updated.
-3. pnpm run verify passes (or the closest scoped check if the full suite is slow).
-4. Short note in the session: files changed, behavior changed, tests run, rollback.
-5. If a task touches historical grades or recompute behavior, stop and ask before applying.
+Scope for this run: B3 and B4 only. Do not start B5, C2, or the admin UI.
 
-Start with A1-A3, then report back before moving to B1.
+B3: Extract one pure resolver used by runtime and seed/repair scripts.
+- Precedence in ATLAS mode: subject override → GradingProfile(classAssignment.gradingProfileKey
+  ?? subject.gradingProfileKey, schoolYear) → legacy GradingConfig(subject.type) → generic
+  fallback.
+- Legacy mode: subject override → GradingConfig → fallback.
+- Update helpers.ts, canonicalGrade.ts, seed/repair scripts.
+- Keep response shape/source strings compatible.
+
+B4: Add mode-aware behavior.
+- LEGACY: current behavior.
+- DUAL: compute legacy + profile; return legacy; attach/log mismatch.
+- ATLAS: profile authoritative with legacy fallback.
+- No hot-path writes; no needsReview changes here.
+
+Rules:
+- Do not modify .env or .env.*.
+- Do not change subject-code derivation, resolveSubjectCode(), or isSubjectAlignedWithGrade().
+- Do not touch docs.
+- Use pnpm. Keep files under 1000 lines.
+- Small focused commits. No unrelated refactors.
+- pnpm run verify must pass.
+- Report: commits, files changed, behavior changed, tests run, rollback.
+
+Definition of done:
+1. Code + tests.
+2. pnpm run verify passes.
+3. Report back and stop before B5/C2.
 ```
 
 ---
@@ -701,8 +734,9 @@ Start with A1-A3, then report back before moving to B1.
 ## 12. Orchestrator notes
 
 - Tracks A and B do not wait for ATLAS. They reduce risk immediately.
-- Track C is blocked on the ATLAS Phase 1 release, not on the contract. ATLAS accepted the
-  contract and resolved `gradeLevels`/`programCodes` on 2026-11-28.
+- Current state: A1-A3 and B0-B2 are complete. Next is B3-B4, then C2.
+- Track C is unblocked: ATLAS cleared Phase 2 on 2026-11-28 and resolved
+  `gradeLevels`/`programCodes`. Start C2 after B3/B4.
 - The handoff doc is already fact-checked and patched; do not re-litigate the policy basis
   unless the signed DO 015 PDF contradicts a statement.
 - If the workhorse finds a conflict between this plan and `AGENTS.md`, `AGENTS.md` wins; update

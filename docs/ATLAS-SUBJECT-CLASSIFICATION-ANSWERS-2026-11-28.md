@@ -139,3 +139,24 @@ fixture export run immediately after).
 
 `HG` is core-graded but **non-promotional**: `isCoreCurriculum: false`, `CORE_2026` profile.
 Treat it as a form row that does not drive promotion, matching SMART's current handling.
+
+---
+
+## Addendum 2 — 2026-11-28 (Phase 2 start + rotating Science)
+
+ATLAS cleared Phase 2 to start now:
+
+- Read and store `classificationSource: ATLAS`.
+- Flag unknown/missing profiles as `needsReview`.
+- Log mismatches against SMART's prefix inference.
+
+Two classification notes:
+
+1. **Rotating Science branches are core, not program extras.**
+   `SCI_BIO`, `SCI_CHEM`, and `SCI_ES` are each one term of one Science class. They are
+   `isCoreCurriculum: true`, `programCodes: []`, and follow `CORE_2026`. Rotation metadata
+   (`rotationTermGroupId` / `rotationTermRank` / `outputLabel`) handles term placement.
+   Do not treat them as STE or special-program subjects.
+2. **`SPFL_*`, `SPJ_*`, `SPR_*` still have no profile on purpose.**
+   ATLAS will not guess. SMART keeps its current fallback and flags them `needsReview` until
+   the school classifies them.

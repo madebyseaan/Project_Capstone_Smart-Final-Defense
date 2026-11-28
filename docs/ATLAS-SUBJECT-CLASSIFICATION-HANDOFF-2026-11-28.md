@@ -469,6 +469,7 @@ what we suggest ATLAS declare under the new contract.
 | Code pattern | Current SMART type | Current weights | Proposed profile | Proposed programs | Core? | Proposed learning area |
 |---|---|---|---|---|---|---|
 | `FIL`, `ENG`, `MATH`, `SCI`, `AP`, `ESP` | CORE | 20/50/30 | `CORE_2026` | `[]` | true | respective subject |
+| `SCI_BIO`, `SCI_CHEM`, `SCI_ES` | CORE | 20/50/30 | `CORE_2026` | `[]` | true | Science (rotation branches) |
 | `MAPEH` | MAPEH | 20/60/20 | `MAPEH_2026` | `[]` | true | MAPEH |
 | `MUSIC`, `ARTS`, `PE`, `HEALTH` | MAPEH | 20/60/20 | `MAPEH_2026` | `[]` | true | MAPEH (component) |
 | `TLE`, `TLE_*`, `EPP*` | TLE | 20/60/20 | `TLE_2026` | `[]` | true | TLE |
@@ -486,6 +487,10 @@ what we suggest ATLAS declare under the new contract.
 
 > `programCodes: []` means "available to all programs". A regular-only subject emits
 > `["REGULAR"]`, not `[]`.
+>
+> Rotating Science branches (`SCI_BIO`, `SCI_CHEM`, `SCI_ES`) are each one term of one Science
+> class: `isCoreCurriculum: true`, `programCodes: []`, `CORE_2026`. Rotation metadata handles
+> term placement; they are not STE/special-program extras.
 
 Two rows deserve explicit confirmation:
 
