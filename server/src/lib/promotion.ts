@@ -19,8 +19,10 @@ import { prisma } from "./prisma";
 import { createAuditLog } from "./audit";
 import { DEPED_AREA_NAMES, computeRemedialSubjectName } from "./subjectDisplay";
 import { isBlockingDraftGrade } from "./rotationMetadata";
+import { PASSING_GRADE } from "./gradingConstants";
 
-export const PASSING_GRADE = 75;
+// Re-exported so existing importers keep one import site.
+export { PASSING_GRADE };
 
 export interface SubjectTermInput {
   subjectCode: string;

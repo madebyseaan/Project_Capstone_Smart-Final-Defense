@@ -8,6 +8,8 @@
  * Dependency-free so it is trivially unit-testable.
  */
 
+import { PASSING_GRADE } from "./gradingConstants";
+
 export const MIN_GRADE_SCORE = 0;
 export const MAX_GRADE_SCORE = 100;
 
@@ -73,7 +75,7 @@ export function computeFinalFromTerms(terms: ExternalTerm[] | null | undefined):
 }
 
 /** Passing mark for prior-school subjects (DepEd JHS). */
-export const PRIOR_PASSING_GRADE = 75;
+export const PRIOR_PASSING_GRADE = PASSING_GRADE;
 
 /** Derives "Passed" / "Failed" from a final rating, or null when no rating. */
 export function deriveRemarks(finalRating: number | null | undefined): string | null {

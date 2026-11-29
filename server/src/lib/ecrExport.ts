@@ -25,6 +25,7 @@ import { logger } from "./logger";
 import { createAuditLog } from "./audit";
 import { getTransmutationTable } from "./transmutationCache";
 import { getGradingModeForSchoolYear } from "./gradingMode";
+import { FLOOR_GRADE, PASSING_GRADE } from "./gradingConstants";
 import { resolveEffectiveWeightsForClassAssignment, type EffectiveWeights } from "../routes/grades-sub/helpers";
 
 const CORE_TEMPLATE = "E-Class-Record-CORE-Grades-2-10-3Term.xlsx";
@@ -158,13 +159,14 @@ export function rewriteTemplateFormulas(xml: string): string {
 const GRADE_DESCRIPTOR_BANDS: Array<{ label: string; min: number; max: number }> = [
   { label: "Advancing", min: 90, max: 100 },
   { label: "Benchmarking", min: 80, max: 89 },
-  { label: "Connecting", min: 75, max: 79 },
+  { label: "Connecting", min: PASSING_GRADE, max: 79 },
   { label: "Developing", min: 65, max: 74 },
   { label: "Emerging", min: 0, max: 64 },
 ];
 
 const HELPER_FIRST_ROW = 8;
-const HELPER_ROWS = 41;
+// One row per whole grade from 100 down to the fixed floor (100..60 = 41 rows).
+const HELPER_ROWS = 100 - FLOOR_GRADE + 1;
 
 /**
  * Build HELPER-sheet overrides from the admin-configured transmutation table so the

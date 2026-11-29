@@ -17,7 +17,7 @@ import { logger } from "./logger";
 import { computeDisplayName, computeRemedialSubjectName, isDepedAreaCode } from "./subjectDisplay";
 import { resolveSubjectName } from "./atlasUtils";
 
-export const REMEDIAL_PASSING_GRADE = 75;
+export const REMEDIAL_PASSING_GRADE = PASSING_GRADE;
 
 export interface RemedialRowInput {
   remedialMark: number;
