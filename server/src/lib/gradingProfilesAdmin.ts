@@ -73,7 +73,6 @@ export class GradingProfileAdminError extends Error {
 }
 
 const KEY_PATTERN = /^[A-Z][A-Z0-9_]{2,49}$/;
-const RESET_SCHOOL_YEAR = "2026-2027";
 
 function assertKey(key: string): string {
   const value = key.trim();
@@ -334,11 +333,19 @@ export async function resetGradingProfiles(
   actor: GradingProfileActor,
   ipAddress?: string,
 ): Promise<GradingProfileResetResult> {
-  await assertEditableSchoolYear(RESET_SCHOOL_YEAR);
+  const activeSchoolYear = await getActiveSchoolYearLabel();
+  await assertEditableSchoolYear(activeSchoolYear);
 
   const defaults = DEFAULT_GRADING_PROFILES.filter(
-    (profile) => profile.schoolYear === RESET_SCHOOL_YEAR,
+    (profile) => profile.schoolYear === activeSchoolYear,
   );
+  if (defaults.length === 0) {
+    throw new GradingProfileAdminError(
+      409,
+      "NO_BUILT_IN_DEFAULTS",
+      `No built-in DepEd default grading profiles exist for ${activeSchoolYear}.`,
+    );
+  }
   await prisma.$transaction(
     defaults.map((profile) =>
       prisma.gradingProfile.upsert({
@@ -367,18 +374,15 @@ export async function resetGradingProfiles(
     ),
   );
 
-  const activeSchoolYear = await getActiveSchoolYearLabel();
   let activeUsage = 0;
-  if (activeSchoolYear === RESET_SCHOOL_YEAR) {
-    for (const profile of defaults) {
-      activeUsage += await activeYearUsage(profile.key, activeSchoolYear);
-    }
+  for (const profile of defaults) {
+    activeUsage += await activeYearUsage(profile.key, activeSchoolYear);
   }
   const recompute =
     activeUsage > 0 ? await recomputeStoredGrades({ schoolYear: activeSchoolYear }) : null;
 
   const profiles = await prisma.gradingProfile.findMany({
-    where: { schoolYear: RESET_SCHOOL_YEAR },
+    where: { schoolYear: activeSchoolYear },
     orderBy: { key: "asc" },
   });
   const counts = await usageCounts(profiles.map((profile) => profile.key));
@@ -388,13 +392,13 @@ export async function resetGradingProfiles(
     { id: actor.id, firstName: actor.username, lastName: "", role: actor.role },
     "GradingProfile",
     "GradingProfile",
-    `Reset ${RESET_SCHOOL_YEAR} DepEd default grading profiles (${defaults.map((profile) => profile.key).join(", ")})`,
+    `Reset ${activeSchoolYear} DepEd default grading profiles (${defaults.map((profile) => profile.key).join(", ")})`,
     ipAddress,
     AuditSeverity.CRITICAL,
     undefined,
     {
       action: "RESET",
-      schoolYear: RESET_SCHOOL_YEAR,
+      schoolYear: activeSchoolYear,
       keys: defaults.map((profile) => profile.key),
       activeSchoolYear,
       activeYearUsage: activeUsage,
@@ -405,7 +409,7 @@ export async function resetGradingProfiles(
   );
 
   return {
-    schoolYear: RESET_SCHOOL_YEAR,
+    schoolYear: activeSchoolYear,
     profiles: profiles.map((profile) => toRow(profile, counts.get(profile.key) ?? 0)),
     recompute,
   };

@@ -321,31 +321,63 @@ describe("D3 grading profile configuration", () => {
     });
   });
 
-  it("resets only the 2026-2027 DepEd defaults and leaves custom keys alone", async () => {
-    const result = await resetGradingProfiles(actor);
-
-    const core = result.profiles.find((row) => row.key === "CORE_2026");
-    expect(core).toMatchObject({
-      writtenWorkWeight: 20,
-      performanceTaskWeight: 50,
-      quarterlyAssessWeight: 30,
-      isDepEdDefault: true,
-      source: "SYSTEM",
+  it("returns 409 NO_BUILT_IN_DEFAULTS when the active year has no built-in defaults", async () => {
+    await expect(resetGradingProfiles(actor)).rejects.toMatchObject({
+      status: 409,
+      code: "NO_BUILT_IN_DEFAULTS",
     });
-    const custom = result.profiles.find((row) => row.key === "CUSTOM_2026");
-    expect(custom).toMatchObject({
-      writtenWorkWeight: 25,
-      performanceTaskWeight: 50,
-      quarterlyAssessWeight: 25,
-      isDepEdDefault: false,
-      source: "ADMIN",
+  });
+
+  it("resets only the active year's DepEd defaults and leaves custom keys alone", async () => {
+    const previousSettings = await prisma.systemSettings.findUnique({
+      where: { id: "main" },
+      select: { schoolYearId: true, currentSchoolYear: true },
     });
 
-    const audit = await prisma.auditLog.findFirst({
-      where: { targetType: "GradingProfile", details: { contains: "Reset 2026-2027" } },
-      orderBy: { createdAt: "desc" },
-    });
-    expect(audit?.severity).toBe("CRITICAL");
-    expect(profileByKey(result.profiles, "CORE_2026")).toBeTruthy();
+    try {
+      await prisma.systemSettings.update({
+        where: { id: "main" },
+        data: { schoolYearId: resetYearId, currentSchoolYear: RESET_YEAR },
+      });
+      invalidateSchoolYearCache();
+
+      const result = await resetGradingProfiles(actor);
+      expect(result.schoolYear).toBe(RESET_YEAR);
+
+      const core = result.profiles.find((row) => row.key === "CORE_2026");
+      expect(core).toMatchObject({
+        writtenWorkWeight: 20,
+        performanceTaskWeight: 50,
+        quarterlyAssessWeight: 30,
+        isDepEdDefault: true,
+        source: "SYSTEM",
+      });
+      const custom = result.profiles.find((row) => row.key === "CUSTOM_2026");
+      expect(custom).toMatchObject({
+        writtenWorkWeight: 25,
+        performanceTaskWeight: 50,
+        quarterlyAssessWeight: 25,
+        isDepEdDefault: false,
+        source: "ADMIN",
+      });
+
+      const audit = await prisma.auditLog.findFirst({
+        where: { targetType: "GradingProfile", details: { contains: `Reset ${RESET_YEAR}` } },
+        orderBy: { createdAt: "desc" },
+      });
+      expect(audit?.severity).toBe("CRITICAL");
+      expect(profileByKey(result.profiles, "CORE_2026")).toBeTruthy();
+    } finally {
+      if (previousSettings) {
+        await prisma.systemSettings.update({
+          where: { id: "main" },
+          data: {
+            schoolYearId: previousSettings.schoolYearId,
+            currentSchoolYear: previousSettings.currentSchoolYear,
+          },
+        });
+      }
+      invalidateSchoolYearCache();
+    }
   });
 });

@@ -169,6 +169,7 @@ export default function GradingProfiles() {
   const years = yearsQuery.data ?? [];
   const defaultSchoolYear =
     years.find((year) => year.status === "ACTIVE")?.label ?? years[0]?.label ?? "";
+  const activeYearLabel = years.find((year) => year.status === "ACTIVE")?.label ?? "";
   const activeSchoolYear = schoolYear || defaultSchoolYear;
 
   const profilesQuery = useQuery({
@@ -360,10 +361,15 @@ export default function GradingProfiles() {
             <Button
               variant="outline"
               onClick={() => setResetOpen(true)}
-              disabled={isReadOnly || resetMutation.isPending}
+              disabled={
+                isReadOnly ||
+                !activeYearLabel ||
+                activeSchoolYear !== activeYearLabel ||
+                resetMutation.isPending
+              }
             >
               <RotateCcw className="h-4 w-4" />
-              Reset 2026-2027 defaults
+              Reset {activeYearLabel || "active year"} defaults
             </Button>
             <Button
               onClick={() => {
@@ -472,8 +478,8 @@ export default function GradingProfiles() {
       <ConfirmDialog
         open={resetOpen}
         onOpenChange={setResetOpen}
-        title="Reset 2026-2027 defaults"
-        description="Restore CORE_2026, MAPEH_2026, and TLE_2026 to the DepEd defaults for SY 2026-2027. Custom keys and other school years are untouched."
+        title={`Reset ${activeYearLabel || "active year"} defaults`}
+        description={`Restore the built-in DepEd default profiles for ${activeYearLabel || "the active school year"}. Custom keys and other school years are untouched.`}
         confirmLabel="Reset defaults"
         loading={resetMutation.isPending}
         onConfirm={() => resetMutation.mutate()}
