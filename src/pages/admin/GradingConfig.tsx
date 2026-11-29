@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertCircle,
@@ -147,6 +147,17 @@ function GroupCard({
     config.performanceTaskWeight +
     config.quarterlyAssessWeight;
 
+  const subjectGroups = useMemo(() => {
+    const groups = new Map<string, number>();
+    for (const subject of config.subjects ?? []) {
+      const baseName = subject.name.replace(/\s*\d+$/, "").trim() || subject.name;
+      groups.set(baseName, (groups.get(baseName) ?? 0) + 1);
+    }
+    return Array.from(groups.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [config.subjects]);
+
   return (
     <Card
       className={cn(
@@ -183,18 +194,6 @@ function GroupCard({
               {config.usageCount} subject{config.usageCount === 1 ? "" : "s"}
             </Badge>
           ) : null}
-        </div>
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {(config.subjects ?? []).map((subject) => (
-            <Badge
-              key={subject.id}
-              variant="outline"
-              className="text-xs font-normal"
-              title={subject.code}
-            >
-              {subject.name}
-            </Badge>
-          ))}
         </div>
         {meta.note ? (
           <p className="mt-2 text-xs text-muted-foreground">{meta.note}</p>
@@ -244,6 +243,7 @@ function GroupCard({
           </Badge>
           <Button
             size="sm"
+            variant={dirty ? "default" : "outline"}
             onClick={onSave}
             disabled={!dirty || !valid || saving}
             className="gap-1.5"
@@ -256,6 +256,26 @@ function GroupCard({
             {saving ? "Saving…" : dirty ? "Save this group" : saved ? "Saved" : "No changes"}
           </Button>
         </div>
+
+        {subjectGroups.length > 0 ? (
+          <details className="rounded-lg border border-border bg-muted/30 px-3 py-2">
+            <summary className="cursor-pointer text-xs font-medium text-muted-foreground hover:text-foreground">
+              Show subject list ({config.usageCount ?? subjectGroups.length})
+            </summary>
+            <div className="mt-2 flex max-h-36 flex-wrap gap-1.5 overflow-y-auto">
+              {subjectGroups.map((group) => (
+                <Badge
+                  key={group.name}
+                  variant="outline"
+                  className="text-xs font-normal"
+                >
+                  {group.name}
+                  {group.count > 1 ? ` (${group.count})` : ""}
+                </Badge>
+              ))}
+            </div>
+          </details>
+        ) : null}
       </CardContent>
     </Card>
   );
@@ -509,7 +529,7 @@ export default function GradingConfig() {
             No Core, MAPEH, or TLE subjects have assignments in the active school year.
           </p>
         ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
             {activeConfigs.map((config) => (
               <GroupCard
                 key={config.id}
@@ -541,18 +561,20 @@ export default function GradingConfig() {
           </p>
         </div>
         {legacyConfig && legacyUsage > 0 ? (
-          <GroupCard
-            config={legacyConfig}
-            meta={GROUP_META.MATH_SCIENCE}
-            dirty={isDirty(legacyConfig)}
-            valid={validate(legacyConfig)}
-            saving={savingType === legacyConfig.subjectType}
-            saved={savedTypes.has(legacyConfig.subjectType)}
-            onChange={(field, value) =>
-              handleWeightChange(legacyConfig.subjectType, field, value)
-            }
-            onSave={() => void handleSaveGroup(legacyConfig)}
-          />
+          <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
+            <GroupCard
+              config={legacyConfig}
+              meta={GROUP_META.MATH_SCIENCE}
+              dirty={isDirty(legacyConfig)}
+              valid={validate(legacyConfig)}
+              saving={savingType === legacyConfig.subjectType}
+              saved={savedTypes.has(legacyConfig.subjectType)}
+              onChange={(field, value) =>
+                handleWeightChange(legacyConfig.subjectType, field, value)
+              }
+              onSave={() => void handleSaveGroup(legacyConfig)}
+            />
+          </div>
         ) : (
           <p className="text-sm text-muted-foreground">
             Math &amp; Science legacy group is hidden because no subject uses it.
