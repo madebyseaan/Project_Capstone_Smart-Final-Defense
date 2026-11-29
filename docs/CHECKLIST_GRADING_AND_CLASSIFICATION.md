@@ -207,7 +207,39 @@ This is the AIMS discussion. The direction is right; the formula is not the engi
 
 ---
 
-## 11. Where things live
+## 11. Hardcoded audit — found 2026-11-29
+
+Not all hardcoding is bad. Passing 75 and floor 60 are policy constants. The risk is
+hardcoded **subject lists, mappings, and descriptors**, because those change with the
+curriculum.
+
+| Area | What is hardcoded | Risk | Status |
+|---|---|---|---|
+| Grading Config card subjects | Subject names on the four cards | Duplicates / missing subjects | Being fixed to data-driven |
+| Subject code → type | `inferSubjectTypeFromCode` prefixes (`SPA_`, `SPS_`, `STE_`, `TLE_`, `MAPEH`, etc.) | New codes silently become CORE | Fallback only; retire after ATLAS mode |
+| SF10 area names/order | `DEPED_AREA_NAMES`, `DEPED_AREA_ORDER`, `SF10_GROUP_MAP` in `sf10Utils.ts` and `subjectDisplay.ts` | New learning areas need code changes | Next: use ATLAS `learningArea` |
+| Transmutation table | 41 rows in `grading.ts` reset | Cannot represent two policies per year | Policy profiles |
+| Descriptors | `GRADE_DESCRIPTORS` in `gradeMath.ts`, `ecrExport.ts`, teacher pages | Same bands copied in several files; can drift | Policy profiles |
+| Default weights | `DEPED_DEFAULT_GRADING_CONFIGS`, `DEFAULT_GRADING_PROFILES`, `GENERIC_FALLBACK_WEIGHTS` | Acceptable as seeds/fallbacks | Keep, but DB remains source |
+| Program options/colors | `PROGRAM_OPTIONS` in SubjectClassification, `programColor.ts` regexes | New programs need code changes | Derive from data later |
+| Reset school year | `RESET_SCHOOL_YEAR = "2026-2027"` | Reset stops working when active year changes | Make year-aware |
+| Rotating Science / special prefixes | `SCI_BIO/SCI_CHEM/SCI_ES`, `SPFL_/SPJ_/SPR_` | New codes need code changes | Drive from ATLAS metadata later |
+| ATLAS catalog version | `"2026.1"` | A future version is skipped until code updates | Keep; add version registry |
+| Passing grade / floor | `75` / `60` in promotion, remedial, ECR | Intentional policy constants | Keep fixed, centralize |
+| Zero-based start year | `2027`, env-overridable | Acceptable | Keep |
+
+Priority order:
+
+1. Data-driven Grading Config cards (in progress).
+2. Grading Policy Profiles: transmutation + descriptors per year.
+3. SF10 area names/order from ATLAS `learningArea`.
+4. Retire prefix-based subject-type guessing.
+5. Program options/colors from data.
+6. Remove `MATH_SCIENCE` after audit.
+
+---
+
+## 12. Where things live
 
 | Topic | File |
 |---|---|
