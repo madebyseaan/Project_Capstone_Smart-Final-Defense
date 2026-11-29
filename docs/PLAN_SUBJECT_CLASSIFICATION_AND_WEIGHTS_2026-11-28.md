@@ -761,8 +761,8 @@ Definition of done:
 ## 12. Orchestrator notes
 
 - Tracks A and B do not wait for ATLAS. They reduce risk immediately.
-- Current state: A1-A3, B0-B5, C2a, C2b, C2b.1, C3, D1-D5, D3.1, E0 are complete.
-  Last code gaps: C5 (program mismatch) and A6 (audit script). Then the one-term DUAL rollout.
+- Current state: all code tasks through C5/A6 are complete. Dual-read is the next operational step.
+  Track F cleanup is deferred until the one-term DUAL run and ATLAS cutover are done.
 - The handoff doc is already fact-checked and patched; do not re-litigate the policy basis
   unless the signed DO 015 PDF contradicts a statement.
 - If the workhorse finds a conflict between this plan and `AGENTS.md`, `AGENTS.md` wins; update
