@@ -539,6 +539,7 @@ with grades, `INFO` otherwise.
 
 | ID | Task | Acceptance |
 |---|---|---|
+| **E0** | Dual-read runbook | `docs/RUNBOOK_SUBJECT_CLASSIFICATION_DUAL_READ.md` (new) | Prerequisites, mode switch, monitoring, one-term duration, ATLAS cutover, rollback | Doc review |
 | **E1** | Run `audit-subject-classification.ts` on production snapshot | Report reviewed; unknown prefixes listed |
 | **E2** | Run backfill `--dry-run`, review, then `--apply` | 100% of active subjects have a profile or an explicit `MISSING_CLASSIFICATION` flag; no grade changes |
 | **E3** | Set `SUBJECT_CLASSIFICATION_MODE=DUAL` | Logs show mismatches; grades unchanged |
@@ -760,8 +761,8 @@ Definition of done:
 ## 12. Orchestrator notes
 
 - Tracks A and B do not wait for ATLAS. They reduce risk immediately.
-- Current state: A1-A3, B0-B5, C2a, C2b, C2b.1, C3, D1, D1.1, D1.2, D2 are complete.
-  Next is D3, D3.1, and D4.
+- Current state: A1-A3, B0-B5, C2a, C2b, C2b.1, C3, D1-D4, D3.1 are complete.
+  Next is D5 (existing UI gaps) plus the E0 dual-read runbook. Then the one-term DUAL rollout.
 - The handoff doc is already fact-checked and patched; do not re-litigate the policy basis
   unless the signed DO 015 PDF contradicts a statement.
 - If the workhorse finds a conflict between this plan and `AGENTS.md`, `AGENTS.md` wins; update
