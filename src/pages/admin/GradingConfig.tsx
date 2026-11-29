@@ -467,7 +467,7 @@ export default function GradingConfig() {
 
   if (error) {
     return (
-      <div className="mx-auto w-full max-w-5xl space-y-6">
+      <div className="w-full min-w-0 space-y-6">
         <PageError
           title="Unable to Load Grading Weights"
           message={error}
@@ -487,7 +487,7 @@ export default function GradingConfig() {
   const legacyUsage = legacyConfig?.usageCount ?? 0;
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-5">
+    <div className="w-full min-w-0 space-y-5">
       <PageHeader
         title="Grading Weights"
         description="Current fallback weights used when subject classification is LEGACY. For school-year rules, use Grading Profiles."
