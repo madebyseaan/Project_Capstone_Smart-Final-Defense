@@ -718,11 +718,14 @@ After H7:
 | H2 | `a476d84` | `GET /admin/subject-classification/programs` returns distinct `Subject.programCodes` + `Section.program` values. The filter builds options from that list; REGULAR is the only forced code. |
 | H3 | `84d28d8` | Reset targets the active school year. A year without built-in defaults returns 409 `NO_BUILT_IN_DEFAULTS` instead of rewriting 2026-2027. Archived years stay read-only. |
 | H7 | `27363d1` | `SUPPORTED_ATLAS_CATALOG_VERSIONS` registry + `isSupportedAtlasCatalogVersion`. Missing/unknown versions fall back, log once, and remain in `SyncHistory.metadata`. |
+| H4 | `7bf5a3d` | SF10 rows resolve from `learningAreaCode` / `learningAreaLabel` / `componentOf` / `displayOrder`; both DepEd maps stay as fallback. The payload gains additive `learningAreas` + `sf10Area*` fields. |
+| H8 | `8a779dd` | `gradingConstants.ts` exports `PASSING_GRADE = 75` and `FLOOR_GRADE = 60`. Promotion, remedial, prior-school validation, and the ECR helper table consume them. Values unchanged. |
 
-Stopped after H7 per §11.8. H4/H5/H6/H9/H10 were not started, `SUBJECT_CLASSIFICATION_MODE`
-is unchanged, and no grade, weight, formula, or historical row was touched.
+Stopped after H8 per the follow-up brief. H5/H6/H9/H10 were not started,
+`SUBJECT_CLASSIFICATION_MODE` is unchanged, and no grade, weight, formula, or
+historical row was touched.
 
-Verification: `pnpm run verify` → 832 passed / 77 skipped / 117 files, 0 lint errors.
-Database counts unchanged (Grade 1080, ClassAssignment 346, Subject 77, GradingConfig 4,
-GradingProfile 3, TransmutationEntry 41) and `Grade.updatedAt` max stayed
-`2026-11-28T05:46:55.725Z`.
+Verification: `pnpm run verify` → 841 passed / 77 skipped / 119 files, 0 lint errors.
+Database counts unchanged across both tasks (Grade 3030, ClassAssignment 346, Subject 77,
+GradingConfig 4, GradingProfile 3, TransmutationEntry 41) and `Grade.updatedAt` max stayed
+`2026-11-29T05:46:03.494Z`.
