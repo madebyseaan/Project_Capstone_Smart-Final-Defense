@@ -764,3 +764,45 @@ Two sync warnings seen in the same log window, both pre-existing and still open:
 
 EnrollPro reported 61 learners and 12 sections on every cycle, matching SMART's 61 students,
 so the earlier 61-vs-62 discrepancy is closed.
+
+## 15. Follow-up - SF10 ghost rows - 2026-11-29
+
+Opening a real SF10 exposed a defect the API-only checks had missed: blank learning-area
+rows. Eduardo Reyes (LRN 202300000003, 7-BONIFACIO) printed **Developmental Reading** and
+**Special Program in the Arts: Specialization** with no ratings, inside an STE section.
+
+Cause: SF10 seeds one row per class assignment on the section, then fills ratings from
+`Grade`. Every section in 2023-2024 carries two batches - a stale EnrollPro batch archived
+by the later ATLAS teaching-load sync, and the live batch. The stale batch contributed
+subjects that no learner was ever graded in.
+
+| Measure | Value |
+|---|---|
+| Class assignments, 2023-2024 | 234 |
+| Archived leftovers with 0 grades | 106 |
+| Sections carrying a stale batch | 12 |
+| Sections printing ghost rows | 8 |
+| Learners affected today | 31 (7-AGUINALDO, 7-BONIFACIO, 8-MAKATAO) |
+| Ghost rows removed | 62 |
+
+Fix (`0f2296b`): archived assignments render only when the learner has grades on them -
+the same rule `sf9Composer.ts` already used. A school year whose assignments are all
+archived keeps every row, so historical forms are unchanged. Graded rows are merged from
+`Grade` records separately, so no graded row can disappear.
+
+Verification:
+
+- `pnpm run verify` → **843 passed** (+2) / 77 skipped / 120 files, 0 lint errors.
+- `server/src/__tests__/sf10-archived-rows.test.ts` covers both branches and fails without
+  the fix (checked by stashing `sf10.ts`).
+- Read-only sweep of all 61 learners in 2023-2024: **528 rows, 0 blank rows**.
+- Eduardo's SF10 now prints 10 areas; general average still 99; no horizontal scroll;
+  0 console errors. Screenshot: `h4-sf10-after-ghost-fix.png`.
+- PM2 restarted clean; no new errors in the server log.
+
+Not changed: grade math, weights, schema, historical rows. The stale assignment rows were
+left in the database - this fix stops them reaching the form, it does not delete data.
+
+Note for the rollover: the ATLAS teaching-load version moved from `14000000` to `19000000`
+during this session and the sync reports `preserved=106` archived assignments, so the stale
+batch survives future syncs and will keep being filtered by this rule.
