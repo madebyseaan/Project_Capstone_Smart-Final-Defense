@@ -7,6 +7,7 @@ import audit from "./admin-sub/audit";
 import grading from "./admin-sub/grading";
 import classAssignments from "./admin-sub/classAssignments";
 import subjectClassification from "./admin-sub/subjectClassification";
+import gradingProfiles from "./admin-sub/gradingProfiles";
 import teacherArchives from "./admin-sub/teacherArchives";
 
 const router = Router();
@@ -18,6 +19,7 @@ audit(router);
 grading(router);
 classAssignments(router);
 subjectClassification(router);
+gradingProfiles(router);
 teacherArchives(router);
 
 export default router;
