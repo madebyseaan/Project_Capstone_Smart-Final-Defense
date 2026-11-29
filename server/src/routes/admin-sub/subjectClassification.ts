@@ -10,6 +10,7 @@ import {
   SubjectClassificationReviewError,
   approveSubjectClassification,
   bulkApproveSubjectClassifications,
+  clearSubjectClassificationOverride,
   getSubjectClassification,
   getSubjectClassificationHealth,
   listGradingProfileOptions,
@@ -210,6 +211,24 @@ export default function (router: Router) {
         res.json({ message: "Classification rejected", ...result });
       } catch (error) {
         sendError(res, error, "reject subject classification");
+      }
+    },
+  );
+
+  router.post(
+    "/subject-classification/:id/clear-override",
+    authenticateToken,
+    requireAdmin,
+    async (req: AuthRequest, res: Response): Promise<void> => {
+      try {
+        const result = await clearSubjectClassificationOverride(
+          String(req.params.id),
+          actorFrom(req),
+          ipFrom(req),
+        );
+        res.json({ message: "Admin override released", ...result });
+      } catch (error) {
+        sendError(res, error, "release subject classification override");
       }
     },
   );

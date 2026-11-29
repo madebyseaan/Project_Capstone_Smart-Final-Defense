@@ -463,8 +463,42 @@ describe("D1 approve/reject/override", () => {
     expect(audit?.severity).toBe("WARNING");
   });
 
-  it("rejects approve for admin overrides, missing declarations, and unknown profiles", async () => {
-    const adminConflict = await request(app)
+  it("releases an admin override back to ATLAS and audits CRITICAL", async () => {
+    const response = await request(app)
+      .post(`/api/admin/subject-classification/${ids.OVERRIDE}/clear-override`)
+      .set(auth(adminToken));
+
+    expect(response.status).toBe(200);
+    expect(response.body.subject).toMatchObject({
+      gradingProfileKey: "CORE_2026",
+      declaredGradingProfileKey: null,
+      classificationSource: "INFERRED",
+      needsReview: true,
+      needsReviewReason: "MISSING_CLASSIFICATION",
+    });
+
+    const audit = await prisma.auditLog.findFirst({
+      where: { targetId: ids.OVERRIDE, targetType: "SubjectClassification" },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(audit?.action).toBe("CONFIG");
+    expect(audit?.severity).toBe("CRITICAL");
+  });
+
+  it("rejects clear-override for non-admin sources and non-admin users", async () => {
+    const conflict = await request(app)
+      .post(`/api/admin/subject-classification/${ids.REJECT}/clear-override`)
+      .set(auth(adminToken));
+    expect(conflict.status).toBe(409);
+    expect(conflict.body.code).toBe("NOT_ADMIN_OVERRIDE");
+
+    const forbidden = await request(app)
+      .post(`/api/admin/subject-classification/${ids.ADMIN}/clear-override`)
+      .set(auth(teacherToken));
+    expect(forbidden.status).toBe(403);
+  });
+
+  it("rejects approve for admin overrides, missing declarations, and unknown profiles", async () => {    const adminConflict = await request(app)
       .post(`/api/admin/subject-classification/${ids.ADMIN}/approve`)
       .set(auth(adminToken));
     expect(adminConflict.status).toBe(409);

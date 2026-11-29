@@ -13,6 +13,7 @@ import {
   ShieldAlert,
   SlidersHorizontal,
   Tags,
+  Undo2,
   X,
 } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -57,6 +58,7 @@ const PROGRAM_OPTIONS = ["REGULAR", "SPA", "SPS", "STE"];
 type ActionInput =
   | { kind: "approve"; id: string }
   | { kind: "reject"; id: string }
+  | { kind: "release"; id: string }
   | { kind: "override"; id: string; gradingProfileKey: string }
   | { kind: "bulk"; ids: string[] };
 
@@ -178,6 +180,7 @@ export default function SubjectClassification() {
   const [pendingDecision, setPendingDecision] = useState<PendingDecision | null>(null);
   const [overrideTarget, setOverrideTarget] = useState<SubjectClassificationItem | null>(null);
   const [overrideKey, setOverrideKey] = useState("");
+  const [releaseTarget, setReleaseTarget] = useState<SubjectClassificationItem | null>(null);
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
 
   useEffect(() => {
@@ -252,6 +255,9 @@ export default function SubjectClassification() {
       if (input.kind === "reject") {
         return (await adminApi.rejectSubjectClassification(input.id)).data;
       }
+      if (input.kind === "release") {
+        return (await adminApi.clearSubjectClassificationOverride(input.id)).data;
+      }
       if (input.kind === "override") {
         return (
           await adminApi.overrideSubjectClassification(input.id, input.gradingProfileKey)
@@ -273,10 +279,13 @@ export default function SubjectClassification() {
             ? "Classification approved"
             : input.kind === "reject"
               ? "Declaration rejected"
-              : "Classification overridden";
+              : input.kind === "release"
+                ? "Admin override released to ATLAS"
+                : "Classification overridden";
         toast.success(message);
         setPendingDecision(null);
         setOverrideTarget(null);
+        setReleaseTarget(null);
       }
       void invalidate();
     },
@@ -492,7 +501,7 @@ export default function SubjectClassification() {
     {
       key: "actions",
       header: "",
-      className: "w-28",
+      className: "w-36",
       cell: (item) => (
         <div
           className="flex items-center justify-end gap-1"
@@ -544,6 +553,19 @@ export default function SubjectClassification() {
           >
             <SlidersHorizontal className="h-4 w-4" />
           </Button>
+          {item.classificationSource === "ADMIN" ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8"
+              aria-label={`Release ${item.code} to ATLAS`}
+              title="Release admin override to ATLAS"
+              disabled={actionMutation.isPending}
+              onClick={() => setReleaseTarget(item)}
+            >
+              <Undo2 className="h-4 w-4" />
+            </Button>
+          ) : null}
         </div>
       ),
     },
@@ -651,6 +673,19 @@ export default function SubjectClassification() {
                 <SlidersHorizontal className="h-4 w-4" />
                 Override
               </Button>
+              {detailItem.classificationSource === "ADMIN" ? (
+                <Button
+                  variant="outline"
+                  disabled={actionMutation.isPending}
+                  onClick={() => {
+                    setReleaseTarget(detailItem);
+                    setDetailId(null);
+                  }}
+                >
+                  <Undo2 className="h-4 w-4" />
+                  Release to ATLAS
+                </Button>
+              ) : null}
               <Button
                 variant="outline"
                 disabled={!detailItem.declaredGradingProfileKey || actionMutation.isPending}
@@ -778,6 +813,30 @@ export default function SubjectClassification() {
           ) : null}
         </div>
       </AppModal>
+
+      <ConfirmDialog
+        open={releaseTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setReleaseTarget(null);
+        }}
+        title="Release admin override"
+        description={
+          releaseTarget
+            ? `${releaseTarget.code}: return control to ATLAS, clear the declaration, and mark the subject for review. The effective profile ${releaseTarget.gradingProfileKey ?? ""} stays until ATLAS re-declares.`
+            : undefined
+        }
+        confirmLabel="Release to ATLAS"
+        destructive
+        loading={actionMutation.isPending}
+        onConfirm={() => {
+          if (!releaseTarget) return;
+          actionMutation.mutate({ kind: "release", id: releaseTarget.id });
+        }}
+      >
+        <p className="text-sm text-muted-foreground">
+          This is audited as a critical configuration change.
+        </p>
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={bulkConfirmOpen}

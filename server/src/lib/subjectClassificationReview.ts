@@ -259,7 +259,7 @@ async function loadSubjectRow(id: string): Promise<SubjectRow> {
 }
 
 async function audit(
-  action: "APPROVED" | "REJECTED" | "OVERRIDDEN",
+  action: "APPROVED" | "REJECTED" | "OVERRIDDEN" | "RELEASED",
   subject: { id: string; code: string },
   actor: ReviewActor,
   ipAddress: string | undefined,
@@ -433,6 +433,52 @@ export async function rejectSubjectClassification(
     AuditSeverity.INFO,
     `declared ${subject.declaredGradingProfileKey ?? "null"} cleared; effective ${subject.gradingProfileKey ?? "null"} kept`,
     { activeSchoolYear, activeSchoolYearGradeCount: activeGrades },
+  );
+
+  return {
+    subject: toItem({ ...subject, ...updated, _count: subject._count }, activeGrades),
+  };
+}
+
+export async function clearSubjectClassificationOverride(
+  id: string,
+  actor: ReviewActor,
+  ipAddress?: string,
+): Promise<{ subject: SubjectClassificationItem }> {
+  const activeSchoolYear = await getActiveSchoolYearLabel();
+  const subject = await loadSubjectRow(id);
+
+  if (subject.classificationSource !== ClassificationSource.ADMIN) {
+    throw new SubjectClassificationReviewError(
+      409,
+      "NOT_ADMIN_OVERRIDE",
+      "This subject does not have an admin override to release.",
+    );
+  }
+  const activeGrades = await activeGradeCount(subject.id, activeSchoolYear);
+
+  const updated = await prisma.subject.update({
+    where: { id: subject.id },
+    data: {
+      classificationSource: ClassificationSource.INFERRED,
+      declaredGradingProfileKey: null,
+      needsReview: true,
+      needsReviewReason: "MISSING_CLASSIFICATION",
+    },
+  });
+
+  await audit(
+    "RELEASED",
+    subject,
+    actor,
+    ipAddress,
+    AuditSeverity.CRITICAL,
+    `admin override released; effective ${subject.gradingProfileKey ?? "null"} kept until ATLAS re-declares`,
+    {
+      activeSchoolYear,
+      activeSchoolYearGradeCount: activeGrades,
+      gradingProfileKey: subject.gradingProfileKey,
+    },
   );
 
   return {

@@ -2705,6 +2705,39 @@ export interface SubjectClassificationHealth {
   lastSubjectCatalogVersion: string | null;
 }
 
+export interface GradingProfileAdminRow {
+  id: string;
+  key: string;
+  schoolYear: string;
+  writtenWorkWeight: number;
+  performanceTaskWeight: number;
+  quarterlyAssessWeight: number;
+  templateGroup: string;
+  isDepEdDefault: boolean;
+  source: string;
+  notes: string | null;
+  usageCount: number;
+  updatedAt: string;
+}
+
+export interface GradingProfileListResponse {
+  schoolYear: { label: string; status: string; archived: boolean };
+  profiles: GradingProfileAdminRow[];
+}
+
+export interface GradingProfileMutationResponse {
+  message?: string;
+  profile: GradingProfileAdminRow;
+  recompute: GradingModeRecomputeSummary | null;
+}
+
+export interface GradingProfileResetResponse {
+  message: string;
+  schoolYear: string;
+  profiles: GradingProfileAdminRow[];
+  recompute: GradingModeRecomputeSummary | null;
+}
+
 export interface TeacherArchiveRow {
   id: string;
   schoolYearId: string;
@@ -2930,6 +2963,11 @@ export const adminApi = {
       `/admin/subject-classification/${id}/reject`,
     ),
 
+  clearSubjectClassificationOverride: (id: string) =>
+    api.post<SubjectClassificationMutationResponse>(
+      `/admin/subject-classification/${id}/clear-override`,
+    ),
+
   overrideSubjectClassification: (id: string, gradingProfileKey: string) =>
     api.put<SubjectClassificationMutationResponse>(
       `/admin/subject-classification/${id}/override`,
@@ -2941,6 +2979,34 @@ export const adminApi = {
       "/admin/subject-classification/bulk-approve",
       { ids },
     ),
+
+  // Grading Profiles (D3)
+  getGradingProfiles: (schoolYear?: string) =>
+    api.get<GradingProfileListResponse>("/admin/grading-profiles", {
+      params: schoolYear ? { schoolYear } : {},
+    }),
+
+  createGradingProfile: (data: {
+    key: string;
+    schoolYear: string;
+    writtenWorkWeight: number;
+    performanceTaskWeight: number;
+    quarterlyAssessWeight: number;
+    templateGroup: "CORE" | "PERFORMANCE";
+  }) => api.post<{ profile: GradingProfileAdminRow }>("/admin/grading-profiles", data),
+
+  updateGradingProfile: (
+    id: string,
+    data: {
+      writtenWorkWeight: number;
+      performanceTaskWeight: number;
+      quarterlyAssessWeight: number;
+      templateGroup: "CORE" | "PERFORMANCE";
+    },
+  ) => api.put<GradingProfileMutationResponse>(`/admin/grading-profiles/${id}`, data),
+
+  resetGradingProfiles: () =>
+    api.post<GradingProfileResetResponse>("/admin/grading-profiles/reset"),
 
   // Class Assignments (Teaching Load)
   getClassAssignmentOptions: (schoolYear?: string) =>
