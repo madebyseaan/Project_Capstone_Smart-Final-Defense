@@ -15,13 +15,13 @@ import {
   Wrench,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageError } from "@/components/layout/PageError";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { useTheme } from "@/contexts/ThemeContext";
 import { cn } from "@/lib/utils";
 import { adminApi } from "@/lib/api";
 import type { GradingConfig as GradingConfigType } from "@/lib/api";
@@ -101,9 +101,9 @@ function WeightInput({
         value={text}
         onChange={handleChange}
         onBlur={() => setText(String(parseInt(text, 10) || 0))}
-        className="pr-7 text-lg font-bold border-border rounded-lg h-10"
+        className="h-11 rounded-lg border-border pr-8 text-xl font-bold tabular-nums"
       />
-      <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground font-semibold text-xs">
+      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground">
         %
       </span>
     </div>
@@ -142,6 +142,7 @@ function GroupCard({
   onSave: () => void;
 }) {
   const Icon = meta.icon;
+  const { colors } = useTheme();
   const total =
     config.writtenWorkWeight +
     config.performanceTaskWeight +
@@ -161,49 +162,42 @@ function GroupCard({
   return (
     <Card
       className={cn(
-        "p-0 gap-0 border shadow-sm overflow-hidden rounded-xl bg-card",
+        "gap-0 overflow-hidden rounded-xl border bg-card p-0 shadow-sm",
         dirty ? "border-primary/40" : "border-border",
       )}
     >
-      <div className="px-5 py-4 border-b border-border bg-muted/40">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-start gap-3 min-w-0">
-            <div className="p-2 rounded-lg bg-primary/10 text-primary shrink-0">
-              <Icon className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-base font-semibold text-foreground">{meta.label}</h3>
-                {config.isDepEdDefault ? (
-                  <Badge variant="secondary">DepEd default</Badge>
-                ) : (
-                  <Badge variant="outline">Custom</Badge>
-                )}
-                {saved ? (
-                  <Badge variant="secondary">
-                    <CheckCircle2 className="w-3 h-3 mr-1" />
-                    Saved
-                  </Badge>
-                ) : null}
-              </div>
-              <p className="mt-1 text-sm text-muted-foreground">{meta.description}</p>
-            </div>
+      <div className="flex items-start justify-between gap-4 px-5 pt-5">
+        <div className="flex min-w-0 items-start gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <Icon className="h-4 w-4" />
           </div>
-          {config.usageCount !== undefined ? (
-            <Badge variant="outline" className="shrink-0">
-              {config.usageCount} subject{config.usageCount === 1 ? "" : "s"}
-            </Badge>
-          ) : null}
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <h3 className="text-base font-semibold text-foreground">{meta.label}</h3>
+              {saved ? (
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-primary">
+                  <CheckCircle2 className="h-3 w-3" />
+                  Saved
+                </span>
+              ) : null}
+            </div>
+            <p className="mt-0.5 text-sm text-muted-foreground">{meta.description}</p>
+          </div>
         </div>
-        {meta.note ? (
-          <p className="mt-2 text-xs text-muted-foreground">{meta.note}</p>
-        ) : null}
+        <div className="shrink-0 text-right">
+          <p className="text-sm font-semibold text-foreground">
+            {config.usageCount ?? config.subjects?.length ?? 0}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {config.isDepEdDefault ? "DepEd default" : "Custom"}
+          </p>
+        </div>
       </div>
 
-      <CardContent className="p-5 space-y-4">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <CardContent className="space-y-4 px-5 pb-5 pt-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div className="space-y-1.5">
-            <Label htmlFor={`${config.id}-ww`} className="text-sm font-medium text-foreground">
+            <Label htmlFor={`${config.id}-ww`} className="text-xs font-medium text-muted-foreground">
               Written Work
             </Label>
             <WeightInput
@@ -211,10 +205,10 @@ function GroupCard({
               value={config.writtenWorkWeight}
               onValueChange={(value) => onChange("writtenWorkWeight", value)}
             />
-            <p className="text-xs text-muted-foreground">Quizzes and written work</p>
+            <p className="text-[11px] text-muted-foreground">Quizzes and written work</p>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor={`${config.id}-pt`} className="text-sm font-medium text-foreground">
+            <Label htmlFor={`${config.id}-pt`} className="text-xs font-medium text-muted-foreground">
               Performance Task
             </Label>
             <WeightInput
@@ -222,10 +216,10 @@ function GroupCard({
               value={config.performanceTaskWeight}
               onValueChange={(value) => onChange("performanceTaskWeight", value)}
             />
-            <p className="text-xs text-muted-foreground">Projects and performances</p>
+            <p className="text-[11px] text-muted-foreground">Projects and performances</p>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor={`${config.id}-te`} className="text-sm font-medium text-foreground">
+            <Label htmlFor={`${config.id}-te`} className="text-xs font-medium text-muted-foreground">
               Term Examination
             </Label>
             <WeightInput
@@ -233,48 +227,108 @@ function GroupCard({
               value={config.quarterlyAssessWeight}
               onValueChange={(value) => onChange("quarterlyAssessWeight", value)}
             />
-            <p className="text-xs text-muted-foreground">Term exam</p>
+            <p className="text-[11px] text-muted-foreground">Term exam</p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-          <Badge variant={valid ? "secondary" : "destructive"}>
-            Total {total}% {valid ? "" : "— must be 100%"}
-          </Badge>
+        <div>
+          <div className="flex h-2.5 overflow-hidden rounded-full bg-muted">
+            <div
+              className="transition-all duration-300"
+              style={{
+                width: `${Math.max(0, config.writtenWorkWeight)}%`,
+                backgroundColor: colors.primary,
+              }}
+            />
+            <div
+              className="transition-all duration-300"
+              style={{
+                width: `${Math.max(0, config.performanceTaskWeight)}%`,
+                backgroundColor: colors.secondary,
+              }}
+            />
+            <div
+              className="transition-all duration-300"
+              style={{
+                width: `${Math.max(0, config.quarterlyAssessWeight)}%`,
+                backgroundColor: colors.accent,
+              }}
+            />
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className="h-1.5 w-1.5 rounded-full"
+                style={{ backgroundColor: colors.primary }}
+              />
+              WW {config.writtenWorkWeight}%
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className="h-1.5 w-1.5 rounded-full"
+                style={{ backgroundColor: colors.secondary }}
+              />
+              PT {config.performanceTaskWeight}%
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className="h-1.5 w-1.5 rounded-full"
+                style={{ backgroundColor: colors.accent }}
+              />
+              TE {config.quarterlyAssessWeight}%
+            </span>
+            <span
+              className={cn(
+                "ml-auto font-semibold",
+                valid ? "text-foreground" : "text-destructive",
+              )}
+            >
+              {total}% total
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-end justify-between gap-3 border-t border-border pt-3">
+          {subjectGroups.length > 0 ? (
+            <details className="min-w-0">
+              <summary className="cursor-pointer text-xs font-medium text-muted-foreground hover:text-foreground">
+                Subjects ({config.usageCount ?? subjectGroups.length})
+              </summary>
+              <div className="mt-2 max-h-32 overflow-y-auto pr-1">
+                <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                  {subjectGroups.map((group) => (
+                    <span key={group.name}>
+                      {group.name}
+                      {group.count > 1 ? ` ×${group.count}` : ""}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </details>
+          ) : (
+            <span className="text-xs text-muted-foreground">No subjects</span>
+          )}
+
           <Button
             size="sm"
             variant={dirty ? "default" : "outline"}
             onClick={onSave}
             disabled={!dirty || !valid || saving}
-            className="gap-1.5"
+            className="shrink-0 gap-1.5"
           >
             {saving ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : dirty ? (
+              <Save className="h-3.5 w-3.5" />
             ) : (
-              <Save className="w-3.5 h-3.5" />
+              <CheckCircle2 className="h-3.5 w-3.5" />
             )}
-            {saving ? "Saving…" : dirty ? "Save this group" : saved ? "Saved" : "No changes"}
+            {saving ? "Saving…" : dirty ? "Save" : saved ? "Saved" : "No changes"}
           </Button>
         </div>
 
-        {subjectGroups.length > 0 ? (
-          <details className="rounded-lg border border-border bg-muted/30 px-3 py-2">
-            <summary className="cursor-pointer text-xs font-medium text-muted-foreground hover:text-foreground">
-              Show subject list ({config.usageCount ?? subjectGroups.length})
-            </summary>
-            <div className="mt-2 flex max-h-36 flex-wrap gap-1.5 overflow-y-auto">
-              {subjectGroups.map((group) => (
-                <Badge
-                  key={group.name}
-                  variant="outline"
-                  className="text-xs font-normal"
-                >
-                  {group.name}
-                  {group.count > 1 ? ` (${group.count})` : ""}
-                </Badge>
-              ))}
-            </div>
-          </details>
+        {meta.note ? (
+          <p className="text-xs text-muted-foreground">{meta.note}</p>
         ) : null}
       </CardContent>
     </Card>
@@ -361,6 +415,7 @@ export default function GradingConfig() {
       const updated: GradingConfigType = {
         ...response.data.config,
         usageCount: config.usageCount,
+        subjects: config.subjects,
       };
       setConfigs((previous) =>
         previous.map((row) => (row.subjectType === config.subjectType ? updated : row)),
@@ -401,9 +456,9 @@ export default function GradingConfig() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-[60vh]">
+      <div className="flex h-[60vh] items-center justify-center">
         <div className="flex flex-col items-center gap-3">
-          <Loader2 className="w-8 h-8 animate-spin text-primary" />
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
           <p className="text-muted-foreground">Loading grading weights…</p>
         </div>
       </div>
@@ -412,7 +467,7 @@ export default function GradingConfig() {
 
   if (error) {
     return (
-      <div className="mx-auto w-full max-w-6xl space-y-6">
+      <div className="mx-auto w-full max-w-5xl space-y-6">
         <PageError
           title="Unable to Load Grading Weights"
           message={error}
@@ -432,7 +487,7 @@ export default function GradingConfig() {
   const legacyUsage = legacyConfig?.usageCount ?? 0;
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6">
+    <div className="mx-auto w-full max-w-5xl space-y-5">
       <PageHeader
         title="Grading Weights"
         description="Current fallback weights used when subject classification is LEGACY. For school-year rules, use Grading Profiles."
@@ -440,11 +495,11 @@ export default function GradingConfig() {
           <div className="flex flex-wrap items-center gap-2">
             <Link
               to="/admin/grading-profiles"
-              className={buttonVariants({ variant: "outline", size: "sm" })}
+              className={buttonVariants({ variant: "default", size: "sm" })}
             >
-              <Layers className="w-3.5 h-3.5" />
+              <Layers className="h-3.5 w-3.5" />
               Grading Profiles
-              <ArrowRight className="w-3.5 h-3.5" />
+              <ArrowRight className="h-3.5 w-3.5" />
             </Link>
             <Button
               variant="outline"
@@ -453,76 +508,74 @@ export default function GradingConfig() {
               disabled={resetting}
             >
               {resetting ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
-                <RotateCcw className="w-3.5 h-3.5" />
+                <RotateCcw className="h-3.5 w-3.5" />
               )}
-              Reset to DepEd defaults
+              Reset defaults
             </Button>
           </div>
         }
       />
 
-      <Card className="p-0 gap-0 border border-border shadow-sm bg-card rounded-xl">
-        <CardContent className="p-5">
-          <div className="flex items-start gap-3">
-            <div className="p-2 rounded-lg bg-primary/10 text-primary shrink-0">
-              <Info className="w-4 h-4" />
-            </div>
-            <div className="space-y-2 text-sm">
-              <h2 className="font-semibold text-foreground">How these weights work</h2>
-              <p className="text-muted-foreground">
-                DepEd DO 015 defines two Junior High School weight groups:
-              </p>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <div className="rounded-lg border border-border bg-muted/40 px-3 py-2">
-                  <p className="font-medium text-foreground">Core</p>
-                  <p className="text-muted-foreground">
-                    English, Filipino, Math, Science, AP, GMRC/Values —{" "}
-                    <span className="font-medium text-foreground">20 / 50 / 30</span>
-                  </p>
-                </div>
-                <div className="rounded-lg border border-border bg-muted/40 px-3 py-2">
-                  <p className="font-medium text-foreground">Performance</p>
-                  <p className="text-muted-foreground">
-                    MAPEH and EPP/TLE —{" "}
-                    <span className="font-medium text-foreground">20 / 60 / 20</span>
-                  </p>
-                </div>
-              </div>
-              <p className="text-muted-foreground">
-                SMART splits these into separate cards so each group can be edited independently.
-                Changing a card affects only that group.
-              </p>
-            </div>
+      <div className="rounded-xl border border-border bg-card px-5 py-4">
+        <div className="flex items-start gap-3">
+          <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <Info className="h-4 w-4" />
           </div>
-        </CardContent>
-      </Card>
+          <div className="space-y-2">
+            <h2 className="text-sm font-semibold text-foreground">
+              Two DepEd groups, separate editable cards
+            </h2>
+            <div className="space-y-1.5 text-sm">
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                <span className="font-medium text-foreground">Core</span>
+                <span className="text-muted-foreground">
+                  English, Filipino, Math, Science, AP, GMRC/Values
+                </span>
+                <span className="ml-auto font-mono text-xs font-semibold text-foreground">
+                  20 / 50 / 30
+                </span>
+              </div>
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                <span className="font-medium text-foreground">Performance</span>
+                <span className="text-muted-foreground">MAPEH and EPP/TLE</span>
+                <span className="ml-auto font-mono text-xs font-semibold text-foreground">
+                  20 / 60 / 20
+                </span>
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              SMART splits these into separate cards so each group can be edited independently.
+              Changing a card affects only that group.
+            </p>
+          </div>
+        </div>
+      </div>
 
       {changedTypes.length > 0 ? (
-        <div className="flex items-start gap-2 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-primary">
-          <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-          <p className="text-sm">
+        <div className="flex items-center gap-2 rounded-lg bg-primary/5 px-3 py-2 text-sm text-primary">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>
             Unsaved changes in {changedTypes.length} group
-            {changedTypes.length === 1 ? "" : "s"}. Use the Save button on each card.
-          </p>
+            {changedTypes.length === 1 ? "" : "s"}. Save each card individually.
+          </span>
         </div>
       ) : null}
 
       {anyInvalid ? (
-        <div className="flex items-start gap-2 rounded-xl border border-destructive/20 bg-destructive/5 px-4 py-3 text-destructive">
-          <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-          <p className="text-sm">Each group must total exactly 100% before it can be saved.</p>
+        <div className="flex items-center gap-2 rounded-lg bg-destructive/5 px-3 py-2 text-sm text-destructive">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>Each group must total exactly 100% before it can be saved.</span>
         </div>
       ) : null}
 
       <section className="space-y-3">
-        <div>
-          <h2 className="text-base font-semibold text-foreground">Active groups</h2>
-          <p className="text-sm text-muted-foreground">
-            Each card saves independently. Saving Core never changes Math & Science or any other
-            group.
-          </p>
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="text-sm font-semibold text-foreground">Active groups</h2>
+          <span className="text-xs text-muted-foreground">
+            {activeConfigs.length} group{activeConfigs.length === 1 ? "" : "s"} in use
+          </span>
         </div>
         {activeConfigs.length === 0 ? (
           <p className="text-sm text-muted-foreground">
@@ -534,11 +587,13 @@ export default function GradingConfig() {
               <GroupCard
                 key={config.id}
                 config={config}
-                meta={GROUP_META[config.subjectType] ?? {
-                  label: config.subjectType,
-                  description: "Grading weight group.",
-                  icon: BookOpen,
-                }}
+                meta={
+                  GROUP_META[config.subjectType] ?? {
+                    label: config.subjectType,
+                    description: "Grading weight group.",
+                    icon: BookOpen,
+                  }
+                }
                 dirty={isDirty(config)}
                 valid={validate(config)}
                 saving={savingType === config.subjectType}
@@ -554,11 +609,9 @@ export default function GradingConfig() {
       </section>
 
       <section className="space-y-3">
-        <div>
-          <h2 className="text-base font-semibold text-foreground">Legacy</h2>
-          <p className="text-sm text-muted-foreground">
-            Retained for old subject rows. New Math and Science subjects use Core.
-          </p>
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="text-sm font-semibold text-foreground">Legacy</h2>
+          <span className="text-xs text-muted-foreground">Old curriculum only</span>
         </div>
         {legacyConfig && legacyUsage > 0 ? (
           <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
