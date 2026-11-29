@@ -806,3 +806,127 @@ left in the database - this fix stops them reaching the form, it does not delete
 Note for the rollover: the ATLAS teaching-load version moved from `14000000` to `19000000`
 during this session and the sync reports `preserved=106` archived assignments, so the stale
 batch survives future syncs and will keep being filtered by this rule.
+
+## 16. Rollover rehearsal + dual-read shadow — 2026-11-29
+
+Rehearsal on `smart_test_db` only. `smart_db` was read-only throughout; its 17
+rehearsal-relevant tables match the pre-run baseline exactly (row counts and
+`max(updatedAt)`). Tomorrow's procedure: `docs/RUNBOOK_ROLLOVER_2026-11-30.md`.
+
+### 16.1 Preflight (G0)
+
+| Check | Result |
+|---|---|
+| HEAD | `b10b476`, worktree clean |
+| `pnpm run verify` (test DB) | 843 passed / 77 skipped / 120 files, 0 lint errors |
+| `smart_test_db` schema | 19/19 enums and 538/538 app columns identical to `smart_db` |
+| Schema build method | `prisma db push` — `migrate deploy` fails on missing enum `Term` (§16.5) |
+| Server quiesced | live sync rewrites `updatedAt` every ~5 min, so the baseline needed `pm2 stop server` |
+
+### 16.2 Sandbox (G1)
+
+Copied `SchoolYear, User, Teacher, Student, Subject, Section, Enrollment,
+ClassAssignment, Grade, GradeSnapshot, RemedialClass, TermGradeLock,
+YearGradeLock, GradingConfig, GradingProfile, TransmutationEntry,
+SystemSettings` with explicit column lists and `json_populate_recordset`.
+Every table matched the source exactly (count + `md5(jsonb_agg(to_jsonb(t)))`):
+
+```
+SchoolYear 2, User 46, Teacher 45, Student 61, Subject 77, Section 24,
+Enrollment 91, ClassAssignment 346, Grade 3030, GradeSnapshot 6060,
+RemedialClass 0, TermGradeLock 6, YearGradeLock 2, GradingConfig 4,
+GradingProfile 3, TransmutationEntry 41, SystemSettings 1
+```
+
+Column order differs between `smart_db` (built incrementally) and
+`smart_test_db` (`db push`), so comparisons must use jsonb row images or explicit
+column names, never `t::text` positionally.
+
+### 16.3 Rollover chain (G2)
+
+`server/scripts/rehearse-rollover-chain.ts` drives
+`ensureSchoolYearFromEnrollPro()` → `handleYearChangeRollover()` →
+`archiveYearInTx()`; only the EnrollPro announcement is stubbed.
+
+| Step | Outgoing | Incoming | Grades | Sections | Assignments | Lock |
+|---|---|---|---|---|---|---|
+| T1→T2 | 2023-2024 ARCHIVED | 2024-2025 ACTIVE | 1,950 preserved / 1,950 archived | 12 preserved, all COMPLETED | 234 preserved, 0 active | YEAR_LOCKED |
+| T2→T3 | 2024-2025 ARCHIVED | 2025-2026 ACTIVE | 0 | 0 | 0 | YEAR_LOCKED |
+| T3→T4 | 2025-2026 ARCHIVED | 2026-2027 ACTIVE | 0 | 0 | 0 | YEAR_LOCKED |
+
+53/53 checks passed: exactly one ACTIVE year after every advance, start/end
+dates preserved, global grade count 3,030 and the 24-subject distribution
+unchanged, no duplicate section/assignment rows, archived-year writes rejected
+with `ARCHIVED` (existing grade) and `YEAR_LOCKED` (new grade).
+
+Negative control: disabling the remedial guard in `archiveYearInTx` turned the
+run red (48/53) on exactly the five guard assertions; restoring the guard made
+it green again.
+
+Deliberate blocker: an enrollment set to `CONDITIONALLY_PROMOTED` with a
+`PENDING` `RemedialClass` refused the rollover, reverted `SystemSettings` to
+2023-2024, unlocked the year, and archived nothing.
+
+### 16.4 Dual-read (G3)
+
+New `GET`-free runtime field on `resolveEffectiveWeightsForClassAssignment()`:
+DUAL returns a `shadow` record (`requestedProfileKey`, `profileKey`,
+`profileWeights`, `missingProfile`, `mismatch`) and logs missing profiles once.
+No writes, no schema change, official weights still legacy.
+
+Evidence on a 2026-2027 section using `CORE_2026` / `MAPEH_2026` / `TLE_2026`:
+
+| Subject | Legacy official | Shadow profile | Mismatch | Missing |
+|---|---|---|---|---|
+| CORE | 20/50/30 → 84 → 86 | 20/50/30 | none | no |
+| MAPEH | 20/60/20 → 84.4 → 87 | 20/60/20 | none | no |
+| TLE | 20/60/20 → 84.4 → 87 | 20/60/20 | none | no |
+| CUSTOM | 20/50/30 → 84 → 86 | 10/70/20 | yes | no |
+| CROSS-YEAR | 20/50/30 → 84 → 86 | none (profile exists only for 2027-2028) | none | **yes** |
+
+Official grades were byte-identical between LEGACY and DUAL (`official JSON
+identical: true`). DUAL wrote nothing (grade count unchanged). Cross-year
+profiles are never borrowed; the subject falls back to legacy and is flagged.
+
+### 16.5 Anti-regression (G4)
+
+- `pnpm run verify` → **851 passed** (+8) / 77 skipped / 122 files, 0 lint errors.
+- New tests: `dual-read-shadow.test.ts` (6) and `rollover-remedial-guard.test.ts` (2).
+  Both were observed RED before their implementation/guard, then GREEN after.
+  The test database must be clean (`db push --force-reset`) — leftover sandbox
+  rows collide with `grading-profiles-admin` and the ATLAS classification tests.
+- `smart_db` rows + `max(updatedAt)` identical to the frozen G0 baseline across
+  all 17 tables (zero writes by the rehearsal).
+- PM2 restarted clean; 0 error-level server entries after the restart; client
+  Vite ready; `/api/health` 200.
+- Playwright 1366×900 with real logins: `/admin/grading`,
+  `/admin/subject-classification`, `/admin/grading-profiles`, `/admin/health`,
+  and registrar SF10 (Eduardo Reyes, 7-BONIFACIO). All loaded, 0 console errors,
+  `scrollWidth === clientWidth`, stable layout, dark tokens at 17.1:1 contrast.
+  Pre-existing `text-zinc-*`/`border-zinc-200` weight badges remain on the admin
+  pages (not touched by this task). The SF10 paper stays white; forcing `.dark`
+  makes its inherited text light, but the app has no dark-mode toggle, so this
+  is unreachable today (noted for a future theme task).
+- Screenshots: `rollover-rehearsal-2026-11-29/g4/screenshots/`.
+
+### 16.6 Findings and non-goals
+
+- **Blocked rollover leaves a stray ACTIVE year**: `ensureSchoolYearFromEnrollPro`
+  creates the incoming year with `status = "ACTIVE"` before the archive runs; a
+  refusal reverts settings but leaves the row ACTIVE. Clear blockers before the
+  real run so the guard never fires. Not fixed here (no schema/flow change in
+  scope).
+- **Migration chain cannot build a fresh DB**: `20260829120000_t2_t3…` references
+  enum `Term`, which no migration creates. Test DBs use `prisma db push`. Not
+  fixed here.
+- **Live sync rewrites `updatedAt`** on seven tables every cycle; freeze the
+  server for any baseline.
+- **Rollover does not clone sections/assignments**; EnrollPro's sync creates the
+  new year's rows. The archive preserves and deactivates the old ones.
+- Not started: H5, H6, H9, H10. `SUBJECT_CLASSIFICATION_MODE` remains unset.
+  No grading formula, weight, schema, or historical row changed.
+
+Commits: `cb37707` (rehearsal + remedial guard test), `6b38537` (DUAL shadow),
+plus this docs commit. `server/scripts/rollover-preflight.ts` is the read-only
+readiness checker used by the runbook.
+

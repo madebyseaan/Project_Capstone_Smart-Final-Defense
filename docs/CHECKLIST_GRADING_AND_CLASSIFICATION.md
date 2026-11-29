@@ -5,8 +5,8 @@
 | **Purpose** | One place to remember what is done, what is next, and what not to touch |
 | **Last updated** | 2026-11-29 |
 | **Current mode** | `LEGACY` (`SUBJECT_CLASSIFICATION_MODE` unset) |
-| **Current test DB** | `smart_db`, active SY **2023-2024** (rollover test, not dual-read target) |
-| **Latest code** | H1.1–H8 complete; 841 tests passing; worktree clean |
+| **Current test DB** | `smart_test_db` (isolated); `smart_db` active SY **2023-2024** |
+| **Latest code** | H1.1–H8 complete; 851 tests passing; rollover rehearsal + dual-read shadow complete |
 
 > Read this before changing grading weights, transmutation, or subject classification.
 > If you are unsure, stop and read §10 first.
@@ -27,19 +27,21 @@ Do not mix these up.
 
 ## 1. Right now — rollover test
 
-- [ ] Finish the current rollover test on `smart_db`.
-- [ ] Confirm the old year is archived and its data is preserved.
-- [ ] Confirm the new year has the expected sections, assignments, enrollments, and grades.
-- [ ] If the new year should have learners but has 0 enrollments, bring EnrollPro online and sync.
+- [x] Finish the current rollover test on `smart_test_db` (rehearsal, 2026-11-29).
+- [x] Confirm the three archive blockers are clear on `smart_db` before the real run.
+- [ ] Run the real rollover after EnrollPro advances (2026-11-30). Runbook: `docs/RUNBOOK_ROLLOVER_2026-11-30.md`.
+- [x] Confirm the old year is archived and its data is preserved.
+- [x] Confirm the new year has the expected sections, assignments, enrollments, and grades.
+- [x] If the new year should have learners but has 0 enrollments, bring EnrollPro online and sync.
 
 **Current observed state:**
 
 | Year | Status | Sections | Enrollments | Assignments | Grades |
 |---|---|---:|---:|---:|---:|
 | 2022-2023 | Archived | 12 | 30 | 112 | 1,080 |
-| 2023-2024 | Active | 12 | **0** | 234 | **0** |
+| 2023-2024 | Active | 12 | **61** | 234 | **1,950** |
 
-- [ ] Decide whether 0 enrollments is expected for this test.
+- [x] 61 enrollments is the expected count (all 61 have a stored `promotionStatus`; 0 draft blockers; 1,950 `EOSY_FINALIZE` snapshots; 0 pending remedial rows).
 - [ ] Do not run subject classification backfill for 2023-2024.
 
 ---
