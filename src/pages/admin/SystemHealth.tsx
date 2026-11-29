@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { adminApi, type AdminSystemHealth, type ExternalServiceHealth, type SyncHistoryItem } from "@/lib/api";
-import { Activity, AlertCircle, CheckCircle2, Clock3, Database, RefreshCw, Server, ShieldAlert } from "lucide-react";
+import { Link } from "react-router-dom";
+import { adminApi, type AdminSystemHealth, type ExternalServiceHealth, type SubjectClassificationHealth, type SyncHistoryItem } from "@/lib/api";
+import { Activity, AlertCircle, CheckCircle2, Clock3, Database, RefreshCw, Server, ShieldAlert, Tags } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -38,6 +39,13 @@ function formatUptime(seconds: number): string {
   return `${minutes}m`;
 }
 
+function formatReasonLabel(reason: string): string {
+  return reason
+    .toLowerCase()
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
 function serviceBadgeColor(service: ExternalServiceHealth): string {
   if (service.status === "HEALTHY") return "bg-emerald-50 text-emerald-700 border-emerald-200";
   if (service.status === "DEGRADED") return "bg-amber-50 text-amber-700 border-amber-200";
@@ -53,6 +61,8 @@ function serviceDotColor(service: ExternalServiceHealth): string {
 export default function SystemHealth() {
   const [health, setHealth] = useState<AdminSystemHealth | null>(null);
   const [history, setHistory] = useState<SyncHistoryItem[]>([]);
+  const [classificationHealth, setClassificationHealth] =
+    useState<SubjectClassificationHealth | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -72,6 +82,12 @@ export default function SystemHealth() {
       ]);
       setHealth(healthRes.data);
       setHistory(historyRes.data.history || []);
+      try {
+        const classificationRes = await adminApi.getSubjectClassificationHealth();
+        setClassificationHealth(classificationRes.data);
+      } catch {
+        setClassificationHealth(null);
+      }
       setError(null);
     } catch (err) {
       const e = err as { response?: { data?: { message?: string } }; message?: string };
@@ -269,6 +285,91 @@ export default function SystemHealth() {
               </CardContent>
             </Card>
           </div>
+
+          {classificationHealth && (
+            <Card className="border border-border shadow-sm bg-card rounded-xl p-0">
+              <CardContent className="p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <Tags className="h-5 w-5 text-muted-foreground" />
+                    <div>
+                      <p className="text-base font-semibold text-foreground">Subject Classification</p>
+                      <p className="text-sm text-muted-foreground">
+                        ATLAS-declared profiles, review flags, and catalog coverage.
+                      </p>
+                    </div>
+                  </div>
+                  <Link
+                    to="/admin/subject-classification"
+                    className="text-sm font-medium text-primary hover:underline"
+                  >
+                    Open review queue
+                  </Link>
+                </div>
+
+                <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+                  <div className="rounded-lg border border-border p-3">
+                    <p className="text-xs font-medium text-muted-foreground">Needs review</p>
+                    <p className="mt-1 text-xl font-bold text-foreground">
+                      {Object.values(classificationHealth.byReason).reduce(
+                        (sum, count) => sum + count,
+                        0,
+                      )}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-border p-3">
+                    <p className="text-xs font-medium text-muted-foreground">Retired</p>
+                    <p className="mt-1 text-xl font-bold text-foreground">
+                      {classificationHealth.retired}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-border p-3">
+                    <p className="text-xs font-medium text-muted-foreground">Missing profile</p>
+                    <p className="mt-1 text-xl font-bold text-foreground">
+                      {classificationHealth.missingProfile}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-border p-3">
+                    <p className="text-xs font-medium text-muted-foreground">ATLAS catalog</p>
+                    <p className="mt-1 text-sm font-semibold text-foreground">
+                      {classificationHealth.lastSubjectCatalogVersion ?? "Unknown"}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+                  <div className="rounded-lg border border-border p-3">
+                    <p className="text-xs font-medium text-muted-foreground">By review reason</p>
+                    <div className="mt-2 space-y-1">
+                      {Object.entries(classificationHealth.byReason).length === 0 ? (
+                        <p className="text-sm text-muted-foreground">No subjects need review.</p>
+                      ) : (
+                        Object.entries(classificationHealth.byReason)
+                          .sort((a, b) => b[1] - a[1])
+                          .map(([reason, count]) => (
+                            <div key={reason} className="flex items-center justify-between gap-2 text-sm">
+                              <span className="text-muted-foreground">{formatReasonLabel(reason)}</span>
+                              <span className="font-medium text-foreground">{count}</span>
+                            </div>
+                          ))
+                      )}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-border p-3">
+                    <p className="text-xs font-medium text-muted-foreground">By source</p>
+                    <div className="mt-2 space-y-1">
+                      {Object.entries(classificationHealth.bySource).map(([source, count]) => (
+                        <div key={source} className="flex items-center justify-between gap-2 text-sm">
+                          <span className="text-muted-foreground">{source}</span>
+                          <span className="font-medium text-foreground">{count}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
           <Card className="border border-border shadow-sm bg-card rounded-xl p-0">
             <CardContent className="p-4">
