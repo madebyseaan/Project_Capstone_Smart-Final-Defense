@@ -16,6 +16,7 @@ import {
   FileText,
   Archive,
   Tags,
+  Layers,
   type LucideIcon,
 } from "lucide-react";
 import { EntityAvatar } from "@/components/EntityAvatar";
@@ -79,6 +80,7 @@ const navigationGroups: { title: string; items: NavItem[] }[] = [
     title: "SYSTEM",
     items: [
       { name: "Grading Config", href: "/admin/grading", icon: Sliders },
+      { name: "Grading Profiles", href: "/admin/grading-profiles", icon: Layers },
       { name: "Transmutation Table", href: "/admin/transmutation", icon: Sliders },
       { name: "School Years", href: "/admin/school-years", icon: Calendar },
       { name: "Teacher Archives", href: "/admin/teacher-archives", icon: Archive },

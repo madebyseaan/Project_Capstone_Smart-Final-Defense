@@ -55,6 +55,7 @@ const AdminDashboard = lazy(() => import('./pages/admin/Dashboard'))
 const UserManagement = lazy(() => import('./pages/admin/UserManagement'))
 const AuditLogs = lazy(() => import('./pages/admin/AuditLogs'))
 const GradingConfig = lazy(() => import('./pages/admin/GradingConfig'))
+const GradingProfiles = lazy(() => import('./pages/admin/GradingProfiles'))
 const TransmutationTable = lazy(() => import('./pages/admin/TransmutationTable'))
 const SchoolYears = lazy(() => import('./pages/admin/SchoolYears'))
 const TeacherArchives = lazy(() => import('./pages/admin/TeacherArchives'))
@@ -168,6 +169,7 @@ function App() {
         <Route path="users" element={<UserManagement />} />
         <Route path="logs" element={<AuditLogs />} />
         <Route path="grading" element={<GradingConfig />} />
+        <Route path="grading-profiles" element={<GradingProfiles />} />
         <Route path="transmutation" element={<TransmutationTable />} />
         <Route path="school-years" element={<SchoolYears />} />
         <Route path="teacher-archives" element={<TeacherArchives />} />
