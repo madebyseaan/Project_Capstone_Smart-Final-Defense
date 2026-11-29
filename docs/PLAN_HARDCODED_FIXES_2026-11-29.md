@@ -375,10 +375,17 @@ Read:
 - docs/CHECKLIST_GRADING_AND_CLASSIFICATION.md
 - docs/GRADING_POLICY_PROFILES_PLAN.md (for H9 only)
 
+The user is AFK. You are authorized to run autonomously through H1, H2, H3, and H7.
+Do not wait for confirmation unless a step is destructive, changes historical grades, or
+needs a policy decision.
+
 First: check the worktree. H1 (data-driven Grading Config cards) may already be in
 progress. Finish and commit H1 before starting another track.
 
 Then do H2, H3, and H7 only. Stop after H7 and report.
+
+For every task, run the AFK protocol in §11: baseline, implementation, tests,
+anti-regression, Playwright checks, PM2 log checks, database safety, evidence, commit.
 
 Rules:
 - No grade/weight/formula changes.
@@ -386,16 +393,228 @@ Rules:
 - No .env edits.
 - Keep fallbacks.
 - Do not remove MATH_SCIENCE yet.
-- Do not start H9 (policy profiles) or H5/H6 before ATLAS mode.
+- Do not start H4/H5/H6/H9/H10.
+- Do not change SUBJECT_CLASSIFICATION_MODE.
 - Use pnpm. Keep files under 1000 lines.
-- pnpm run verify must pass.
 
-Report: commits, files, behavior changed, tests run, manual checklist, rollback.
+Report: commits, files, behavior changed, tests run, Playwright results, PM2 log
+results, database safety results, evidence paths, rollback.
 ```
 
 ---
 
-## 11. Reference map
+## 11. AFK execution protocol — anti-regression, Playwright, PM2 logs
+
+The user is away. Do not stop for routine confirmation. Stop only for:
+
+- a destructive database migration,
+- a change that would rewrite historical grades,
+- a policy decision the plan cannot answer,
+- a missing production credential.
+
+### 11.1 Baseline before changing code
+
+1. Ensure the worktree is clean after H1 is committed.
+2. Record the starting commit:
+   ```bash
+   git rev-parse HEAD
+   git status --short
+   ```
+3. Confirm no pending migrations:
+   ```bash
+   cd server
+   pnpm exec prisma migrate status
+   ```
+4. Run the full verification once and record the counts:
+   ```bash
+   cd ..
+   pnpm run verify
+   ```
+5. Snapshot database counts (read-only) for anti-regression:
+   - `Grade`
+   - `ClassAssignment`
+   - `Subject`
+   - `GradingConfig`
+   - `GradingProfile`
+   - `TransmutationEntry`
+
+   Use a temporary Prisma script or `psql`; do not commit it. Save the output under
+   the evidence directory.
+
+### 11.2 Per-task gate
+
+For every task (H1, H2, H3, H7):
+
+1. Implement the smallest change that satisfies the task.
+2. Add/update tests.
+3. Run:
+   ```bash
+   pnpm run verify
+   ```
+   Record: typecheck, frontend build, server build, lint errors (warnings are
+   pre-existing), server tests passed/skipped.
+4. Restart and check PM2:
+   ```bash
+   pm2 restart server client --update-env
+   pm2 status
+   pm2 logs server --lines 200 --nostream
+   pm2 logs client --lines 100 --nostream
+   ```
+   Wait until the server log shows `Server running on http://localhost:5003` before
+   running Playwright. Do not count pre-restart log lines as new errors.
+5. Run the Playwright checks in §11.3.
+6. Run the database safety check in §11.4.
+7. Commit only the task's files. Do not mix tasks.
+
+If any gate fails:
+
+- Fix it if the fix is inside the task's scope.
+- If it cannot be fixed safely, revert that task's commit and report.
+- Never leave a failing test or a broken page committed.
+
+### 11.3 Playwright checks
+
+Use the Playwright MCP if available. If it is not available, use the in-app browser
+or API-level checks and say so explicitly in the report.
+
+Local admin test account (never production):
+
+```text
+URL:      http://localhost:5173/login/admin
+Username: 1234501
+Password: DepEdSY2026!
+```
+
+Check these pages:
+
+1. `/admin/grading` — Grading Config
+   - Core, MAPEH, TLE show actual subjects from the database.
+   - Math/Science appear under Core if their type is `CORE`.
+   - Math & Science card is hidden when usage is 0.
+   - No subject appears twice.
+   - No hardcoded-card regression.
+   - Save buttons are visible and only affect their own card.
+   - Screen is readable at 1366×768 and 390×844; no horizontal scroll.
+
+2. `/admin/subject-classification`
+   - Page loads; filters work.
+   - Approve/Reject disabled when no declared key.
+   - Override and Release to ATLAS render correctly.
+   - No console errors.
+
+3. `/admin/grading-profiles`
+   - Active year preselects.
+   - Archived year is read-only.
+   - Reset/Add/Edit buttons render and enabled/disabled correctly.
+   - No console errors.
+
+4. `/admin/health`
+   - Subject Classification card renders.
+   - Database is online.
+   - No console errors.
+
+5. `/admin` — Dashboard still loads.
+
+Console rule:
+
+- Fail on any **new** console error.
+- Known/allowed error while EnrollPro is offline:
+  `502` on `/api/integration/media/photo-urls`.
+- Report every console error, including the known one.
+
+Screenshots:
+
+- Save under the evidence directory:
+  `C:\Users\Sean\AppData\Local\Temp\opencode\hardcoded-fixes-<date>\`
+- Do not commit large screenshots.
+- Include the paths in the report.
+
+### 11.4 Database safety / anti-regression
+
+For H1, H2, H3, H7 there must be **zero grade writes**.
+
+After each task:
+
+- `Grade` count unchanged.
+- No `Grade` row with `updatedAt` after the task started.
+- `ClassAssignment` count unchanged.
+- `Subject` count unchanged unless the task explicitly creates data.
+- `GradingConfig` / `GradingProfile` / `TransmutationEntry` counts unchanged
+  unless the task explicitly changes them (H3 may reset profile values, not counts).
+- `prisma migrate status` shows no pending migrations.
+- No new `AuditLog` entries with `CLASSIFICATION` or `GradingProfile` unless the
+  task explicitly triggers them.
+
+If a grade or assignment count changes unexpectedly, stop and report immediately.
+
+### 11.5 PM2 log rules
+
+Only entries **after the task started** count. Older errors in the log buffer are
+history, not a regression.
+
+Allowed known warnings in this local environment:
+
+- EnrollPro offline / timeout / fast-fail.
+- EnrollPro media signed URL failures.
+- AIMS/EnrollPro development-host warnings.
+- SyncCoordinator partial sync because EnrollPro is offline.
+
+Fail on:
+
+- `Invalid prisma` / missing column / missing table.
+- `Unhandled` / `FATAL` / uncaught exception.
+- New `[GradingWeights]` errors.
+- New `SubjectClassification` / `GradingProfile` errors.
+- Server crash or restart loop.
+- Client build/HMR errors caused by the change.
+
+Capture:
+
+```bash
+pm2 logs server --lines 200 --nostream
+pm2 logs client --lines 100 --nostream
+```
+
+Save the relevant excerpts to the evidence directory.
+
+### 11.6 Evidence bundle
+
+At the end, provide:
+
+- Starting and ending commit hashes.
+- Per-task commit hashes.
+- `pnpm run verify` summary (passed/skipped).
+- Playwright page results and screenshots paths.
+- PM2 log excerpts (allowed warnings vs new errors).
+- Database count before/after.
+- Any known limitation.
+- Rollback commands.
+
+### 11.7 Definition of done
+
+A task is done only when all are true:
+
+- [ ] Code + tests implemented.
+- [ ] `pnpm run verify` passes.
+- [ ] No new PM2 errors.
+- [ ] Playwright pages load with no new console errors.
+- [ ] No grade or historical data changed.
+- [ ] No duplicate/missing subjects on Grading Config.
+- [ ] Task committed separately.
+- [ ] Evidence recorded.
+
+### 11.8 Final stop
+
+After H7:
+
+- Leave the worktree clean.
+- Do not start H4/H5/H6/H9/H10.
+- Do not change the classification mode.
+- Post the full report using the format in §10.
+
+---
+
+## 12. Reference map
 
 | Concern | File |
 |---|---|
