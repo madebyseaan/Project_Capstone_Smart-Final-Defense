@@ -129,6 +129,15 @@ describe("GET /admin/grading-config usageCount", () => {
     }>;
     const byType = Object.fromEntries(configs.map((config) => [config.subjectType, config.usageCount]));
 
+    // H1.1: every group is returned so the UI can always render Core, MAPEH,
+    // and TLE, including groups with zero active-year subjects.
+    expect(configs.map((config) => config.subjectType).sort()).toEqual([
+      "CORE",
+      "MAPEH",
+      "MATH_SCIENCE",
+      "TLE",
+    ]);
+
     expect(byType.CORE).toBe(1);
     expect(byType.MATH_SCIENCE).toBe(1);
     expect(byType.MAPEH).toBe(0);

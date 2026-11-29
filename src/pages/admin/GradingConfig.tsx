@@ -14,6 +14,7 @@ import {
   Save,
   Wrench,
 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -147,6 +148,8 @@ function GroupCard({
     config.writtenWorkWeight +
     config.performanceTaskWeight +
     config.quarterlyAssessWeight;
+  const usage = config.usageCount ?? config.subjects?.length ?? 0;
+  const hasUsage = usage > 0;
 
   const subjectGroups = useMemo(() => {
     const groups = new Map<string, number>();
@@ -184,10 +187,19 @@ function GroupCard({
             <p className="mt-0.5 text-sm text-muted-foreground">{meta.description}</p>
           </div>
         </div>
-        <div className="shrink-0 text-right">
-          <p className="text-sm font-semibold text-foreground">
-            {config.usageCount ?? config.subjects?.length ?? 0} subjects
-          </p>
+        <div className="flex shrink-0 flex-col items-end gap-1 text-right">
+          {hasUsage ? (
+            <p className="text-sm font-semibold text-foreground">
+              {usage} {usage === 1 ? "subject" : "subjects"}
+            </p>
+          ) : (
+            <Badge
+              variant="outline"
+              className="border-border bg-muted/40 text-xs font-medium text-muted-foreground"
+            >
+              No active classes
+            </Badge>
+          )}
           <p className="text-xs text-muted-foreground">
             {config.isDepEdDefault ? "DepEd default" : "Custom"}
           </p>
@@ -292,7 +304,7 @@ function GroupCard({
           {subjectGroups.length > 0 ? (
             <details className="min-w-0">
               <summary className="cursor-pointer text-xs font-medium text-muted-foreground hover:text-foreground">
-                Subjects ({config.usageCount ?? subjectGroups.length})
+                Subjects ({usage})
               </summary>
               <div className="mt-2 max-h-32 overflow-y-auto pr-1">
                 <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
@@ -306,7 +318,9 @@ function GroupCard({
               </div>
             </details>
           ) : (
-            <span className="text-xs text-muted-foreground">No subjects</span>
+            <span className="text-xs text-muted-foreground">
+              No subjects assigned in the active school year
+            </span>
           )}
 
           <Button
@@ -480,9 +494,7 @@ export default function GradingConfig() {
 
   const activeConfigs = ACTIVE_ORDER.map((type) =>
     configs.find((config) => config.subjectType === type),
-  )
-    .filter((config): config is GradingConfigType => Boolean(config))
-    .filter((config) => (config.usageCount ?? 0) > 0);
+  ).filter((config): config is GradingConfigType => Boolean(config));
   const legacyConfig = configs.find((config) => config.subjectType === "MATH_SCIENCE");
   const legacyUsage = legacyConfig?.usageCount ?? 0;
 
@@ -574,12 +586,12 @@ export default function GradingConfig() {
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="!text-sm font-semibold text-foreground">Active groups</h2>
           <span className="text-xs text-muted-foreground">
-            {activeConfigs.length} group{activeConfigs.length === 1 ? "" : "s"} in use
+            {activeConfigs.length} group{activeConfigs.length === 1 ? "" : "s"}
           </span>
         </div>
         {activeConfigs.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            No Core, MAPEH, or TLE subjects have assignments in the active school year.
+            Grading weight groups are not configured. Use Reset defaults to create them.
           </p>
         ) : (
           <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">

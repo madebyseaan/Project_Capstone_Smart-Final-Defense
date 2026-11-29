@@ -35,14 +35,9 @@ editing several files.
 - Descriptors are still hardcoded in several places.
 - Grading Config cards are being converted to data-driven subject lists.
 
-**In progress:** uncommitted changes in:
-
-- `src/pages/admin/GradingConfig.tsx`
-- `src/lib/api.ts`
-- `server/src/routes/admin-sub/grading.ts`
-- `server/src/__tests__/grading-config-usage.test.ts`
-
-Finish and commit H1 before starting anything else.
+**Done:** H1 and H1.1 are committed. Cards are data-driven; Core, MAPEH, and TLE
+are always visible, and only the legacy Math & Science card is hidden at zero usage.
+The next tracks are H2, H3, and H7.
 
 ---
 

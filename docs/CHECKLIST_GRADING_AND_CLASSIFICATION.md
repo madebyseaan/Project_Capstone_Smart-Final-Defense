@@ -152,15 +152,15 @@ This is the AIMS discussion. The direction is right; the formula is not the engi
 
 ## 7. Cleanup — later, not during rollover/dual-read
 
-- [ ] Make the Grading Config card subject lists **data-driven**, not hardcoded.
+- [x] Make the Grading Config card subject lists **data-driven**, not hardcoded.
       Each card must show the subjects whose actual `Subject.type` matches that group.
-- [ ] Show Math and Science under **Core** if their type is `CORE`.
+- [x] Show Math and Science under **Core** if their type is `CORE`.
       Do not remove them from Core just because a separate legacy group exists.
-- [ ] Keep Core, MAPEH, and TLE cards **always visible**; show “No active classes”
-      when usage is zero.
-- [ ] Hide only the legacy **Math & Science** card when no subject uses that type.
-- [ ] Show the legacy **Math & Science** card only when old subjects actually use it.
-- [ ] Add a note that Math & Science is a legacy group.
+- [x] Keep Core, MAPEH, and TLE cards **always visible**; show a muted
+      “No active classes” badge when usage is zero. Weight inputs stay editable.
+- [x] Hide only the legacy **Math & Science** card when no subject uses that type.
+- [x] Show the legacy **Math & Science** card only when old subjects actually use it.
+- [x] Add a note that Math & Science is a legacy group.
 - [ ] After a full data audit, remove the `MATH_SCIENCE` type properly:
       audit, map old rows to `CORE`, migration, code/UI/tests cleanup.
 - [ ] After ATLAS mode is stable, retire the legacy 4-card `GradingConfig`.
@@ -217,7 +217,7 @@ curriculum.
 
 | Area | What is hardcoded | Risk | Status |
 |---|---|---|---|
-| Grading Config card subjects | Subject names on the four cards | Duplicates / missing subjects | Being fixed to data-driven |
+| Grading Config card subjects | Subject names on the four cards | Duplicates / missing subjects | Done — data-driven, Core/MAPEH/TLE always visible |
 | Subject code → type | `inferSubjectTypeFromCode` prefixes (`SPA_`, `SPS_`, `STE_`, `TLE_`, `MAPEH`, etc.) | New codes silently become CORE | Fallback only; retire after ATLAS mode |
 | SF10 area names/order | `DEPED_AREA_NAMES`, `DEPED_AREA_ORDER`, `SF10_GROUP_MAP` in `sf10Utils.ts` and `subjectDisplay.ts` | New learning areas need code changes | Next: use ATLAS `learningArea` |
 | Transmutation table | 41 rows in `grading.ts` reset | Cannot represent two policies per year | Policy profiles |
