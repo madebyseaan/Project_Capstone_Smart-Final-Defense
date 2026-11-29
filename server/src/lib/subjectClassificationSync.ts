@@ -2,9 +2,9 @@
  * subjectClassificationSync.ts — C2a ATLAS classification ingestion.
  *
  * Applies ATLAS's declared classification facts to existing Subject rows when
- * the catalog version is recognized (`2026.1`). It never creates or retires
- * subjects, never expands gradeLevels, never renames subjects, and never
- * touches grades.
+ * the catalog version is supported (see SUPPORTED_ATLAS_CATALOG_VERSIONS). It
+ * never creates or retires subjects, never expands gradeLevels, never renames
+ * subjects, and never touches grades.
  *
  * Missing/unknown catalog versions skip the new fields entirely; the version is
  * returned so the sync coordinator can persist it in SyncHistory.metadata.
@@ -26,12 +26,12 @@ import {
   isProgramMismatch,
 } from "./subjectClassificationRules";
 import {
+  SUPPORTED_ATLAS_CATALOG_VERSIONS,
   atlasSubjectSchema,
   atlasSubjectsEnvelopeSchema,
+  isSupportedAtlasCatalogVersion,
   type AtlasSubjectPayload,
 } from "../schemas/atlasSubject";
-
-export const ATLAS_SUBJECT_CATALOG_VERSION = "2026.1";
 
 const ROTATING_SCIENCE_CODES = new Set(["SCI_BIO", "SCI_CHEM", "SCI_ES"]);
 const SPECIAL_REVIEW_PREFIXES = ["SPFL_", "SPJ_", "SPR_"] as const;
@@ -333,13 +333,13 @@ export async function applyAtlasSubjectClassification(
   const version = envelope.data.subjectCatalogVersion?.trim() || null;
   const subjectsInPayload = envelope.data.subjects.length;
 
-  if (version !== ATLAS_SUBJECT_CATALOG_VERSION) {
+  if (!isSupportedAtlasCatalogVersion(version)) {
     const reason: ClassificationSkipReason =
       version === null ? "MISSING_VERSION" : "UNKNOWN_VERSION";
     warnVersionOnce(
       version,
       `[AtlasClassification] subjectCatalogVersion ${version ?? "(missing)"} is not ` +
-        `${ATLAS_SUBJECT_CATALOG_VERSION} — new classification fields skipped for this sync.`,
+        `one of ${SUPPORTED_ATLAS_CATALOG_VERSIONS.join(", ")} — new classification fields skipped for this sync.`,
     );
     return baseSummary(version, false, subjectsInPayload, reason);
   }

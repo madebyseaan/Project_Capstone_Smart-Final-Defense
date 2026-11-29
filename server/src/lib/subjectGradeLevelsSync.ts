@@ -31,14 +31,12 @@ import {
 import { computeDisplayName } from "./subjectDisplay";
 import { validateRotationMetadata } from "./rotationMetadata";
 import {
-  ATLAS_SUBJECT_CATALOG_VERSION,
-  type ClassificationSkipReason,
-} from "./subjectClassificationSync";
-import {
   atlasSubjectSchema,
   atlasSubjectsEnvelopeSchema,
+  isSupportedAtlasCatalogVersion,
   type AtlasSubjectPayload,
 } from "../schemas/atlasSubject";
+import type { ClassificationSkipReason } from "./subjectClassificationSync";
 
 export const ATLAS_GRADE_REMOVED_REASON = "ATLAS_GRADE_REMOVED";
 
@@ -201,7 +199,7 @@ export async function syncSubjectGradeLevels(
   }
 
   const version = envelope.data.subjectCatalogVersion?.trim() || null;
-  if (version !== ATLAS_SUBJECT_CATALOG_VERSION) {
+  if (!isSupportedAtlasCatalogVersion(version)) {
     const reason: ClassificationSkipReason =
       version === null ? "MISSING_VERSION" : "UNKNOWN_VERSION";
     return baseSummary(version, false, reason);

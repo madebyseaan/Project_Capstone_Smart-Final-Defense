@@ -42,10 +42,10 @@ import {
 import { computeDisplayName } from './subjectDisplay';
 import { validateRotationMetadata } from './rotationMetadata';
 import {
-  ATLAS_SUBJECT_CATALOG_VERSION,
   applyAtlasSubjectClassification,
   type AtlasClassificationSyncSummary,
 } from './subjectClassificationSync';
+import { isSupportedAtlasCatalogVersion } from '../schemas/atlasSubject';
 import { syncSubjectGradeLevels } from './subjectGradeLevelsSync';
 import { ensureAtlasClassAssignment } from './atlasClassAssignmentSync';
 
@@ -320,7 +320,7 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
       const atlasSubjects: any[] = atlasSubjectsData.subjects ?? [];
       const atlasCatalogVersion = (atlasSubjectsData as { subjectCatalogVersion?: unknown })
         .subjectCatalogVersion;
-      const gradeLevelsAware = atlasCatalogVersion === ATLAS_SUBJECT_CATALOG_VERSION;
+      const gradeLevelsAware = isSupportedAtlasCatalogVersion(atlasCatalogVersion);
       // Pre-load existing subjects to check for grade-suffixed duplicates
       const existingSubjects = await prisma.subject.findMany({ select: { code: true } });
       const existingCodes = new Set(existingSubjects.map(s => s.code));

@@ -8,6 +8,27 @@
 
 import { z } from "zod";
 
+/**
+ * ATLAS subject catalog versions this build understands.
+ *
+ * Adding support for a new catalog version is a one-line change here. Unknown
+ * or missing versions are not rejected outright: ingestion falls back to the
+ * legacy behavior and the coordinator records the version in
+ * SyncHistory.metadata so it can be triaged without a deploy.
+ */
+export const SUPPORTED_ATLAS_CATALOG_VERSIONS = ["2026.1"] as const;
+
+export type SupportedAtlasCatalogVersion =
+  (typeof SUPPORTED_ATLAS_CATALOG_VERSIONS)[number];
+
+export function isSupportedAtlasCatalogVersion(
+  version: unknown,
+): version is SupportedAtlasCatalogVersion {
+  if (typeof version !== "string") return false;
+  const value = version.trim();
+  return (SUPPORTED_ATLAS_CATALOG_VERSIONS as readonly string[]).includes(value);
+}
+
 const optionalNullableString = z.string().min(1).nullable().optional();
 
 const isoDateString = z

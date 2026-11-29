@@ -226,7 +226,7 @@ curriculum.
 | Program options/colors | `PROGRAM_OPTIONS` in SubjectClassification, `programColor.ts` regexes | New programs need code changes | Done — options derived from subject/section data; unknown codes hash to a stable badge color |
 | Reset school year | `RESET_SCHOOL_YEAR = "2026-2027"` | Reset stops working when active year changes | Make year-aware |
 | Rotating Science / special prefixes | `SCI_BIO/SCI_CHEM/SCI_ES`, `SPFL_/SPJ_/SPR_` | New codes need code changes | Drive from ATLAS metadata later |
-| ATLAS catalog version | `"2026.1"` | A future version is skipped until code updates | Keep; add version registry |
+| ATLAS catalog version | `"2026.1"` | A future version is skipped until code updates | Done — `SUPPORTED_ATLAS_CATALOG_VERSIONS` registry; unknown versions fall back and are recorded in `SyncHistory.metadata` |
 | Passing grade / floor | `75` / `60` in promotion, remedial, ECR | Intentional policy constants | Keep fixed, centralize |
 | Zero-based start year | `2027`, env-overridable | Acceptable | Keep |
 
