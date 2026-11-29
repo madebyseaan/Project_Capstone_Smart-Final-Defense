@@ -707,3 +707,22 @@ After H7:
 | Profile admin | `server/src/lib/gradingProfilesAdmin.ts` |
 | Transmutation/policy plan | `docs/GRADING_POLICY_PROFILES_PLAN.md` |
 | AIMS evaluation | `docs/AIMS_GRADING_PARAMETERS_EVALUATION.md` |
+
+---
+
+## 13. Execution log — 2026-11-29
+
+| Task | Commit | Result |
+|---|---|---|
+| H1.1 | `3196dfd` | Core, MAPEH, and TLE always render. Zero-usage groups show a muted “No active classes” badge and stay editable; only the legacy Math & Science card is usage-gated. |
+| H2 | `a476d84` | `GET /admin/subject-classification/programs` returns distinct `Subject.programCodes` + `Section.program` values. The filter builds options from that list; REGULAR is the only forced code. |
+| H3 | `84d28d8` | Reset targets the active school year. A year without built-in defaults returns 409 `NO_BUILT_IN_DEFAULTS` instead of rewriting 2026-2027. Archived years stay read-only. |
+| H7 | `27363d1` | `SUPPORTED_ATLAS_CATALOG_VERSIONS` registry + `isSupportedAtlasCatalogVersion`. Missing/unknown versions fall back, log once, and remain in `SyncHistory.metadata`. |
+
+Stopped after H7 per §11.8. H4/H5/H6/H9/H10 were not started, `SUBJECT_CLASSIFICATION_MODE`
+is unchanged, and no grade, weight, formula, or historical row was touched.
+
+Verification: `pnpm run verify` → 832 passed / 77 skipped / 117 files, 0 lint errors.
+Database counts unchanged (Grade 1080, ClassAssignment 346, Subject 77, GradingConfig 4,
+GradingProfile 3, TransmutationEntry 41) and `Grade.updatedAt` max stayed
+`2026-11-28T05:46:55.725Z`.

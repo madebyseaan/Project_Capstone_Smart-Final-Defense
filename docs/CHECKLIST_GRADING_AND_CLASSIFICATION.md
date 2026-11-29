@@ -6,7 +6,7 @@
 | **Last updated** | 2026-11-29 |
 | **Current mode** | `LEGACY` (`SUBJECT_CLASSIFICATION_MODE` unset) |
 | **Current test DB** | `smart_db`, active SY **2023-2024** (rollover test, not dual-read target) |
-| **Latest code** | C5/A6 complete; 825 tests passing; worktree clean |
+| **Latest code** | H1.1/H2/H3/H7 complete; 832 tests passing; worktree clean |
 
 > Read this before changing grading weights, transmutation, or subject classification.
 > If you are unsure, stop and read §10 first.
