@@ -2501,6 +2501,9 @@ export interface GradingConfig {
   performanceTaskWeight: number;
   quarterlyAssessWeight: number;
   isDepEdDefault: boolean;
+  /** Additive display hint: active-year subjects using this type. */
+  usageCount?: number;
+  subjects?: Array<{ id: string; code: string; name: string }>;
 }
 
 export interface TermLabels {

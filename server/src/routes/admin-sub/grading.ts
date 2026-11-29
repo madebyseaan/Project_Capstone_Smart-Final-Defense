@@ -107,6 +107,46 @@ async function realignStoredGrades(
   }
 }
 
+/**
+ * Additive usage data for the Grading Config page: the active-year subjects
+ * that actually use each subject type. Read-only display hints; never affects
+ * weight resolution.
+ */
+async function withUsage<T extends { subjectType: SubjectType }>(
+  configs: T[],
+): Promise<
+  Array<
+    T & {
+      usageCount: number;
+      subjects: Array<{ id: string; code: string; name: string }>;
+    }
+  >
+> {
+  const activeSchoolYear = await getActiveSchoolYear();
+  const subjects = await prisma.subject.findMany({
+    where: {
+      classAssignments: { some: { schoolYear: activeSchoolYear.label } },
+    },
+    select: { id: true, code: true, name: true, type: true },
+    orderBy: { name: "asc" },
+  });
+
+  const byType = new Map<
+    SubjectType,
+    Array<{ id: string; code: string; name: string }>
+  >();
+  for (const subject of subjects) {
+    const list = byType.get(subject.type) ?? [];
+    list.push({ id: subject.id, code: subject.code, name: subject.name });
+    byType.set(subject.type, list);
+  }
+
+  return configs.map((config) => {
+    const list = byType.get(config.subjectType) ?? [];
+    return { ...config, usageCount: list.length, subjects: list };
+  });
+}
+
 export default function (router: Router) {
   // ── Grading Config ─────────────────────────────────────────────────────
 
@@ -120,9 +160,11 @@ export default function (router: Router) {
         await realignStoredGrades("grading-config normalization");
       }
 
-      const configs = await prisma.gradingConfig.findMany({
-        orderBy: { subjectType: "asc" },
-      });
+      const configs = await withUsage(
+        await prisma.gradingConfig.findMany({
+          orderBy: { subjectType: "asc" },
+        }),
+      );
 
       let termLabels = { T1: "Term 1", T2: "Term 2", T3: "Term 3" };
       try {
@@ -225,9 +267,11 @@ export default function (router: Router) {
 
       await realignStoredGrades("grading weights reset");
 
-      const configs = await prisma.gradingConfig.findMany({
-        orderBy: { subjectType: "asc" },
-      });
+      const configs = await withUsage(
+        await prisma.gradingConfig.findMany({
+          orderBy: { subjectType: "asc" },
+        }),
+      );
 
       let termLabels = { T1: "Term 1", T2: "Term 2", T3: "Term 3" };
       try {

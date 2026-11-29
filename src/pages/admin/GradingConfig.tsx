@@ -1,33 +1,67 @@
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
-  Sliders,
-  Save,
-  RotateCcw,
   AlertCircle,
+  ArrowRight,
+  BookOpen,
+  Calculator,
   CheckCircle2,
   Info,
-  BookOpen,
-  Music,
-  Wrench,
-  History,
-  ChevronRight,
+  Layers,
   Loader2,
-  Calculator,
+  Music,
+  RotateCcw,
+  Save,
+  Wrench,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageError } from "@/components/layout/PageError";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { cn } from "@/lib/utils";
 import { adminApi } from "@/lib/api";
-import type { GradingConfig as GradingConfigType, TermLabels } from "@/lib/api";
-import { useTheme } from "@/contexts/ThemeContext";
+import type { GradingConfig as GradingConfigType } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import { SubjectWeightsPanel } from "./components/SubjectWeightsPanel";
 
-const SHOW_TERM_LABELS = false;
+interface GroupMeta {
+  label: string;
+  description: string;
+  icon: React.ElementType;
+  legacy?: boolean;
+  note?: string;
+}
+
+const GROUP_META: Record<string, GroupMeta> = {
+  CORE: {
+    label: "Core",
+    description: "Core learning areas use 20% WW, 50% PT, and 30% TE.",
+    icon: BookOpen,
+  },
+  MAPEH: {
+    label: "MAPEH",
+    description: "Music, Arts, Physical Education, and Health use 20/60/20.",
+    icon: Music,
+  },
+  TLE: {
+    label: "TLE",
+    description: "EPP/TLE learning areas use 20% WW, 60% PT, and 20% TE.",
+    icon: Wrench,
+  },
+  MATH_SCIENCE: {
+    label: "Math & Science (legacy)",
+    description: "From the old curriculum. Under DO 015, Math and Science use the same 20/50/30 as Core.",
+    icon: Calculator,
+    legacy: true,
+    note: "Shown only because old subjects still use this group. New Math and Science subjects use Core.",
+  },
+};
+
+const ACTIVE_ORDER = ["CORE", "MAPEH", "TLE"];
 
 function WeightInput({
   id,
@@ -48,8 +82,8 @@ function WeightInput({
     }
   }
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const digits = e.target.value
+  const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const digits = event.target.value
       .replace(/\D/g, "")
       .replace(/^0+(?=\d)/, "")
       .slice(0, 3);
@@ -67,59 +101,175 @@ function WeightInput({
         value={text}
         onChange={handleChange}
         onBlur={() => setText(String(parseInt(text, 10) || 0))}
-        className="pr-9 text-xl font-bold border-border rounded-xl h-12"
+        className="pr-7 text-lg font-bold border-border rounded-lg h-10"
       />
-      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground font-semibold text-sm">%</span>
+      <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground font-semibold text-xs">
+        %
+      </span>
     </div>
   );
 }
 
-const subjectTypeInfo: Record<string, { label: string; subjects: string[]; icon: React.ElementType; defaultWeights: string; followsNote?: string }> = {
-  CORE: {
-    label: "Core Academic Subjects",
-    subjects: ["English", "Filipino", "Araling Panlipunan", "Edukasyon sa Pagpapakatao", "Mathematics", "Science", "GMRC", "Values Education"],
-    icon: BookOpen,
-    defaultWeights: "20% WW · 50% PT · 30% TE",
-    followsNote: "STE (Science Technology Engineering) subjects also follow this group's weights.",
-  },
-  MATH_SCIENCE: {
-    label: "Math & Science",
-    subjects: ["Mathematics", "Science"],
-    icon: Calculator,
-    defaultWeights: "20% WW · 50% PT · 30% TE",
-    followsNote: "Retained for historical compatibility. Under DO 015, Math and Science use the core 20/50/30 weights.",
-  },
-  MAPEH: {
-    label: "MAPEH",
-    subjects: ["Music", "Arts", "Physical Education", "Health"],
-    icon: Music,
-    defaultWeights: "20% WW · 60% PT · 20% TE",
-    followsNote: "SPA (Special Program in the Arts) and SPS (Special Program in Sports) subjects also follow this group's weights.",
-  },
-  TLE: {
-    label: "TLE (EPP)",
-    subjects: ["TLE", "Home Economics", "Industrial Arts", "Computer Education"],
-    icon: Wrench,
-    defaultWeights: "20% WW · 60% PT · 20% TE",
-  },
-};
+function validate(config: GradingConfigType): boolean {
+  return (
+    config.writtenWorkWeight +
+      config.performanceTaskWeight +
+      config.quarterlyAssessWeight ===
+    100
+  );
+}
+
+function GroupCard({
+  config,
+  meta,
+  dirty,
+  valid,
+  saving,
+  saved,
+  onChange,
+  onSave,
+}: {
+  config: GradingConfigType;
+  meta: GroupMeta;
+  dirty: boolean;
+  valid: boolean;
+  saving: boolean;
+  saved: boolean;
+  onChange: (
+    field: "writtenWorkWeight" | "performanceTaskWeight" | "quarterlyAssessWeight",
+    value: number,
+  ) => void;
+  onSave: () => void;
+}) {
+  const Icon = meta.icon;
+  const total =
+    config.writtenWorkWeight +
+    config.performanceTaskWeight +
+    config.quarterlyAssessWeight;
+
+  return (
+    <Card
+      className={cn(
+        "p-0 gap-0 border shadow-sm overflow-hidden rounded-xl bg-card",
+        dirty ? "border-primary/40" : "border-border",
+      )}
+    >
+      <div className="px-5 py-4 border-b border-border bg-muted/40">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="p-2 rounded-lg bg-primary/10 text-primary shrink-0">
+              <Icon className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-base font-semibold text-foreground">{meta.label}</h3>
+                {config.isDepEdDefault ? (
+                  <Badge variant="secondary">DepEd default</Badge>
+                ) : (
+                  <Badge variant="outline">Custom</Badge>
+                )}
+                {saved ? (
+                  <Badge variant="secondary">
+                    <CheckCircle2 className="w-3 h-3 mr-1" />
+                    Saved
+                  </Badge>
+                ) : null}
+              </div>
+              <p className="mt-1 text-sm text-muted-foreground">{meta.description}</p>
+            </div>
+          </div>
+          {config.usageCount !== undefined ? (
+            <Badge variant="outline" className="shrink-0">
+              {config.usageCount} subject{config.usageCount === 1 ? "" : "s"}
+            </Badge>
+          ) : null}
+        </div>
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {(config.subjects ?? []).map((subject) => (
+            <Badge
+              key={subject.id}
+              variant="outline"
+              className="text-xs font-normal"
+              title={subject.code}
+            >
+              {subject.name}
+            </Badge>
+          ))}
+        </div>
+        {meta.note ? (
+          <p className="mt-2 text-xs text-muted-foreground">{meta.note}</p>
+        ) : null}
+      </div>
+
+      <CardContent className="p-5 space-y-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="space-y-1.5">
+            <Label htmlFor={`${config.id}-ww`} className="text-sm font-medium text-foreground">
+              Written Work
+            </Label>
+            <WeightInput
+              id={`${config.id}-ww`}
+              value={config.writtenWorkWeight}
+              onValueChange={(value) => onChange("writtenWorkWeight", value)}
+            />
+            <p className="text-xs text-muted-foreground">Quizzes and written work</p>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor={`${config.id}-pt`} className="text-sm font-medium text-foreground">
+              Performance Task
+            </Label>
+            <WeightInput
+              id={`${config.id}-pt`}
+              value={config.performanceTaskWeight}
+              onValueChange={(value) => onChange("performanceTaskWeight", value)}
+            />
+            <p className="text-xs text-muted-foreground">Projects and performances</p>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor={`${config.id}-te`} className="text-sm font-medium text-foreground">
+              Term Examination
+            </Label>
+            <WeightInput
+              id={`${config.id}-te`}
+              value={config.quarterlyAssessWeight}
+              onValueChange={(value) => onChange("quarterlyAssessWeight", value)}
+            />
+            <p className="text-xs text-muted-foreground">Term exam</p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+          <Badge variant={valid ? "secondary" : "destructive"}>
+            Total {total}% {valid ? "" : "— must be 100%"}
+          </Badge>
+          <Button
+            size="sm"
+            onClick={onSave}
+            disabled={!dirty || !valid || saving}
+            className="gap-1.5"
+          >
+            {saving ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Save className="w-3.5 h-3.5" />
+            )}
+            {saving ? "Saving…" : dirty ? "Save this group" : saved ? "Saved" : "No changes"}
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
 
 export default function GradingConfig() {
   const [configs, setConfigs] = useState<GradingConfigType[]>([]);
   const [originalConfigs, setOriginalConfigs] = useState<GradingConfigType[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const { colors } = useTheme();
-  const [saving, setSaving] = useState(false);
+  const [savingType, setSavingType] = useState<string | null>(null);
+  const [savedTypes, setSavedTypes] = useState<Set<string>>(new Set());
+  const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
-  const [hasChanges, setHasChanges] = useState(false);
-  const [saveSuccess, setSaveSuccess] = useState(false);
-  const [configHistory, setConfigHistory] = useState<Array<{ date: string; user: string; change: string }>>([]);
-
-  // Term display labels
-  const [termLabels, setTermLabels] = useState<TermLabels>({ T1: "Term 1", T2: "Term 2", T3: "Term 3" });
-  const [termLabelsDirty, setTermLabelsDirty] = useState(false);
-  const [termLabelsSaving, setTermLabelsSaving] = useState(false);
 
   const fetchConfigs = async () => {
     try {
@@ -127,9 +277,7 @@ export default function GradingConfig() {
       const response = await adminApi.getGradingConfig();
       setConfigs(response.data.configs);
       setOriginalConfigs(response.data.configs);
-      if (response.data.termLabels) {
-        setTermLabels(response.data.termLabels);
-      }
+      setSavedTypes(new Set());
       setError(null);
     } catch (err) {
       console.error("Failed to fetch grading config:", err);
@@ -140,149 +288,103 @@ export default function GradingConfig() {
   };
 
   useEffect(() => {
-    fetchConfigs();
+    void fetchConfigs();
   }, []);
 
-  useEffect(() => {
-    if (originalConfigs.length === 0) return;
+  const isDirty = (config: GradingConfigType): boolean => {
+    const original = originalConfigs.find((row) => row.subjectType === config.subjectType);
+    if (!original) return false;
+    return (
+      config.writtenWorkWeight !== original.writtenWorkWeight ||
+      config.performanceTaskWeight !== original.performanceTaskWeight ||
+      config.quarterlyAssessWeight !== original.quarterlyAssessWeight
+    );
+  };
 
-    const hasAnyChange = configs.some((config) => {
-      const original = originalConfigs.find(c => c.subjectType === config.subjectType);
-      if (!original) return true;
-      return (
-        config.writtenWorkWeight !== original.writtenWorkWeight ||
-        config.performanceTaskWeight !== original.performanceTaskWeight ||
-        config.quarterlyAssessWeight !== original.quarterlyAssessWeight
-      );
-    });
-    setHasChanges(hasAnyChange);
-  }, [configs, originalConfigs]);
+  const changedTypes = configs.filter(isDirty).map((config) => config.subjectType);
+  const visibleConfigs = configs.filter((config) => (config.usageCount ?? 0) > 0);
+  const anyInvalid = visibleConfigs.some((config) => !validate(config));
 
   const handleWeightChange = (
     subjectType: string,
     field: "writtenWorkWeight" | "performanceTaskWeight" | "quarterlyAssessWeight",
-    numValue: number
+    value: number,
   ) => {
-    setConfigs((prev) =>
-      prev.map((c) => {
-        if (c.subjectType === subjectType) {
-          return { ...c, [field]: numValue, isDepEdDefault: false };
-        }
-        return c;
-      })
+    setConfigs((previous) =>
+      previous.map((config) =>
+        config.subjectType === subjectType
+          ? { ...config, [field]: value, isDepEdDefault: false }
+          : config,
+      ),
     );
-    setSaveSuccess(false);
+    setSavedTypes((previous) => {
+      if (!previous.has(subjectType)) return previous;
+      const next = new Set(previous);
+      next.delete(subjectType);
+      return next;
+    });
   };
 
-  const validateWeights = (config: GradingConfigType): boolean => {
-    return config.writtenWorkWeight + config.performanceTaskWeight + config.quarterlyAssessWeight === 100;
-  };
-
-  const handleSave = async () => {
+  const handleSaveGroup = async (config: GradingConfigType) => {
+    if (!validate(config)) {
+      toast.error("Weights must add up to exactly 100%.");
+      return;
+    }
+    const meta = GROUP_META[config.subjectType];
+    setSavingType(config.subjectType);
     try {
-      setSaving(true);
-
-      for (const config of configs) {
-        const original = originalConfigs.find(c => c.subjectType === config.subjectType);
-        if (!original) continue;
-
-        const hasChanged =
-          config.writtenWorkWeight !== original.writtenWorkWeight ||
-          config.performanceTaskWeight !== original.performanceTaskWeight ||
-          config.quarterlyAssessWeight !== original.quarterlyAssessWeight;
-
-        if (hasChanged) {
-          await adminApi.updateGradingConfig(config.subjectType, {
-            writtenWorkWeight: config.writtenWorkWeight,
-            performanceTaskWeight: config.performanceTaskWeight,
-            quarterlyAssessWeight: config.quarterlyAssessWeight,
-          });
-        }
-      }
-
-      const response = await adminApi.getGradingConfig();
-      setConfigs(response.data.configs);
-      setOriginalConfigs(response.data.configs);
-
-      setHasChanges(false);
-      setSaveSuccess(true);
-
-      setConfigHistory(prev => [{
-        date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-        user: 'Admin',
-        change: 'Updated grading weights'
-      }, ...prev.slice(0, 4)]);
-
-      setTimeout(() => setSaveSuccess(false), 3000);
+      const response = await adminApi.updateGradingConfig(config.subjectType, {
+        writtenWorkWeight: config.writtenWorkWeight,
+        performanceTaskWeight: config.performanceTaskWeight,
+        quarterlyAssessWeight: config.quarterlyAssessWeight,
+      });
+      const updated: GradingConfigType = {
+        ...response.data.config,
+        usageCount: config.usageCount,
+      };
+      setConfigs((previous) =>
+        previous.map((row) => (row.subjectType === config.subjectType ? updated : row)),
+      );
+      setOriginalConfigs((previous) =>
+        previous.map((row) => (row.subjectType === config.subjectType ? updated : row)),
+      );
+      setSavedTypes((previous) => new Set(previous).add(config.subjectType));
+      toast.success(`${meta?.label ?? config.subjectType} weights saved`);
     } catch (err) {
-      console.error("Failed to save grading config:", err);
-      toast.error("Failed to save changes");
+      const message =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
+        "Failed to save grading weights";
+      toast.error(message);
     } finally {
-      setSaving(false);
+      setSavingType(null);
     }
   };
 
   const handleReset = async () => {
+    setResetting(true);
     try {
-      setResetting(true);
       const response = await adminApi.resetGradingConfig();
       setConfigs(response.data.configs);
       setOriginalConfigs(response.data.configs);
-      if (response.data.termLabels) {
-        setTermLabels(response.data.termLabels);
-      }
-      setHasChanges(false);
-      setSaveSuccess(true);
-
-      setConfigHistory(prev => [{
-        date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-        user: 'Admin',
-        change: 'Reset all weights to DepEd default values'
-      }, ...prev.slice(0, 4)]);
-
+      setSavedTypes(new Set());
+      setConfirmReset(false);
       toast.success("Reset to DepEd defaults");
-      setTimeout(() => setSaveSuccess(false), 3000);
     } catch (err) {
-      console.error("Failed to reset grading config:", err);
-      toast.error("Failed to reset to defaults");
+      const message =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
+        "Failed to reset to defaults";
+      toast.error(message);
     } finally {
       setResetting(false);
     }
   };
-
-  const handleSaveTermLabels = async () => {
-    try {
-      setTermLabelsSaving(true);
-      await adminApi.updateTermLabels({
-        termLabelT1: termLabels.T1,
-        termLabelT2: termLabels.T2,
-        termLabelT3: termLabels.T3,
-      });
-      setTermLabelsDirty(false);
-      setSaveSuccess(true);
-      setConfigHistory(prev => [{
-        date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-        user: 'Admin',
-        change: `Updated term labels: T1="${termLabels.T1}", T2="${termLabels.T2}", T3="${termLabels.T3}"`
-      }, ...prev.slice(0, 4)]);
-      toast.success("Term labels saved");
-      setTimeout(() => setSaveSuccess(false), 3000);
-    } catch (err) {
-      const e = err as { response?: { data?: { message?: string } } };
-      toast.error(e?.response?.data?.message || "Failed to save term labels");
-    } finally {
-      setTermLabelsSaving(false);
-    }
-  };
-
-  const allValid = configs.every(validateWeights);
 
   if (loading) {
     return (
       <div className="flex items-center justify-center h-[60vh]">
         <div className="flex flex-col items-center gap-3">
           <Loader2 className="w-8 h-8 animate-spin text-primary" />
-          <p className="text-muted-foreground">Loading grading configuration...</p>
+          <p className="text-muted-foreground">Loading grading weights…</p>
         </div>
       </div>
     );
@@ -290,9 +392,9 @@ export default function GradingConfig() {
 
   if (error) {
     return (
-      <div className="space-y-6 animate-fade-in w-full">
+      <div className="mx-auto w-full max-w-6xl space-y-6">
         <PageError
-          title="Unable to Load Grading Configuration"
+          title="Unable to Load Grading Weights"
           message={error}
           onRetry={fetchConfigs}
           retryLabel="Retry"
@@ -301,313 +403,179 @@ export default function GradingConfig() {
     );
   }
 
+  const activeConfigs = ACTIVE_ORDER.map((type) =>
+    configs.find((config) => config.subjectType === type),
+  )
+    .filter((config): config is GradingConfigType => Boolean(config))
+    .filter((config) => (config.usageCount ?? 0) > 0);
+  const legacyConfig = configs.find((config) => config.subjectType === "MATH_SCIENCE");
+  const legacyUsage = legacyConfig?.usageCount ?? 0;
+
   return (
-    <div className="space-y-6 animate-fade-in w-full">
+    <div className="mx-auto w-full max-w-6xl space-y-6">
       <PageHeader
-        title="Grading Configuration"
-        description="Configure grading component weights for each subject type"
+        title="Grading Weights"
+        description="Current fallback weights used when subject classification is LEGACY. For school-year rules, use Grading Profiles."
         actions={
-          <>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to="/admin/grading-profiles"
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              Grading Profiles
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
             <Button
               variant="outline"
               size="sm"
-              className="border-border/70 bg-background hover:bg-muted/70 text-foreground font-medium text-xs"
-              onClick={handleReset}
+              onClick={() => setConfirmReset(true)}
               disabled={resetting}
             >
-              {resetting ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <RotateCcw className="w-4 h-4 mr-1.5" />}
-              Reset to Default
+              {resetting ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <RotateCcw className="w-3.5 h-3.5" />
+              )}
+              Reset to DepEd defaults
             </Button>
-            <Button
-              size="sm"
-              className="font-semibold text-xs shadow-sm shadow-primary/20"
-              onClick={handleSave}
-              disabled={!allValid || saving}
-            >
-              {saving ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <Save className="w-4 h-4 mr-1.5" />}
-              Save Changes
-            </Button>
-          </>
+          </div>
         }
       />
 
-      {saveSuccess && (
-        <div className="flex items-center gap-3 p-4 rounded-xl border-2 bg-primary-subtle border-primary/20 text-primary">
-          <CheckCircle2 className="w-5 h-5" />
-          <p className="text-sm font-medium">Grading configuration saved successfully!</p>
-        </div>
-      )}
-
-      {hasChanges && !allValid && (
-        <div className="flex items-center gap-3 p-4 rounded-xl bg-amber-50 border-2 border-amber-200">
-          <AlertCircle className="w-5 h-5 text-amber-600" />
-          <p className="text-sm font-medium text-amber-700">All weights must add up to exactly 100% before saving.</p>
-        </div>
-      )}
-
-      {/* DepEd Guidelines Info Banner */}
-      <Card className="p-0 gap-0 border border-border shadow-sm overflow-hidden bg-primary-subtle rounded-xl">
+      <Card className="p-0 gap-0 border border-border shadow-sm bg-card rounded-xl">
         <CardContent className="p-5">
-          <div className="flex items-start gap-4">
-            <div className="p-2.5 rounded-xl shrink-0 bg-primary/10">
-              <Info className="w-5 h-5 text-primary" />
+          <div className="flex items-start gap-3">
+            <div className="p-2 rounded-lg bg-primary/10 text-primary shrink-0">
+              <Info className="w-4 h-4" />
             </div>
-            <div className="flex-1 min-w-0">
-              <h3 className="font-semibold text-sm mb-1 text-foreground">DepEd Grading Guidelines (Revised 2026)</h3>
-              <p className="text-xs text-muted-foreground mb-3">
-                Per the Revised Guidelines on Classroom Assessment (April 2026), weights are now aligned across Core, Math, and Science subjects.
+            <div className="space-y-2 text-sm">
+              <h2 className="font-semibold text-foreground">How these weights work</h2>
+              <p className="text-muted-foreground">
+                DepEd DO 015 defines two Junior High School weight groups:
               </p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <div className="bg-card rounded-lg px-3 py-2 border border-border">
-                  <span className="text-xs text-muted-foreground font-medium block">Core, Math &amp; Science</span>
-                  <span className="text-xs font-semibold text-foreground">WW 20% · PT 50% · TE 30%</span>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div className="rounded-lg border border-border bg-muted/40 px-3 py-2">
+                  <p className="font-medium text-foreground">Core</p>
+                  <p className="text-muted-foreground">
+                    English, Filipino, Math, Science, AP, GMRC/Values —{" "}
+                    <span className="font-medium text-foreground">20 / 50 / 30</span>
+                  </p>
                 </div>
-                <div className="bg-card rounded-lg px-3 py-2 border border-border">
-                  <span className="text-xs text-muted-foreground font-medium block">MAPEH &amp; TLE</span>
-                  <span className="text-xs font-semibold text-foreground">WW 20% · PT 60% · TE 20%</span>
+                <div className="rounded-lg border border-border bg-muted/40 px-3 py-2">
+                  <p className="font-medium text-foreground">Performance</p>
+                  <p className="text-muted-foreground">
+                    MAPEH and EPP/TLE —{" "}
+                    <span className="font-medium text-foreground">20 / 60 / 20</span>
+                  </p>
                 </div>
               </div>
+              <p className="text-muted-foreground">
+                SMART splits these into separate cards so each group can be edited independently.
+                Changing a card affects only that group.
+              </p>
             </div>
           </div>
         </CardContent>
       </Card>
 
-      {/* Term Display Labels */}
-      {SHOW_TERM_LABELS && (
-      <Card className="p-0 gap-0 border border-border shadow-sm overflow-hidden bg-primary-subtle rounded-xl">
-        <CardContent className="p-5">
-          <div className="flex items-start gap-4">
-            <div className="p-2.5 rounded-xl shrink-0 bg-primary/10">
-              <BookOpen className="w-5 h-5 text-primary" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <h3 className="font-semibold text-sm mb-1 text-foreground">Term Display Labels</h3>
-              <p className="text-xs text-muted-foreground mb-4">
-                Customize the labels shown for each grading term. These appear in teacher dashboards, class records, and school forms.
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                {(["T1", "T2", "T3"] as const).map((term) => (
-                  <div key={term} className="space-y-1.5">
-                    <Label htmlFor={`term-label-${term}`} className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{term}</Label>
-                    <Input
-                      id={`term-label-${term}`}
-                      value={termLabels[term]}
-                      onChange={(e) => {
-                        setTermLabels(prev => ({ ...prev, [term]: e.target.value }));
-                        setTermLabelsDirty(true);
-                      }}
-                      className="h-9 text-sm border-border rounded-lg"
-                      placeholder={`e.g. Term ${term.slice(1)}`}
-                    />
-                  </div>
-                ))}
-              </div>
-              {termLabelsDirty && (
-                <div className="mt-3 flex items-center gap-2">
-                  <Button
-                    size="sm"
-                    className="font-semibold text-xs"
-                    onClick={handleSaveTermLabels}
-                    disabled={termLabelsSaving}
-                  >
-                    {termLabelsSaving ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <Save className="w-3 h-3 mr-1" />}
-                    Save Labels
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="text-xs text-muted-foreground"
-                    onClick={() => {
-                      setTermLabels({ T1: "Term 1", T2: "Term 2", T3: "Term 3" });
-                      setTermLabelsDirty(false);
-                    }}
-                  >
-                    Reset
-                  </Button>
-                </div>
-              )}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-      )}
-
-      {/* Grading Weight Cards */}
-      <div className="grid grid-cols-1 gap-6">
-        {configs.map((config) => {
-          const info = subjectTypeInfo[config.subjectType];
-          const isValid = validateWeights(config);
-          const total = config.writtenWorkWeight + config.performanceTaskWeight + config.quarterlyAssessWeight;
-          const displayInfo = info || {
-            label: config.subjectType,
-            subjects: [],
-            icon: BookOpen,
-            defaultWeights: "",
-          };
-          const Icon = displayInfo.icon;
-
-          return (
-            <Card key={config.id} className="p-0 gap-0 border border-border shadow-sm overflow-hidden bg-card rounded-xl">
-              {/* Card Header */}
-              <div className="px-6 py-4 border-b border-border flex items-center justify-between bg-primary/5">
-                <div className="flex items-center gap-3">
-                  <div className="p-2.5 rounded-xl bg-primary/10 text-primary">
-                    <Icon className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h3 className="font-semibold text-sm text-foreground">{displayInfo.label}</h3>
-                    <div className="flex flex-wrap gap-1 mt-1">
-                      {displayInfo.subjects.map((subject) => (
-                        <Badge key={subject} variant="outline" className="text-xs py-0 h-5">
-                          {subject}
-                        </Badge>
-                      ))}
-                    </div>
-                    {displayInfo.followsNote && (
-                      <p className="text-[11px] text-muted-foreground mt-1.5 italic">{displayInfo.followsNote}</p>
-                    )}
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0 ml-3">
-                  {config.isDepEdDefault && (
-                    <Badge variant="outline" className="text-xs font-medium bg-primary/10 text-primary border-primary/20">
-                      <CheckCircle2 className="w-3 h-3 mr-1" />
-                      DepEd Default
-                    </Badge>
-                  )}
-                  {isValid && !config.isDepEdDefault && (
-                    <Badge variant="secondary" className="text-xs font-medium">
-                      Custom
-                    </Badge>
-                  )}
-                  {!isValid && (
-                    <Badge variant="outline" className="text-xs font-medium bg-destructive/10 text-destructive border-destructive/20">
-                      <AlertCircle className="w-3 h-3 mr-1" />
-                      {total}% / 100%
-                    </Badge>
-                  )}
-                </div>
-              </div>
-
-              {/* Card Body */}
-              <CardContent className="p-6">
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-6">
-                  <div className="space-y-2">
-                    <Label htmlFor={`${config.id}-ww`} className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                      Written Work (WW)
-                    </Label>
-                    <WeightInput
-                      id={`${config.id}-ww`}
-                      value={config.writtenWorkWeight}
-                      onValueChange={(v) => handleWeightChange(config.subjectType, "writtenWorkWeight", v)}
-                    />
-                    <p className="text-xs text-muted-foreground">Quizzes, unit tests, essays</p>
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor={`${config.id}-pt`} className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                      Performance Task (PT)
-                    </Label>
-                    <WeightInput
-                      id={`${config.id}-pt`}
-                      value={config.performanceTaskWeight}
-                      onValueChange={(v) => handleWeightChange(config.subjectType, "performanceTaskWeight", v)}
-                    />
-                    <p className="text-xs text-muted-foreground">Projects, performances, outputs</p>
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor={`${config.id}-TE`} className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                      Term Examination (TE)
-                    </Label>
-                    <WeightInput
-                      id={`${config.id}-TE`}
-                      value={config.quarterlyAssessWeight}
-                      onValueChange={(v) => handleWeightChange(config.subjectType, "quarterlyAssessWeight", v)}
-                    />
-                    <p className="text-xs text-muted-foreground">ST1 30% · ST2 30% · TE 40%</p>
-                  </div>
-                </div>
-
-                {/* Weight Distribution Bar */}
-                <div className="pt-5 border-t border-border">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Weight Distribution</span>
-                    <span className={`text-sm font-bold ${isValid ? "text-primary" : "text-destructive"}`}>
-                      {total}% total
-                    </span>
-                  </div>
-                  <div className="h-3 bg-muted rounded-full overflow-hidden flex">
-                    <div
-                      className="transition-all duration-300 rounded-l-full"
-                      style={{ width: `${config.writtenWorkWeight}%`, backgroundColor: colors.primary }}
-                    />
-                    <div
-                      className="transition-all duration-300"
-                      style={{ width: `${config.performanceTaskWeight}%`, backgroundColor: colors.secondary }}
-                    />
-                    <div
-                      className="transition-all duration-300 rounded-r-full"
-                      style={{ width: `${config.quarterlyAssessWeight}%`, backgroundColor: colors.accent }}
-                    />
-                  </div>
-                  <div className="flex items-center gap-5 mt-2">
-                    <div className="flex items-center gap-1.5">
-                      <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: colors.primary }} />
-                      <span className="text-xs text-muted-foreground">WW {config.writtenWorkWeight}%</span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: colors.secondary }} />
-                      <span className="text-xs text-muted-foreground">PT {config.performanceTaskWeight}%</span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: colors.accent }} />
-                      <span className="text-xs text-muted-foreground">TE {config.quarterlyAssessWeight}%</span>
-                    </div>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          );
-        })}
-      </div>
-
-      {/* Change History */}
-      <Card className="p-0 gap-0 border border-border shadow-sm bg-card overflow-hidden rounded-xl">
-        <div className="px-6 py-4 border-b border-border flex items-center gap-3 bg-primary/5">
-          <History className="w-4 h-4 text-primary" />
-          <div>
-            <h3 className="font-semibold text-sm text-foreground">Recent Configuration Changes</h3>
-            <p className="text-xs text-muted-foreground">History of grading weight updates this session</p>
-          </div>
+      {changedTypes.length > 0 ? (
+        <div className="flex items-start gap-2 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-primary">
+          <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+          <p className="text-sm">
+            Unsaved changes in {changedTypes.length} group
+            {changedTypes.length === 1 ? "" : "s"}. Use the Save button on each card.
+          </p>
         </div>
-        <CardContent className="p-6">
-          {configHistory.length === 0 ? (
-            <div className="text-center py-8">
-              <History className="w-8 h-8 mx-auto mb-2 text-muted-foreground" />
-              <p className="text-sm text-muted-foreground">No configuration changes recorded yet</p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {configHistory.map((log, index) => (
-                <div key={index} className="flex items-center gap-4 p-3 rounded-xl bg-muted">
-                  <div className="p-2 rounded-lg shrink-0 bg-primary/10">
-                    <Sliders className="w-3.5 h-3.5 text-primary" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-foreground truncate">{log.change}</p>
-                    <p className="text-xs text-muted-foreground">{log.date} · by {log.user}</p>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      ) : null}
 
-      {/* Per-Subject Weight Overrides */}
+      {anyInvalid ? (
+        <div className="flex items-start gap-2 rounded-xl border border-destructive/20 bg-destructive/5 px-4 py-3 text-destructive">
+          <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+          <p className="text-sm">Each group must total exactly 100% before it can be saved.</p>
+        </div>
+      ) : null}
+
+      <section className="space-y-3">
+        <div>
+          <h2 className="text-base font-semibold text-foreground">Active groups</h2>
+          <p className="text-sm text-muted-foreground">
+            Each card saves independently. Saving Core never changes Math & Science or any other
+            group.
+          </p>
+        </div>
+        {activeConfigs.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            No Core, MAPEH, or TLE subjects have assignments in the active school year.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {activeConfigs.map((config) => (
+              <GroupCard
+                key={config.id}
+                config={config}
+                meta={GROUP_META[config.subjectType] ?? {
+                  label: config.subjectType,
+                  description: "Grading weight group.",
+                  icon: BookOpen,
+                }}
+                dirty={isDirty(config)}
+                valid={validate(config)}
+                saving={savingType === config.subjectType}
+                saved={savedTypes.has(config.subjectType)}
+                onChange={(field, value) =>
+                  handleWeightChange(config.subjectType, field, value)
+                }
+                onSave={() => void handleSaveGroup(config)}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="space-y-3">
+        <div>
+          <h2 className="text-base font-semibold text-foreground">Legacy</h2>
+          <p className="text-sm text-muted-foreground">
+            Retained for old subject rows. New Math and Science subjects use Core.
+          </p>
+        </div>
+        {legacyConfig && legacyUsage > 0 ? (
+          <GroupCard
+            config={legacyConfig}
+            meta={GROUP_META.MATH_SCIENCE}
+            dirty={isDirty(legacyConfig)}
+            valid={validate(legacyConfig)}
+            saving={savingType === legacyConfig.subjectType}
+            saved={savedTypes.has(legacyConfig.subjectType)}
+            onChange={(field, value) =>
+              handleWeightChange(legacyConfig.subjectType, field, value)
+            }
+            onSave={() => void handleSaveGroup(legacyConfig)}
+          />
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Math &amp; Science legacy group is hidden because no subject uses it.
+          </p>
+        )}
+      </section>
+
       <SubjectWeightsPanel configs={configs} />
+
+      <ConfirmDialog
+        open={confirmReset}
+        onOpenChange={setConfirmReset}
+        title="Reset grading weights"
+        description="Restore all four subject-type groups to their DepEd default weights? This resets Core, Math & Science, MAPEH, and TLE."
+        confirmLabel="Reset to defaults"
+        destructive
+        loading={resetting}
+        onConfirm={() => void handleReset()}
+      >
+        <p className="text-sm text-muted-foreground">
+          This does not change Grading Profiles or per-subject overrides.
+        </p>
+      </ConfirmDialog>
     </div>
   );
 }
