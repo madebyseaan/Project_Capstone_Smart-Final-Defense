@@ -197,7 +197,9 @@ export function SubjectWeightsPanel({ configs }: SubjectWeightsPanelProps) {
           <Users className="w-4 h-4 text-muted-foreground" />
           <div>
             <h3 className="font-semibold text-sm text-foreground">Per-Subject Weight Overrides</h3>
-            <p className="text-xs text-muted-foreground">Set custom weights for individual subjects (overrides group defaults)</p>
+            <p className="text-xs text-muted-foreground">
+              One row per subject code — grade variants (e.g. SCI_BIO7…SCI_BIO10) stay separate and editable
+            </p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -299,7 +301,7 @@ export function SubjectWeightsPanel({ configs }: SubjectWeightsPanelProps) {
                   const displayPt = subject.hasOverride ? subject.perfTaskWeight : (groupConfig?.performanceTaskWeight ?? 50);
                   const displayQa = subject.hasOverride ? subject.quarterlyAssessWeight : (groupConfig?.quarterlyAssessWeight ?? 30);
                   return (
-                    <TableRow key={subject.id} className="border-b border-border/20 hover:bg-muted/50 transition-colors">
+                    <TableRow key={`${subject.id}:${subject.code}`} className="border-b border-border/20 hover:bg-muted/50 transition-colors">
                       <TableCell className="py-3.5 px-6 whitespace-nowrap">
                         <div className="font-medium text-sm text-foreground">{subject.name}</div>
                         <div className="text-xs text-muted-foreground font-mono">{subject.code}</div>

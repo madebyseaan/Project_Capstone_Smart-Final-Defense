@@ -74,7 +74,7 @@ function WeightInput({
   );
 }
 
-const subjectTypeInfo: Record<string, { label: string; subjects: string[]; icon: React.ElementType; defaultWeights: string; groupWith?: string; followsNote?: string }> = {
+const subjectTypeInfo: Record<string, { label: string; subjects: string[]; icon: React.ElementType; defaultWeights: string; followsNote?: string }> = {
   CORE: {
     label: "Core Academic Subjects",
     subjects: ["English", "Filipino", "Araling Panlipunan", "Edukasyon sa Pagpapakatao", "Mathematics", "Science", "GMRC", "Values Education"],
@@ -83,25 +83,24 @@ const subjectTypeInfo: Record<string, { label: string; subjects: string[]; icon:
     followsNote: "STE (Science Technology Engineering) subjects also follow this group's weights.",
   },
   MATH_SCIENCE: {
-    label: "Core Academic Subjects",
+    label: "Math & Science",
     subjects: ["Mathematics", "Science"],
     icon: Calculator,
     defaultWeights: "20% WW · 50% PT · 30% TE",
-    groupWith: "CORE",
+    followsNote: "Retained for historical compatibility. Under DO 015, Math and Science use the core 20/50/30 weights.",
   },
   MAPEH: {
-    label: "MAPEH & TLE (EPP)",
-    subjects: ["Music", "Arts", "Physical Education", "Health", "TLE", "Home Economics", "Industrial Arts", "Computer Education"],
+    label: "MAPEH",
+    subjects: ["Music", "Arts", "Physical Education", "Health"],
     icon: Music,
     defaultWeights: "20% WW · 60% PT · 20% TE",
     followsNote: "SPA (Special Program in the Arts) and SPS (Special Program in Sports) subjects also follow this group's weights.",
   },
   TLE: {
-    label: "MAPEH & TLE (EPP)",
+    label: "TLE (EPP)",
     subjects: ["TLE", "Home Economics", "Industrial Arts", "Computer Education"],
     icon: Wrench,
     defaultWeights: "20% WW · 60% PT · 20% TE",
-    groupWith: "MAPEH",
   },
 };
 
@@ -437,10 +436,6 @@ export default function GradingConfig() {
       <div className="grid grid-cols-1 gap-6">
         {configs.map((config) => {
           const info = subjectTypeInfo[config.subjectType];
-          if (info?.groupWith && configs.some(c => c.subjectType === info.groupWith)) {
-            return null;
-          }
-
           const isValid = validateWeights(config);
           const total = config.writtenWorkWeight + config.performanceTaskWeight + config.quarterlyAssessWeight;
           const displayInfo = info || {
@@ -481,7 +476,7 @@ export default function GradingConfig() {
                     </Badge>
                   )}
                   {isValid && !config.isDepEdDefault && (
-                    <Badge variant="outline" className="text-xs font-medium bg-amber-50 text-amber-700 border-amber-200">
+                    <Badge variant="secondary" className="text-xs font-medium">
                       Custom
                     </Badge>
                   )}
