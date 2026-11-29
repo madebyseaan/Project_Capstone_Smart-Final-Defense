@@ -38,6 +38,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { adminApi } from "@/lib/api";
+import { REGULAR_PROGRAM, normalizeProgram } from "@/lib/programColor";
 import type {
   SubjectClassificationBulkApproveResponse,
   SubjectClassificationItem,
@@ -52,8 +53,6 @@ const REVIEW_REASONS = [
   "ADMIN_OVERRIDE",
   "SPECIAL_PROGRAM_CONFIRMATION",
 ];
-
-const PROGRAM_OPTIONS = ["REGULAR", "SPA", "SPS", "STE"];
 
 type ActionInput =
   | { kind: "approve"; id: string }
@@ -217,6 +216,24 @@ export default function SubjectClassification() {
     queryFn: () => adminApi.getSubjectClassificationProfiles().then((res) => res.data.profiles),
   });
 
+  const programsQuery = useQuery({
+    queryKey: ["admin", "subject-classification", "programs"],
+    queryFn: () => adminApi.getSubjectClassificationPrograms().then((res) => res.data.programs),
+  });
+
+  // Program options come from the database (subject programCodes + section
+  // programs). REGULAR is the only code we force; everything else is data.
+  const programOptions = useMemo(() => {
+    const codes = new Set<string>([REGULAR_PROGRAM]);
+    for (const raw of programsQuery.data ?? []) {
+      const code = normalizeProgram(raw);
+      if (code) codes.add(code);
+    }
+    return Array.from(codes).sort((a, b) =>
+      a === REGULAR_PROGRAM ? -1 : b === REGULAR_PROGRAM ? 1 : a.localeCompare(b),
+    );
+  }, [programsQuery.data]);
+
   const healthQuery = useQuery({
     queryKey: ["admin", "subject-classification", "health"],
     queryFn: () => adminApi.getSubjectClassificationHealth().then((res) => res.data),
@@ -378,7 +395,7 @@ export default function SubjectClassification() {
       },
       options: [
         { label: "All programs", value: "all" },
-        ...PROGRAM_OPTIONS.map((item) => ({ label: item, value: item })),
+        ...programOptions.map((item) => ({ label: item, value: item })),
       ],
     },
     {

@@ -173,6 +173,33 @@ async function activeGradeCounts(
   return counts;
 }
 
+/**
+ * Distinct program codes the database actually knows about: subject
+ * `programCodes` (ATLAS/classification data) plus section `program` values.
+ * Raw values are returned; the UI normalizes aliases and dedupes so this list
+ * never becomes a second hardcoded program registry.
+ */
+export async function listKnownPrograms(): Promise<string[]> {
+  const [subjects, sections] = await Promise.all([
+    prisma.subject.findMany({ select: { programCodes: true } }),
+    prisma.section.findMany({ select: { program: true } }),
+  ]);
+
+  const codes = new Set<string>();
+  for (const subject of subjects) {
+    for (const code of subject.programCodes) {
+      const value = code?.trim();
+      if (value) codes.add(value);
+    }
+  }
+  for (const section of sections) {
+    const value = section.program?.trim();
+    if (value) codes.add(value);
+  }
+
+  return Array.from(codes).sort((a, b) => a.localeCompare(b));
+}
+
 export async function listSubjectClassifications(
   filters: SubjectClassificationListFilters,
 ): Promise<SubjectClassificationListResult> {

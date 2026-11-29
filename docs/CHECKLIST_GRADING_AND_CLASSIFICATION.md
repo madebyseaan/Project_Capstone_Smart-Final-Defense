@@ -223,7 +223,7 @@ curriculum.
 | Transmutation table | 41 rows in `grading.ts` reset | Cannot represent two policies per year | Policy profiles |
 | Descriptors | `GRADE_DESCRIPTORS` in `gradeMath.ts`, `ecrExport.ts`, teacher pages | Same bands copied in several files; can drift | Policy profiles |
 | Default weights | `DEPED_DEFAULT_GRADING_CONFIGS`, `DEFAULT_GRADING_PROFILES`, `GENERIC_FALLBACK_WEIGHTS` | Acceptable as seeds/fallbacks | Keep, but DB remains source |
-| Program options/colors | `PROGRAM_OPTIONS` in SubjectClassification, `programColor.ts` regexes | New programs need code changes | Derive from data later |
+| Program options/colors | `PROGRAM_OPTIONS` in SubjectClassification, `programColor.ts` regexes | New programs need code changes | Done — options derived from subject/section data; unknown codes hash to a stable badge color |
 | Reset school year | `RESET_SCHOOL_YEAR = "2026-2027"` | Reset stops working when active year changes | Make year-aware |
 | Rotating Science / special prefixes | `SCI_BIO/SCI_CHEM/SCI_ES`, `SPFL_/SPJ_/SPR_` | New codes need code changes | Drive from ATLAS metadata later |
 | ATLAS catalog version | `"2026.1"` | A future version is skipped until code updates | Keep; add version registry |

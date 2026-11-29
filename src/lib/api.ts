@@ -2953,6 +2953,9 @@ export const adminApi = {
       "/admin/subject-classification/profiles",
     ),
 
+  getSubjectClassificationPrograms: () =>
+    api.get<{ programs: string[] }>("/admin/subject-classification/programs"),
+
   getSubjectClassificationHealth: () =>
     api.get<SubjectClassificationHealth>("/admin/subject-classification/health"),
 

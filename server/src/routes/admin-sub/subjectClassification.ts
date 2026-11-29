@@ -14,6 +14,7 @@ import {
   getSubjectClassification,
   getSubjectClassificationHealth,
   listGradingProfileOptions,
+  listKnownPrograms,
   listSubjectClassifications,
   overrideSubjectClassification,
   rejectSubjectClassification,
@@ -119,6 +120,19 @@ export default function (router: Router) {
         res.json({ profiles: await listGradingProfileOptions() });
       } catch (error) {
         sendError(res, error, "fetch grading profile options");
+      }
+    },
+  );
+
+  router.get(
+    "/subject-classification/programs",
+    authenticateToken,
+    requireAdmin,
+    async (_req: AuthRequest, res: Response): Promise<void> => {
+      try {
+        res.json({ programs: await listKnownPrograms() });
+      } catch (error) {
+        sendError(res, error, "fetch program options");
       }
     },
   );
