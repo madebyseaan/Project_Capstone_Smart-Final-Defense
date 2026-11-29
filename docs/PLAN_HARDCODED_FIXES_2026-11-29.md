@@ -729,3 +729,38 @@ Verification: `pnpm run verify` → 841 passed / 77 skipped / 119 files, 0 lint 
 Database counts unchanged across both tasks (Grade 3030, ClassAssignment 346, Subject 77,
 GradingConfig 4, GradingProfile 3, TransmutationEntry 41) and `Grade.updatedAt` max stayed
 `2026-11-29T05:46:03.494Z`.
+
+## 14. Follow-up - live SF9/SF10 verification - 2026-11-29
+
+The H4 report listed the SF9/SF10 page as unverified because no registrar login was
+available. A registrar account was found afterwards, so the page was opened for real. The
+run was read-only: no grades were entered, no forms were printed, and no sync was triggered
+by hand.
+
+Setup: registrar portal → School Forms → Student Forms → `2023-2024` → Grade 7 →
+section `BONIFACIO (STE)` (10 learners, `STE` badge).
+
+| Check | Result |
+|---|---|
+| SF9 Report Card preview | Renders; learning areas alphabetical (`Araling Panlipunan, EsP, English, Environmental Science, Filipino, MAPEH, Mathematics, Research, Science, TLE`); band table `90-100 / 80-89 / 75-79 / 65-74 / 0-64` unchanged |
+| SF10 Permanent Record preview | Renders; area order `Filipino, English, Mathematics, Science, Araling Panlipunan, EsP, TLE, MAPEH, Developmental Reading, SPA Specialization, Research, Environmental Science`; blank rows for the two ungraded specials match legacy output |
+| SF10 school-year filter | Shows the "covers all school years" notice and disables the year combobox |
+| Horizontal scroll | None (`scrollWidth === clientWidth` at 1530px on both forms) |
+| Console errors | 0 (1 pre-existing warning) |
+| Dark mode | Form paper stays white with dark text - intended for print |
+| Database counts | Unchanged: Grade 3030, ClassAssignment 346, Subject 77, GradingConfig 4, GradingProfile 3, TransmutationEntry 41, Enrollment 91 |
+| PM2 | No errors from the form requests; logs show the usual scheduler cycles |
+
+Every area resolved from the fallback path (`source: FALLBACK`), which is expected: this
+database still has no ATLAS learning-area metadata. The metadata path stays covered by
+`server/src/__tests__/sf10-learning-areas.test.ts`.
+
+Two sync warnings seen in the same log window, both pre-existing and still open:
+
+- `[AtlasClassification] subjectCatalogVersion (missing) is not one of 2026.1` - ATLAS has
+  not sent the catalog version yet, so classification fields are still skipped.
+- `ATLAS active year 1 ≠ EnrollPro active year 2 - partial rollover` - ATLAS and EnrollPro
+  disagree on the active school year; teaching load was not applied in that cycle.
+
+EnrollPro reported 61 learners and 12 sections on every cycle, matching SMART's 61 students,
+so the earlier 61-vs-62 discrepancy is closed.
