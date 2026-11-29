@@ -1,0 +1,217 @@
+# CHECKLIST — Grading Weights, Transmutation & Subject Classification
+
+| Field | Value |
+|---|---|
+| **Purpose** | One place to remember what is done, what is next, and what not to touch |
+| **Last updated** | 2026-11-29 |
+| **Current mode** | `LEGACY` (`SUBJECT_CLASSIFICATION_MODE` unset) |
+| **Current test DB** | `smart_db`, active SY **2023-2024** (rollover test, not dual-read target) |
+| **Latest code** | C5/A6 complete; 825 tests passing; worktree clean |
+
+> Read this before changing grading weights, transmutation, or subject classification.
+> If you are unsure, stop and read §10 first.
+
+---
+
+## 0. The two separate systems
+
+Do not mix these up.
+
+| System | What it controls | Current state |
+|---|---|---|
+| **Grading weights** | How much WW / PT / Exam count | Weights per subject type (`GradingConfig`) + versioned `GradingProfile` per school year |
+| **Transmutation** | How the raw average becomes the report-card grade | One global 41-row table; `SchoolYear.gradingMode` per year; descriptors hardcoded |
+| **Subject classification** | What each subject is (core, STE, SPA, etc.) | ATLAS fields ingested; admin review API/UI built; `LEGACY` mode |
+
+---
+
+## 1. Right now — rollover test
+
+- [ ] Finish the current rollover test on `smart_db`.
+- [ ] Confirm the old year is archived and its data is preserved.
+- [ ] Confirm the new year has the expected sections, assignments, enrollments, and grades.
+- [ ] If the new year should have learners but has 0 enrollments, bring EnrollPro online and sync.
+
+**Current observed state:**
+
+| Year | Status | Sections | Enrollments | Assignments | Grades |
+|---|---|---:|---:|---:|---:|
+| 2022-2023 | Archived | 12 | 30 | 112 | 1,080 |
+| 2023-2024 | Active | 12 | **0** | 234 | **0** |
+
+- [ ] Decide whether 0 enrollments is expected for this test.
+- [ ] Do not run subject classification backfill for 2023-2024.
+
+---
+
+## 2. Before any dual-read
+
+Only do this on a real **2026-2027** database with students and 2026-2027 class assignments.
+
+- [ ] Confirm the active school year is 2026-2027.
+- [ ] Confirm `CORE_2026`, `MAPEH_2026`, and `TLE_2026` exist in Admin → Grading Profiles.
+- [ ] Run the audit:
+      `cd server && pnpm exec ts-node prisma/audit-subject-classification.ts --school-year 2026-2027`
+- [ ] Review `activeSubjectsWithoutProfile`.
+- [ ] Review `specialCodesWithoutProfile` (`SPFL_*`, `SPJ_*`, `SPR_*`).
+- [ ] Review `programMismatches`.
+- [ ] Run B5 backfill dry-run on 2026-2027; confirm zero pending.
+- [ ] Clear the Subject Classification review queue.
+- [ ] Get SPA/SPS/STE sign-off from the school head/division.
+- [ ] Confirm EnrollPro/ATLAS sync is stable.
+
+**Do not run these on the 2023-2024 rollover test DB:**
+
+- [ ] Do not run B5 backfill for 2023-2024.
+- [ ] Do not create 2023-2024 grading profiles.
+- [ ] Do not set `DUAL` on 2023-2024.
+
+---
+
+## 3. Dual-read — one full term
+
+- [ ] Set `SUBJECT_CLASSIFICATION_MODE=DUAL` in the deployment environment,
+      not in the repository `.env`.
+- [ ] Restart the server.
+- [ ] Confirm the process received `DUAL`.
+- [ ] Confirm grades still use the old weights.
+- [ ] Monitor `[GradingWeights] DUAL weight mismatch` logs.
+- [ ] Check Admin → System Health → Subject Classification weekly.
+- [ ] Work the review queue: `RECLASSIFICATION_PENDING`, `UNKNOWN_PROFILE`,
+      `MISSING_CLASSIFICATION`, `SPECIAL_PROGRAM_CONFIRMATION`, `ADMIN_OVERRIDE`,
+      `PROGRAM_MISMATCH`.
+- [ ] Keep a weekly note of mismatches and decisions.
+- [ ] Run for one full term (DEC-5).
+
+Runbook: `docs/RUNBOOK_SUBJECT_CLASSIFICATION_DUAL_READ.md`
+
+---
+
+## 4. ATLAS cutover
+
+Only after the one-term dual-read is clean.
+
+- [ ] Confirm every active G7–G10 subject has a known profile for the active SY.
+- [ ] Confirm SPA/SPS/STE sign-off.
+- [ ] Set `SUBJECT_CLASSIFICATION_MODE=ATLAS`.
+- [ ] Restart the server.
+- [ ] Verify a class record, SF9, SF10, ECR, and AIMS.
+- [ ] Keep `DUAL`/`LEGACY` available for rollback.
+- [ ] Roll back by changing the mode and restarting only.
+
+---
+
+## 5. Grading weights — already future-proofed
+
+- [x] `GradingProfile` keyed by `(key, schoolYear)`.
+- [x] Policy-era keys: `CORE_2026`, `MAPEH_2026`, `TLE_2026`.
+- [x] Existing keys are never redefined.
+- [x] `ClassAssignment.gradingProfileKey` snapshot.
+- [x] Active-year-only recompute; historical years frozen (DEC-0).
+- [x] Admin Grading Profiles page.
+- [x] Audit on profile edits.
+- [x] AIMS gets profile metadata read-only.
+
+Reminders:
+
+- [ ] New school year = new profile key, never edit the old key.
+- [ ] If weights are unchanged, copy the old profile numbers to the new key.
+- [ ] Do not add year selectors to the legacy 4-card Grading Config page.
+
+---
+
+## 6. Transmutation & descriptors — not future-proof yet
+
+This is the AIMS discussion. The direction is right; the formula is not the engine.
+
+**Decisions:**
+
+- [x] Keep the official transmutation table authoritative.
+- [x] Keep passing grade fixed at 75.
+- [x] Keep floor grade fixed at 60.
+- [x] Do not use AIMS's formula as the official calculator.
+- [x] AIMS gets the six values as read-only metadata.
+- [x] Correct values: 2026-2027 ceiling 99.50; DO 8 ceiling 100; zero-based 100.
+
+**To do — Grading Policy Profiles** (`docs/GRADING_POLICY_PROFILES_PLAN.md`):
+
+- [ ] Add `GradingPolicy`, `TransmutationBand`, `GradeDescriptor` tables.
+- [ ] Link `SchoolYear.gradingPolicyId`.
+- [ ] Seed built-in policies:
+      - DO 015 Adjusted Table (2026-2027)
+      - DO 015 Zero-Based (2027-2028+)
+- [ ] Copy the existing 41 rows into the built-in adjusted policy.
+- [ ] Update grade conversion to read the year's policy.
+- [ ] Add descriptor configuration per policy.
+- [ ] Add admin policy UI (list, duplicate, assign).
+- [ ] Add AIMS read-only metadata endpoint.
+- [ ] Add formula engine only after parity tests against the official table.
+- [ ] Do not replace the table with a formula.
+
+---
+
+## 7. Cleanup — later, not during rollover/dual-read
+
+- [ ] Hide the empty **Math & Science** card in Grading Config.
+- [ ] Remove duplicate Mathematics/Science chips from the Core card.
+- [ ] Add a note that Math & Science is a legacy group.
+- [ ] After a full data audit, remove the `MATH_SCIENCE` type properly:
+      audit, map old rows to `CORE`, migration, code/UI/tests cleanup.
+- [ ] After ATLAS mode is stable, retire the legacy 4-card `GradingConfig`.
+- [ ] Remove the startup SPA/SPS reclassification patch.
+- [ ] Remove prefix-based subject-type guessing from creation paths.
+
+---
+
+## 8. Do not do
+
+- [ ] Do not set `DUAL` on a test DB with no students or no 2026-2027 assignments.
+- [ ] Do not backfill 2023-2024 classification data.
+- [ ] Do not create 2023-2024 grading profiles.
+- [ ] Do not edit `CORE_2026` to represent 2027-2028 rules.
+- [ ] Do not let AIMS compute the official report-card grade.
+- [ ] Do not replace the official transmutation table with AIMS's formula.
+- [ ] Do not make passing grade or floor grade freely editable.
+- [ ] Do not recompute historical years.
+
+---
+
+## 9. Key decisions
+
+| ID | Decision |
+|---|---|
+| DEC-0 | Historical grades before 2026-2027 are frozen. |
+| DEC-1 | ATLAS owns subject classification; SMART owns numeric profiles. |
+| DEC-2 | SPA/SPS/STE weights are school supplementary policy, confirmed by the school head. |
+| DEC-3 | Keep `MATH_SCIENCE` until a data audit; retire later. |
+| DEC-4 | Per-subject weight overrides stay global for now. |
+| DEC-5 | Dual-read lasts one full term. |
+| DEC-6 | Admin-only classification review in v1. |
+| DEC-7 | SMART keeps internal grade-suffixed subject rows; ATLAS sends base code + `gradeLevels`. |
+
+---
+
+## 10. If confused, remember this
+
+1. **Grading weights** = how much each component counts.
+2. **Transmutation** = how the raw average becomes the report-card grade.
+3. **DUAL** = practice mode; old grades stay official, new rules only compare.
+4. **ATLAS mode** = new rules become official after a clean dual-read.
+5. The **four-card page** is the old fallback. **Grading Profiles** is the future.
+6. The **2023-2024 database** is a rollover test. Do not run dual-read there.
+7. The **formula from AIMS** is a preview, not the official calculator.
+
+---
+
+## 11. Where things live
+
+| Topic | File |
+|---|---|
+| Subject classification plan | `docs/PLAN_SUBJECT_CLASSIFICATION_AND_WEIGHTS_2026-11-28.md` |
+| Dual-read runbook | `docs/RUNBOOK_SUBJECT_CLASSIFICATION_DUAL_READ.md` |
+| ATLAS contract | `docs/ATLAS-SUBJECT-CLASSIFICATION-HANDOFF-2026-11-28.md` |
+| ATLAS answers | `docs/ATLAS-SUBJECT-CLASSIFICATION-ANSWERS-2026-11-28.md` |
+| Grading policy profiles | `docs/GRADING_POLICY_PROFILES_PLAN.md` |
+| AIMS 6-parameter evaluation | `docs/AIMS_GRADING_PARAMETERS_EVALUATION.md` |
+| Descriptor config plan | `docs/GRADE_DESCRIPTORS_CONFIG_PLAN.md` |
+| Zero-based plan | `docs/ZERO_BASED_GRADING_PLAN.md` |
