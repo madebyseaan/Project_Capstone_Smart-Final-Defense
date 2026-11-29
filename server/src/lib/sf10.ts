@@ -208,6 +208,10 @@ export async function buildSf10Records(studentId: string): Promise<Sf10Response 
     }
   }
 
+  // Assignments that carry at least one grade row for this learner. Archived
+  // assignments only belong on the form when they still have grades here.
+  const gradedAssignmentIds = new Set(grades.map((g: any) => g.classAssignmentId));
+
   const nonNullQuarterCountByAssignment = new Map<string, number>();
   grades.forEach((g: any) => {
     if (g.quarterlyGrade === null) return;
@@ -248,6 +252,12 @@ export async function buildSf10Records(studentId: string): Promise<Sf10Response 
         return;
       }
       if (!isSubjectAlignedWithGrade(ca.subject.code, enrollment.section.gradeLevel)) {
+        return;
+      }
+      // Archived assignments only belong on the form when they still carry
+      // grades for this learner; otherwise they render as blank stale rows.
+      // Fully archived school years keep every assignment, so they are unchanged.
+      if (!ca.isActive && !gradedAssignmentIds.has(ca.id)) {
         return;
       }
 
