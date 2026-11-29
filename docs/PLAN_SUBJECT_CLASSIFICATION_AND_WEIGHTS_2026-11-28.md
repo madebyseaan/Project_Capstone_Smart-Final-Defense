@@ -503,6 +503,13 @@ export function resolveWeights(input: ResolveWeightsInput): {
 | **D4** | Health/dashboard card | `server/src/lib/systemHealth.ts`, `src/pages/admin/SystemHealth.tsx` | Shows counts, last sync, and last `subjectCatalogVersion`; links to review page | Unit/manual |
 | **D5** | Fix existing UI gaps | `SubjectWeightsPanel.tsx`, `GradingConfig.tsx` | A4/A5 verified in the new UI | Manual checklist |
 
+**D2 offline behavior:** the review page and API read the local database only.
+
+- **EnrollPro offline:** existing sections, students, enrollments, and assignments remain readable. The active school year is resolved from `SystemSettings`/`SchoolYear` in the local DB, not EnrollPro. Data may be stale, but the page does not fail.
+- **ATLAS offline:** the last successfully synced classification remains. No new declarations or flags arrive, and `health.lastSubjectCatalogVersion` shows the last successful sync. Approve/reject/override still work on existing local data.
+- **Approve/override/recompute:** local DB only. No EnrollPro or ATLAS call.
+- **Local config failure:** if no active school year is linked in `SystemSettings`, the API returns an error. That is a local configuration issue, not an offline dependency.
+
 **D1 endpoints:**
 
 ```
