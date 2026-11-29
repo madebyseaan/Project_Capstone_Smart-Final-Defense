@@ -74,6 +74,8 @@ export interface WeightMismatch {
 export interface ResolvedWeights extends WeightTriple {
   source: WeightSource;
   profileKey: string | null;
+  /** Key the resolver looked up (present for DUAL/ATLAS). */
+  requestedProfileKey?: string | null;
   mismatch?: WeightMismatch;
 }
 
@@ -160,6 +162,7 @@ export function resolveWeights(input: ResolveWeightsInput): ResolvedWeights {
   }
 
   const profile = findProfile(subject, classAssignment, profiles);
+  const requestedProfileKey = effectiveProfileKey(subject, classAssignment);
 
   if (mode === "DUAL") {
     // Legacy remains authoritative; the profile is read only for comparison.
@@ -167,6 +170,7 @@ export function resolveWeights(input: ResolveWeightsInput): ResolvedWeights {
       ...legacy.weights,
       source: legacy.source,
       profileKey: profile?.key ?? null,
+      requestedProfileKey,
     };
     if (profile) {
       const profileWeights: WeightTriple = {

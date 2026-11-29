@@ -33,6 +33,16 @@ export interface EffectiveWeights {
   updatedAt?: Date | null;
   profileKey?: string | null;
   mismatch?: WeightMismatch;
+  /** DUAL only: what the shadow (profile) path resolved for this class. */
+  shadow?: WeightShadow;
+}
+
+export interface WeightShadow {
+  requestedProfileKey: string | null;
+  profileKey: string | null;
+  profileWeights: { ww: number; pt: number; qa: number } | null;
+  missingProfile: boolean;
+  mismatch: WeightMismatch | null;
 }
 
 interface LoggedSubject {
@@ -42,10 +52,12 @@ interface LoggedSubject {
 }
 
 const loggedMismatches = new Set<string>();
+const loggedMissingProfiles = new Set<string>();
 
-/** Test seam: mismatch logging is de-duplicated process-wide. */
+/** Test seam: mismatch/missing-profile logging is de-duplicated process-wide. */
 export function resetWeightMismatchWarningsForTests(): void {
   loggedMismatches.clear();
+  loggedMissingProfiles.clear();
 }
 
 function logMismatchOnce(
@@ -62,6 +74,21 @@ function logMismatchOnce(
     `[GradingWeights] DUAL weight mismatch for ${subject.code} (${subject.name}, ${schoolYear}, profile ${profileKey}): ` +
       `legacy ${mismatch.legacy.ww}/${mismatch.legacy.pt}/${mismatch.legacy.qa} vs ` +
       `profile ${mismatch.profile.ww}/${mismatch.profile.pt}/${mismatch.profile.qa}`,
+  );
+}
+
+function logMissingProfileOnce(
+  subject: LoggedSubject,
+  schoolYear: string,
+  requestedProfileKey: string,
+): void {
+  const key = `${schoolYear}::${subject.id}::${requestedProfileKey}`;
+  if (loggedMissingProfiles.has(key)) return;
+  loggedMissingProfiles.add(key);
+
+  logger.warn(
+    `[GradingWeights] DUAL profile missing for ${subject.code} (${subject.name}, ${schoolYear}, requested ${requestedProfileKey}): ` +
+      `no profile row for this school year. Legacy weights stay official; no cross-year borrow.`,
   );
 }
 
@@ -148,6 +175,28 @@ export async function resolveEffectiveWeightsForClassAssignment(
     ? profiles.find((row) => row.key === resolved.profileKey) ?? null
     : null;
 
+  let shadow: WeightShadow | undefined;
+  if (mode === "DUAL") {
+    const requestedProfileKey = resolved.requestedProfileKey ?? null;
+    const missingProfile = requestedProfileKey !== null && resolved.profileKey === null;
+    if (missingProfile && requestedProfileKey) {
+      logMissingProfileOnce(classAssignment.subject, classAssignment.schoolYear, requestedProfileKey);
+    }
+    shadow = {
+      requestedProfileKey,
+      profileKey: resolved.profileKey ?? null,
+      profileWeights: profileRow
+        ? {
+            ww: profileRow.writtenWorkWeight,
+            pt: profileRow.performanceTaskWeight,
+            qa: profileRow.quarterlyAssessWeight,
+          }
+        : null,
+      missingProfile,
+      mismatch: resolved.mismatch ?? null,
+    };
+  }
+
   const updatedAt =
     resolved.source === "subject-override"
       ? classAssignment.subject.updatedAt
@@ -165,5 +214,6 @@ export async function resolveEffectiveWeightsForClassAssignment(
     updatedAt,
     profileKey: resolved.profileKey,
     ...(resolved.mismatch ? { mismatch: resolved.mismatch } : {}),
+    ...(shadow ? { shadow } : {}),
   };
 }
