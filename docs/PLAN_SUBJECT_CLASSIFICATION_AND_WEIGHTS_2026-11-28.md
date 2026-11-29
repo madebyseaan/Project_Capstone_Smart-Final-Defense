@@ -500,6 +500,7 @@ export function resolveWeights(input: ResolveWeightsInput): {
 | **D1.2** | Bulk approve: one recompute + profile options | `server/src/lib/subjectClassificationReview.ts`, `server/src/routes/admin-sub/subjectClassification.ts` | Apply all approvals first; recompute active SY once at the end; expose `GET /profiles` for the active SY | API tests |
 | **D2** | Classification review page | `src/pages/admin/SubjectClassification.tsx` (new), `src/App.tsx`, `src/layouts/AdminLayout.tsx`, `src/lib/api.ts` | Table + filters + detail drawer; approve/reject/override; shows declared vs effective, source, review reason, provisional flag, grade counts | Component/manual |
 | **D3** | Profile config UI | `src/pages/admin/GradingProfiles.tsx` (new) or tab in `GradingConfig.tsx` | List by school year; edit weights; sum=100 validation; reset defaults; add profile key; audit | UI/API tests |
+| **D3.1** | Clear admin override | `subjectClassificationReview.ts`, `subjectClassification.ts`, `SubjectClassification.tsx` | Admin can clear an ADMIN override: source INFERRED, clear declared/review, keep effective until ATLAS re-declares; audit CRITICAL | API + UI tests |
 | **D4** | Health/dashboard card | `server/src/lib/systemHealth.ts`, `src/pages/admin/SystemHealth.tsx` | Shows counts, last sync, and last `subjectCatalogVersion`; links to review page | Unit/manual |
 | **D5** | Fix existing UI gaps | `SubjectWeightsPanel.tsx`, `GradingConfig.tsx` | A4/A5 verified in the new UI | Manual checklist |
 
@@ -759,7 +760,8 @@ Definition of done:
 ## 12. Orchestrator notes
 
 - Tracks A and B do not wait for ATLAS. They reduce risk immediately.
-- Current state: A1-A3, B0-B5, C2a, C2b, C2b.1, C3, D1, D1.1 are complete. Next is D1.2 + D2 (review page).
+- Current state: A1-A3, B0-B5, C2a, C2b, C2b.1, C3, D1, D1.1, D1.2, D2 are complete.
+  Next is D3, D3.1, and D4.
 - The handoff doc is already fact-checked and patched; do not re-litigate the policy basis
   unless the signed DO 015 PDF contradicts a statement.
 - If the workhorse finds a conflict between this plan and `AGENTS.md`, `AGENTS.md` wins; update
