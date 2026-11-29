@@ -72,6 +72,17 @@ export const buildSF10Areas = (subjectGrades: any[]) => {
     return Array.from(seen.values()).sort((a, b) => a.order - b.order);
   };
 
+  // Prefer the server-resolved rows (ATLAS learningArea / componentOf /
+  // displayOrder). The local DepEd tables remain the fallback for legacy
+  // payloads: older cached responses and registrar-entered prior-school rows.
+export const resolveSF10Areas = (record: {
+    learningAreas?: Array<{ code: string; name: string; order: number; subCodes: string[] }>;
+    subjectGrades?: any[];
+  }) =>
+    Array.isArray(record?.learningAreas) && record.learningAreas.length > 0
+      ? record.learningAreas
+      : buildSF10Areas(record?.subjectGrades ?? []);
+
   // Get display values for a learning area (handles grouped subjects by averaging sub-grades)
 export const getAreaDisplayValues = (area: { code: string; subCodes: string[] }, subjectGrades: any[]) => {
     // For non-grouped subjects (single subCode), match by subCode list

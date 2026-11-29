@@ -18,6 +18,7 @@ import {
   subjectCanonicalKey,
 } from '../routes/registrar/helpers';
 import { computeDisplayName } from './subjectDisplay';
+import { buildSf10LearningAreas, resolveSf10Area } from './subjectDisplay';
 import { mergeExternalRecords } from './externalRecordMerge';
 
 export interface Sf10Response {
@@ -262,6 +263,10 @@ export async function buildSf10Records(studentId: string): Promise<Sf10Response 
           rotationTermGroupId: ca.subject.rotationTermGroupId ?? null,
           rotationTermRank: ca.subject.rotationTermRank ?? null,
           rotationOutputLabel: ca.subject.rotationOutputLabel ?? null,
+          learningAreaCode: ca.subject.learningAreaCode ?? null,
+          learningAreaLabel: ca.subject.learningAreaLabel ?? null,
+          componentOf: ca.subject.componentOf ?? null,
+          displayOrder: ca.subject.displayOrder ?? null,
         };
       }
     });
@@ -301,6 +306,10 @@ export async function buildSf10Records(studentId: string): Promise<Sf10Response 
         rotationTermGroupId: grade.classAssignment.subject.rotationTermGroupId ?? null,
         rotationTermRank: grade.classAssignment.subject.rotationTermRank ?? null,
         rotationOutputLabel: grade.classAssignment.subject.rotationOutputLabel ?? null,
+        learningAreaCode: grade.classAssignment.subject.learningAreaCode ?? null,
+        learningAreaLabel: grade.classAssignment.subject.learningAreaLabel ?? null,
+        componentOf: grade.classAssignment.subject.componentOf ?? null,
+        displayOrder: grade.classAssignment.subject.displayOrder ?? null,
       };
     }
 
@@ -326,6 +335,10 @@ export async function buildSf10Records(studentId: string): Promise<Sf10Response 
       rotationTermGroupId: (subject as any).rotationTermGroupId ?? null,
       rotationTermRank: (subject as any).rotationTermRank ?? null,
       rotationOutputLabel: (subject as any).rotationOutputLabel ?? null,
+      learningAreaCode: (subject as any).learningAreaCode ?? null,
+      learningAreaLabel: (subject as any).learningAreaLabel ?? null,
+      componentOf: (subject as any).componentOf ?? null,
+      displayOrder: (subject as any).displayOrder ?? null,
     }));
 
     const merged = mergeRotationSubjects(rotationInputs);
@@ -337,6 +350,7 @@ export async function buildSf10Records(studentId: string): Promise<Sf10Response 
         const finalGrade = terms.length > 0
           ? Math.round(terms.reduce((a: number, b: number) => a + b, 0) / terms.length)
           : null;
+        const area = resolveSf10Area(row);
         return {
           subjectCode: row.subjectCode,
           subjectName: row.subjectName,
@@ -344,7 +358,15 @@ export async function buildSf10Records(studentId: string): Promise<Sf10Response 
           T2: row.T2,
           T3: row.T3,
           final: finalGrade,
-          remarks: finalGrade ? (finalGrade >= PASSING_GRADE ? "Passed" : "Failed") : null
+          remarks: finalGrade ? (finalGrade >= PASSING_GRADE ? "Passed" : "Failed") : null,
+          learningAreaCode: row.learningAreaCode ?? null,
+          learningAreaLabel: row.learningAreaLabel ?? null,
+          componentOf: row.componentOf ?? null,
+          displayOrder: row.displayOrder ?? null,
+          sf10AreaCode: area.code,
+          sf10AreaName: area.name,
+          sf10AreaOrder: area.order,
+          sf10AreaSource: area.source,
         };
       });
 
@@ -454,7 +476,15 @@ export async function buildSf10Records(studentId: string): Promise<Sf10Response 
       })),
     }));
 
-  const schoolRecords = mergeExternalRecords(localSchoolRecords, externalRecordsForSf10);
+  const schoolRecords = mergeExternalRecords(localSchoolRecords, externalRecordsForSf10).map(
+    (record) => ({
+      ...record,
+      // Additive: SF10 rows resolved from ATLAS learning-area metadata, with the
+      // hardcoded DepEd tables as fallback. Computed after the merge so
+      // registrar-entered prior-school subjects are included.
+      learningAreas: buildSf10LearningAreas(record.subjectGrades ?? []),
+    }),
+  );
 
   // Certification block: use snapshot of student's most recent year in the record
   const sortedLabels = schoolRecords.map((r: any) => r.schoolYear).sort();

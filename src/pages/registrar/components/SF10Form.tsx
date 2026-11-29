@@ -1,6 +1,6 @@
 import type { SF10Data } from "@/lib/api";
 import { formatGradeLevel, formatISODate } from "./formUtils";
-import { buildSF10Areas, getAreaDisplayValues } from "./sf10Utils";
+import { getAreaDisplayValues, resolveSF10Areas } from "./sf10Utils";
 
 function ChecklistMark({ checked }: { checked?: boolean | null }) {
   return (
@@ -237,7 +237,7 @@ export default function SF10Form({ data, schoolName, highlightArea, highlightSec
               </tr>
             </thead>
             <tbody>
-              {buildSF10Areas(record.subjectGrades).map((area, idx) => {
+              {resolveSF10Areas(record).map((area, idx) => {
                 // Get display values (handles grouped subjects by averaging)
                 const vals = getAreaDisplayValues(area, record.subjectGrades);
 

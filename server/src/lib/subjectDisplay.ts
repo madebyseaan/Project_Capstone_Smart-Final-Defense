@@ -73,6 +73,116 @@ export function isDepedAreaCode(code: string): boolean {
   return Boolean(group && DEPED_AREA_NAMES[group]);
 }
 
+/** One subject row as it reaches the SF10 builder (live or merged). */
+export interface Sf10AreaSubjectInput {
+  subjectCode?: string | null;
+  subjectName?: string | null;
+  learningAreaCode?: string | null;
+  learningAreaLabel?: string | null;
+  componentOf?: string | null;
+  displayOrder?: number | null;
+}
+
+export interface ResolvedSf10Area {
+  /** Grouping key for the SF10 row. */
+  code: string;
+  /** Display label for the SF10 row. */
+  name: string;
+  /** Sort order (lower first). */
+  order: number;
+  /** Whether ATLAS metadata decided the row, or the fallback table did. */
+  source: "ATLAS" | "FALLBACK";
+}
+
+export interface Sf10LearningArea extends ResolvedSf10Area {
+  /** Raw subject base codes that fold into this row. */
+  subCodes: string[];
+}
+
+function nameFallbackKey(name?: string | null): string {
+  return String(name ?? "").toUpperCase().replace(/[^A-Z]/g, "");
+}
+
+/**
+ * Resolve one subject to its SF10 row.
+ *
+ * Preference order (ATLAS contract first, hardcoded tables only as fallback):
+ *   grouping  componentOf → learningAreaCode → SF10_GROUP_MAP → base code
+ *   label     learningAreaLabel → DEPED_AREA_NAMES[group/base/parent] → name
+ *   order     displayOrder → DEPED_AREA_ORDER[group/base/parent] → 99
+ */
+export function resolveSf10Area(subject: Sf10AreaSubjectInput): ResolvedSf10Area {
+  const base = baseSubjectCode(subject.subjectCode ?? "") || nameFallbackKey(subject.subjectName);
+  const component = baseSubjectCode(subject.componentOf ?? "");
+  const atlasArea = baseSubjectCode(subject.learningAreaCode ?? "");
+  const mappedGroup = SF10_GROUP_MAP[base] ?? "";
+  const group = component || atlasArea || mappedGroup || base;
+  const parentOrder =
+    DEPED_AREA_ORDER[group] ??
+    DEPED_AREA_ORDER[base] ??
+    (mappedGroup ? DEPED_AREA_ORDER[mappedGroup] : undefined) ??
+    99;
+
+  const hasDisplayOrder =
+    typeof subject.displayOrder === "number" && Number.isFinite(subject.displayOrder);
+  const order = hasDisplayOrder ? (subject.displayOrder as number) : parentOrder;
+
+  const label = subject.learningAreaLabel?.trim();
+  const name =
+    label ||
+    DEPED_AREA_NAMES[group] ||
+    DEPED_AREA_NAMES[base] ||
+    (mappedGroup ? DEPED_AREA_NAMES[mappedGroup] : undefined) ||
+    String(subject.subjectName ?? "").replace(/\s*\d+$/, "").trim() ||
+    group;
+
+  const source: ResolvedSf10Area["source"] =
+    label || component || atlasArea || hasDisplayOrder ? "ATLAS" : "FALLBACK";
+
+  return { code: group, name, order, source };
+}
+
+/**
+ * Build the SF10 learning-area rows for one school record.
+ *
+ * Components that share a group (e.g. MUSIC/ARTS under componentOf "MAPEH")
+ * fold into one row. Rows keep the earliest ATLAS order seen for the group so
+ * a component's local displayOrder cannot push the parent row down the form.
+ */
+export function buildSf10LearningAreas(
+  subjects: Sf10AreaSubjectInput[],
+): Sf10LearningArea[] {
+  const areas = new Map<string, Sf10LearningArea>();
+
+  for (const subject of subjects) {
+    const resolved = resolveSf10Area(subject);
+    const rawCode = baseSubjectCode(subject.subjectCode ?? "") || nameFallbackKey(subject.subjectName);
+    const existing = areas.get(resolved.code);
+
+    if (!existing) {
+      areas.set(resolved.code, {
+        code: resolved.code,
+        name: resolved.name,
+        order: resolved.order,
+        source: resolved.source,
+        subCodes: rawCode ? [rawCode] : [],
+      });
+      continue;
+    }
+
+    if (rawCode && !existing.subCodes.includes(rawCode)) existing.subCodes.push(rawCode);
+    existing.order = Math.min(existing.order, resolved.order);
+    if (resolved.source === "ATLAS" && resolved.name) {
+      existing.name = resolved.name;
+      existing.source = "ATLAS";
+    }
+  }
+
+  return Array.from(areas.values()).sort(
+    (a, b) => a.order - b.order || a.name.localeCompare(b.name),
+  );
+}
+
 // Grade-qualified canonical name for internal lists (remedial tracker, certificates):
 // "Science" + GRADE_7 → "Science 7", "TLE" + GRADE_8 → "TLE 8".
 export function computeGradeQualifiedName(

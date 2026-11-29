@@ -219,7 +219,7 @@ curriculum.
 |---|---|---|---|
 | Grading Config card subjects | Subject names on the four cards | Duplicates / missing subjects | Done — data-driven, Core/MAPEH/TLE always visible |
 | Subject code → type | `inferSubjectTypeFromCode` prefixes (`SPA_`, `SPS_`, `STE_`, `TLE_`, `MAPEH`, etc.) | New codes silently become CORE | Fallback only; retire after ATLAS mode |
-| SF10 area names/order | `DEPED_AREA_NAMES`, `DEPED_AREA_ORDER`, `SF10_GROUP_MAP` in `sf10Utils.ts` and `subjectDisplay.ts` | New learning areas need code changes | Next: use ATLAS `learningArea` |
+| SF10 area names/order | `DEPED_AREA_NAMES`, `DEPED_AREA_ORDER`, `SF10_GROUP_MAP` in `sf10Utils.ts` and `subjectDisplay.ts` | New learning areas need code changes | Done for reads — SF10 prefers ATLAS `learningArea` / `componentOf` / `displayOrder`; both maps kept as fallback |
 | Transmutation table | 41 rows in `grading.ts` reset | Cannot represent two policies per year | Policy profiles |
 | Descriptors | `GRADE_DESCRIPTORS` in `gradeMath.ts`, `ecrExport.ts`, teacher pages | Same bands copied in several files; can drift | Policy profiles |
 | Default weights | `DEPED_DEFAULT_GRADING_CONFIGS`, `DEFAULT_GRADING_PROFILES`, `GENERIC_FALLBACK_WEIGHTS` | Acceptable as seeds/fallbacks | Keep, but DB remains source |

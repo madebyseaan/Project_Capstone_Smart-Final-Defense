@@ -33,6 +33,10 @@ export interface SubjectTermInput {
   rotationTermGroupId?: string | null;
   rotationTermRank?: number | null;
   rotationOutputLabel?: string | null;
+  learningAreaCode?: string | null;
+  learningAreaLabel?: string | null;
+  componentOf?: string | null;
+  displayOrder?: number | null;
   displayName?: string | null;
 }
 
@@ -107,6 +111,10 @@ export function mergeRotationSubjects(inputs: SubjectTermInput[]): SubjectTermIn
       T2: terms.T2,
       T3: terms.T3,
       rotationTermGroupId: groupId,
+      learningAreaCode: representative.learningAreaCode ?? null,
+      learningAreaLabel: representative.learningAreaLabel ?? null,
+      componentOf: representative.componentOf ?? null,
+      displayOrder: representative.displayOrder ?? null,
       displayName: representative.rotationOutputLabel
         ? DEPED_AREA_NAMES[representative.rotationOutputLabel.toUpperCase()] ?? null
         : representative.displayName ?? null,

@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dash } from "@/components/data-table/Dash";
 import type { SF10Data } from "@/lib/api";
 import { formatGradeLevel } from "./formUtils";
-import { buildSF10Areas, getAreaDisplayValues } from "./sf10Utils";
+import { getAreaDisplayValues, resolveSF10Areas } from "./sf10Utils";
 
 interface SF10InspectorProps {
   data: SF10Data;
@@ -53,7 +53,7 @@ export default function SF10Inspector({ data, highlightArea, onHighlight, onClos
         </div>
 
         {data.schoolRecords.map((record, recordIndex) => {
-          const areas = buildSF10Areas(record.subjectGrades);
+          const areas = resolveSF10Areas(record);
           return (
             <div key={recordIndex} className="rounded-xl border border-border overflow-hidden">
               <div className="px-3 py-2 bg-muted/40 border-b border-border flex items-center justify-between gap-2">
