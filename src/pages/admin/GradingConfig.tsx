@@ -173,7 +173,7 @@ function GroupCard({
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <h3 className="text-base font-semibold text-foreground">{meta.label}</h3>
+              <h3 className="!text-base font-semibold text-foreground">{meta.label}</h3>
               {saved ? (
                 <span className="inline-flex items-center gap-1 text-xs font-medium text-primary">
                   <CheckCircle2 className="h-3 w-3" />
@@ -186,7 +186,7 @@ function GroupCard({
         </div>
         <div className="shrink-0 text-right">
           <p className="text-sm font-semibold text-foreground">
-            {config.usageCount ?? config.subjects?.length ?? 0}
+            {config.usageCount ?? config.subjects?.length ?? 0} subjects
           </p>
           <p className="text-xs text-muted-foreground">
             {config.isDepEdDefault ? "DepEd default" : "Custom"}
@@ -234,14 +234,14 @@ function GroupCard({
         <div>
           <div className="flex h-2.5 overflow-hidden rounded-full bg-muted">
             <div
-              className="transition-all duration-300"
+              className="border-r-2 border-card transition-all duration-300"
               style={{
                 width: `${Math.max(0, config.writtenWorkWeight)}%`,
                 backgroundColor: colors.primary,
               }}
             />
             <div
-              className="transition-all duration-300"
+              className="border-r-2 border-card transition-all duration-300"
               style={{
                 width: `${Math.max(0, config.performanceTaskWeight)}%`,
                 backgroundColor: colors.secondary,
@@ -524,7 +524,7 @@ export default function GradingConfig() {
             <Info className="h-4 w-4" />
           </div>
           <div className="space-y-2">
-            <h2 className="text-sm font-semibold text-foreground">
+            <h2 className="!text-sm font-semibold text-foreground">
               Two DepEd groups, separate editable cards
             </h2>
             <div className="space-y-1.5 text-sm">
@@ -572,7 +572,7 @@ export default function GradingConfig() {
 
       <section className="space-y-3">
         <div className="flex items-baseline justify-between gap-3">
-          <h2 className="text-sm font-semibold text-foreground">Active groups</h2>
+          <h2 className="!text-sm font-semibold text-foreground">Active groups</h2>
           <span className="text-xs text-muted-foreground">
             {activeConfigs.length} group{activeConfigs.length === 1 ? "" : "s"} in use
           </span>
@@ -610,7 +610,7 @@ export default function GradingConfig() {
 
       <section className="space-y-3">
         <div className="flex items-baseline justify-between gap-3">
-          <h2 className="text-sm font-semibold text-foreground">Legacy</h2>
+          <h2 className="!text-sm font-semibold text-foreground">Legacy</h2>
           <span className="text-xs text-muted-foreground">Old curriculum only</span>
         </div>
         {legacyConfig && legacyUsage > 0 ? (
