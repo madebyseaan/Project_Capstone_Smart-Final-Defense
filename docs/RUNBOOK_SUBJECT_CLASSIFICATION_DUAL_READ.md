@@ -48,6 +48,19 @@ Complete all items before setting `DUAL`.
       `RECLASSIFICATION_PENDING`, `UNKNOWN_PROFILE`, `MISSING_CLASSIFICATION`, and
       `SPECIAL_PROGRAM_CONFIRMATION` items, or explicitly accept the remaining
       fallbacks.
+- [ ] **Pre-dual-read audit run and reviewed.** Run the read-only audit for the
+      active school year before switching the mode:
+      ```bash
+      cd server
+      pnpm exec ts-node prisma/audit-subject-classification.ts --school-year 2026-2027
+      ```
+      Review the counts, active-year coverage, subjects without an effective
+      profile, program mismatches, and `SPFL_*`/`SPJ_*`/`SPR_*` codes. Save the
+      JSON form for the rollout record:
+      ```bash
+      pnpm exec ts-node prisma/audit-subject-classification.ts \
+        --school-year 2026-2027 --json > audit-subject-classification.json
+      ```
 - [ ] **SPA/SPS/STE school sign-off.** The `MAPEH_2026`/`CORE_2026` assignments for
       special programs are supplementary school policy under DO 015. The school
       head/division must confirm them before they are treated as policy.
@@ -233,6 +246,10 @@ pm2 restart smart-api --update-env
 cd server
 pnpm exec ts-node prisma/backfill-subject-classification.ts --dry-run
 pnpm exec ts-node prisma/backfill-subject-classification.ts --apply
+
+# Pre-dual-read audit (read-only)
+pnpm exec ts-node prisma/audit-subject-classification.ts --school-year 2026-2027
+pnpm exec ts-node prisma/audit-subject-classification.ts --school-year 2026-2027 --json
 
 # Mismatch logs
 pm2 logs smart-api --lines 500 | grep "DUAL weight mismatch"
