@@ -92,15 +92,29 @@ Finish and commit H1 before starting anything else.
 - Backend returns `usageCount` and the actual subject list per type.
 - Core shows `CORE` subjects, including Math/Science if that is their type.
 - MAPEH shows `MAPEH`; TLE shows `TLE`.
+- **Core, MAPEH, and TLE are always visible.** If usage is zero, show a
+  “No active classes” badge and keep the inputs editable.
 - Math & Science appears only if old subjects use `MATH_SCIENCE`.
-- Hide a card only when usage is zero.
+- Hide only the legacy Math & Science card when usage is zero.
 - Remove hardcoded subject chips.
 
 **Acceptance:**
 - No duplicate subject appears.
 - No subject disappears.
+- TLE remains visible even with zero active-year subjects.
 - No weight or grade change.
 - Manual checklist passes.
+
+### H1.1 — Keep Core, MAPEH, TLE always visible (P0, amendment)
+
+The first H1 pass hides any group with zero active-year usage. That hides TLE in the
+current test DB and leaves only two cards. Amend H1:
+
+- Always render Core, MAPEH, and TLE.
+- If a group has zero active-year subjects, show a muted “No active classes yet” badge
+  and keep its weight inputs editable.
+- Hide only the legacy Math & Science card when its usage is zero.
+- Update the API/UI tests and the manual checklist.
 
 ---
 
@@ -498,8 +512,9 @@ Password: DepEdSY2026!
 Check these pages:
 
 1. `/admin/grading` — Grading Config
-   - Core, MAPEH, TLE show actual subjects from the database.
-   - Math/Science appear under Core if their type is `CORE`.
+   - Core, MAPEH, and TLE cards are always visible, even with 0 active classes.
+   - Zero-usage groups show a muted “No active classes” state; inputs stay editable.
+   - Core shows Math/Science if their type is `CORE`.
    - Math & Science card is hidden when usage is 0.
    - No subject appears twice.
    - No hardcoded-card regression.

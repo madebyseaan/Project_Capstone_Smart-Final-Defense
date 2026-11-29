@@ -156,7 +156,9 @@ This is the AIMS discussion. The direction is right; the formula is not the engi
       Each card must show the subjects whose actual `Subject.type` matches that group.
 - [ ] Show Math and Science under **Core** if their type is `CORE`.
       Do not remove them from Core just because a separate legacy group exists.
-- [ ] Hide a group card only when **no subject uses that type**.
+- [ ] Keep Core, MAPEH, and TLE cards **always visible**; show “No active classes”
+      when usage is zero.
+- [ ] Hide only the legacy **Math & Science** card when no subject uses that type.
 - [ ] Show the legacy **Math & Science** card only when old subjects actually use it.
 - [ ] Add a note that Math & Science is a legacy group.
 - [ ] After a full data audit, remove the `MATH_SCIENCE` type properly:
