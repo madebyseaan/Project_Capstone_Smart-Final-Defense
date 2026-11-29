@@ -21,6 +21,11 @@ import {
 import { createAuditLog } from "./audit";
 import { logger } from "./logger";
 import {
+  HIGHER_PRIORITY_REVIEW_REASONS,
+  PROGRAM_MISMATCH_REASON,
+  isProgramMismatch,
+} from "./subjectClassificationRules";
+import {
   atlasSubjectSchema,
   atlasSubjectsEnvelopeSchema,
   type AtlasSubjectPayload,
@@ -47,6 +52,7 @@ export interface AtlasClassificationSyncSummary {
   needsReview: number;
   reclassificationPending: number;
   adminOverrideConflicts: number;
+  programMismatch: number;
 }
 
 export interface ApplyClassificationOptions {
@@ -88,6 +94,7 @@ function baseSummary(
     needsReview: 0,
     reclassificationPending: 0,
     adminOverrideConflicts: 0,
+    programMismatch: 0,
   };
 }
 
@@ -144,6 +151,7 @@ function planSubjectUpdate(
     isSpecialProgram: boolean;
     profileKeys: Set<string>;
     hasGrades: boolean;
+    programMismatch: boolean;
     now: Date;
     rawPayload: unknown;
   },
@@ -205,6 +213,16 @@ function planSubjectUpdate(
   if (isSpecialProgram && !needsReview) {
     needsReview = true;
     reason = "MISSING_CLASSIFICATION";
+  }
+
+  // C5: a section outside the declared program list is a review flag, never a
+  // block. Higher-priority classification reasons are preserved.
+  if (
+    context.programMismatch &&
+    !(reason !== null && HIGHER_PRIORITY_REVIEW_REASONS.has(reason))
+  ) {
+    needsReview = true;
+    reason = PROGRAM_MISMATCH_REASON;
   }
 
   const data: Prisma.SubjectUpdateInput = {};
@@ -370,6 +388,20 @@ export async function applyAtlasSubjectClassification(
     }
   }
 
+  // C5: active-year section programs per subject, for program mismatch checks.
+  const sectionProgramsBySubject = new Map<string, Set<string>>();
+  if (targetSubjectIds.size > 0) {
+    const activeAssignments = await db.classAssignment.findMany({
+      where: { subjectId: { in: [...targetSubjectIds] }, schoolYear: options.schoolYear },
+      select: { subjectId: true, section: { select: { program: true } } },
+    });
+    for (const row of activeAssignments) {
+      const programs = sectionProgramsBySubject.get(row.subjectId) ?? new Set<string>();
+      programs.add(row.section.program);
+      sectionProgramsBySubject.set(row.subjectId, programs);
+    }
+  }
+
   for (const entry of parsedSubjects) {
     const payloadSubject = entry.payload;
     const targets = resolveTargetSubjects(payloadSubject.code, byCode);
@@ -383,12 +415,21 @@ export async function applyAtlasSubjectClassification(
     const isActive = payloadSubject.isActive !== false;
 
     for (const target of targets) {
+      const effectiveProgramCodes = isRotatingScience
+        ? []
+        : (payloadSubject.programCodes ?? target.programCodes);
       const plan = planSubjectUpdate(target, payloadSubject, {
         isActive,
         isRotatingScience,
         isSpecialProgram,
         profileKeys,
         hasGrades: (gradeCountBySubject.get(target.id) ?? 0) > 0,
+        programMismatch:
+          target.retiredAt == null &&
+          isProgramMismatch(
+            effectiveProgramCodes,
+            sectionProgramsBySubject.get(target.id) ?? [],
+          ),
         now,
         rawPayload: entry.raw,
       });
@@ -402,6 +443,7 @@ export async function applyAtlasSubjectClassification(
       if (plan.reason === "MISSING_CLASSIFICATION") summary.missingClassification += 1;
       if (plan.reason === "RECLASSIFICATION_PENDING") summary.reclassificationPending += 1;
       if (plan.reason === "ADMIN_OVERRIDE") summary.adminOverrideConflicts += 1;
+      if (plan.reason === PROGRAM_MISMATCH_REASON) summary.programMismatch += 1;
       if (plan.needsReview) summary.needsReview += 1;
 
       const severe =
