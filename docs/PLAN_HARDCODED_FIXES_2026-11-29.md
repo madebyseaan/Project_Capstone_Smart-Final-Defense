@@ -375,6 +375,14 @@ Read:
 - docs/CHECKLIST_GRADING_AND_CLASSIFICATION.md
 - docs/GRADING_POLICY_PROFILES_PLAN.md (for H9 only)
 
+Load these skills before UI work:
+- design-system
+- ui-design
+- frontend-design
+- accessibility
+- doesntbreak
+- vercel-react-best-practices
+
 The user is AFK. You are authorized to run autonomously through H1, H2, H3, and H7.
 Do not wait for confirmation unless a step is destructive, changes historical grades, or
 needs a policy decision.
@@ -385,7 +393,8 @@ progress. Finish and commit H1 before starting another track.
 Then do H2, H3, and H7 only. Stop after H7 and report.
 
 For every task, run the AFK protocol in §11: baseline, implementation, tests,
-anti-regression, Playwright checks, PM2 log checks, database safety, evidence, commit.
+anti-regression, Playwright checks, UI drift guardrails, PM2 log checks, database
+safety, evidence, commit.
 
 Rules:
 - No grade/weight/formula changes.
@@ -396,9 +405,10 @@ Rules:
 - Do not start H4/H5/H6/H9/H10.
 - Do not change SUBJECT_CLASSIFICATION_MODE.
 - Use pnpm. Keep files under 1000 lines.
+- Reuse the existing design system. Do not invent a new visual style.
 
-Report: commits, files, behavior changed, tests run, Playwright results, PM2 log
-results, database safety results, evidence paths, rollback.
+Report: commits, files, behavior changed, tests run, Playwright results, UI drift
+results, PM2 log results, database safety results, evidence paths, rollback.
 ```
 
 ---
@@ -529,6 +539,59 @@ Screenshots:
 - Do not commit large screenshots.
 - Include the paths in the report.
 
+### 11.3.1 UI drift guardrails
+
+Load and follow the repo skills before touching UI:
+
+- `design-system`
+- `ui-design`
+- `frontend-design`
+- `accessibility`
+- `doesntbreak`
+- `vercel-react-best-practices`
+
+Read `AGENTS.md` → Design System. Reuse the existing patterns; do not invent a new
+visual language.
+
+Rules:
+
+- Use `PageHeader` for the page header.
+- Use `Card`, `Badge`, `Button`, `DataTable`, `AppModal`, `ConfirmDialog` where they fit.
+- Use semantic tokens only:
+  - `text-foreground`, `text-muted-foreground`, `bg-card`, `bg-muted`, `border-border`,
+    `text-primary`, `bg-primary`, `text-destructive`.
+- Do not use `text-gray-*`, `text-slate-*`, `text-zinc-*`, `bg-blue-*`, or inline colors.
+- Do not use `font-black` or `font-light`.
+- Page root: `space-y-6`.
+- Match the existing Grading Profiles and Subject Classification page rhythm.
+- Do not change unrelated pages.
+- Do not fork shared components; extend them or add a small local component.
+- If a new shared pattern is needed, stop and report instead of inventing one.
+
+UI drift checks:
+
+1. Capture before/after screenshots at:
+   - 1366×768 desktop
+   - 390×844 mobile
+2. Compare:
+   - Header, spacing, card radius, borders, badges, buttons.
+   - No overlapping or squished cards.
+   - No text clipping.
+   - Inputs and buttons remain tappable (at least ~40px high).
+   - No horizontal scroll:
+     `document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1`
+3. Dark mode:
+   - Use Playwright `emulateMedia({ colorScheme: "dark" })`.
+   - Text remains readable; no white-on-white or black-on-black.
+4. After H1 is committed, capture the **new baseline** for the four admin pages.
+   H2/H3/H7 must not visually drift from that baseline except for their intended change.
+5. For H1, list every intentional visual change in the report.
+
+Screenshots go under the evidence directory, not the repo.
+
+If the page looks different from the rest of the admin portal, fix it before
+committing.
+
 ### 11.4 Database safety / anti-regression
 
 For H1, H2, H3, H7 there must be **zero grade writes**.
@@ -598,6 +661,8 @@ A task is done only when all are true:
 - [ ] `pnpm run verify` passes.
 - [ ] No new PM2 errors.
 - [ ] Playwright pages load with no new console errors.
+- [ ] UI drift guardrails pass: existing design system, no banned colors, no horizontal scroll,
+      no text clipping, dark mode readable.
 - [ ] No grade or historical data changed.
 - [ ] No duplicate/missing subjects on Grading Config.
 - [ ] Task committed separately.
