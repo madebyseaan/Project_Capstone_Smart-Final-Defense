@@ -152,8 +152,12 @@ This is the AIMS discussion. The direction is right; the formula is not the engi
 
 ## 7. Cleanup — later, not during rollover/dual-read
 
-- [ ] Hide the empty **Math & Science** card in Grading Config.
-- [ ] Remove duplicate Mathematics/Science chips from the Core card.
+- [ ] Make the Grading Config card subject lists **data-driven**, not hardcoded.
+      Each card must show the subjects whose actual `Subject.type` matches that group.
+- [ ] Show Math and Science under **Core** if their type is `CORE`.
+      Do not remove them from Core just because a separate legacy group exists.
+- [ ] Hide a group card only when **no subject uses that type**.
+- [ ] Show the legacy **Math & Science** card only when old subjects actually use it.
 - [ ] Add a note that Math & Science is a legacy group.
 - [ ] After a full data audit, remove the `MATH_SCIENCE` type properly:
       audit, map old rows to `CORE`, migration, code/UI/tests cleanup.
