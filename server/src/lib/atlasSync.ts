@@ -1,4 +1,4 @@
-/**
+﻿/**
  * atlasSync.ts
  *
  * Syncs teaching loads from ATLAS into SMART's DB.
@@ -6,7 +6,7 @@
  * Also callable via POST /api/admin/sync-atlas for manual trigger.
  *
  * What it syncs:
- *  - ClassAssignments (teacher → subject → section) from ATLAS faculty-assignments
+ *  - ClassAssignments (teacher â†’ subject â†’ section) from ATLAS faculty-assignments
  *
  * What it does NOT sync (separate concern):
  *  - Students/Enrollments from EnrollPro (enrollment opens June 1)
@@ -41,6 +41,7 @@ import {
 } from './atlasUtils';
 import { computeDisplayName } from './subjectDisplay';
 import { applyAtlasCovers, syncCoverPeriods, type CoverApplyEntry } from './atlasCover';
+import { recordDeparture } from './departure';
 import { validateRotationMetadata } from './rotationMetadata';
 import {
   applyAtlasSubjectClassification,
@@ -101,7 +102,7 @@ export function getAtlasTeachingLoadHealth() {
 
 /**
  * Record a failed effective-load fetch. Escalates to a CRITICAL audit entry on
- * the 2nd consecutive failure — the admin-visible signal that teachers are
+ * the 2nd consecutive failure â€” the admin-visible signal that teachers are
  * losing class lists (the old code only logged a warning).
  */
 function markTeachingLoadFailure(
@@ -221,18 +222,18 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
 
     // Partial-rollover guard: ATLAS mirrors EnrollPro's numeric year id, so a
     // mismatch means one side has rolled and the other has not. Applying now
-    // would file next year's load under the wrong label — fail closed instead.
+    // would file next year's load under the wrong label â€” fail closed instead.
     const assertYearAlignment = (atlasId: number): void => {
       if (atlasId === enrollProSchoolYearId) return;
       const message =
-        `ATLAS active year ${atlasId} ≠ EnrollPro active year ${enrollProSchoolYearId} — ` +
+        `ATLAS active year ${atlasId} â‰  EnrollPro active year ${enrollProSchoolYearId} â€” ` +
         `partial rollover; teaching load not applied`;
       markTeachingLoadFailure('MISMATCH', atlasId, atlasYearSource, message);
       throw new Error(message);
     };
     assertYearAlignment(atlasSchoolYearId);
 
-    // Label ↔ id consistency: the SMART label already has an EnrollPro numeric id
+    // Label â†” id consistency: the SMART label already has an EnrollPro numeric id
     // in SchoolYear.externalId. If they disagree, a stale env/local fallback is in
     // play (e.g. EnrollPro offline mid-rollover) and writes would be mislabeled.
     const labelRow = await prisma.schoolYear.findUnique({
@@ -242,7 +243,7 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
     if (labelRow?.externalId != null && labelRow.externalId !== enrollProSchoolYearId) {
       const message =
         `School year ${schoolYearLabel} maps to EnrollPro id ${labelRow.externalId}, ` +
-        `but active EnrollPro id resolved to ${enrollProSchoolYearId} — refusing to write mislabeled load`;
+        `but active EnrollPro id resolved to ${enrollProSchoolYearId} â€” refusing to write mislabeled load`;
       markTeachingLoadFailure('MISMATCH', atlasSchoolYearId, atlasYearSource, message);
       throw new Error(message);
     }
@@ -257,7 +258,7 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
     } catch (err: any) {
       const msg = `Faculty fetch failed: ${err.message}`;
       errors.push(msg);
-      logger.warn(`[AtlasSync] ${msg} — continuing with cached/empty faculty`);
+      logger.warn(`[AtlasSync] ${msg} â€” continuing with cached/empty faculty`);
     }
 
     // 2. Build SMART teacher lookups and EnrollPro teacher-id mapping.
@@ -282,6 +283,33 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
     });
     matched = facultyResolution.matched;
     const facultyIndex: AtlasFacultyIndex = facultyResolution.index;
+
+    // Automatic departure from ATLAS employmentStatus. The value list stays narrow
+    // until ATLAS confirms the domain; an unlisted value changes nothing.
+    const DEPARTURE_STATUSES = new Set(["RESIGNED"]);
+    for (const faculty of atlasFaculty) {
+      const status = String(faculty?.employmentStatus ?? "").toUpperCase();
+      if (!DEPARTURE_STATUSES.has(status)) continue;
+      const smartTeacherId = facultyIndex.byAtlasId.get(Number(faculty.id));
+      if (!smartTeacherId) continue;
+      const teacher = await prisma.teacher.findUnique({
+        where: { id: smartTeacherId },
+        include: { user: { select: { departureEffectiveAt: true } } },
+      });
+      if (!teacher || teacher.user.departureEffectiveAt) continue;
+      try {
+        await recordDeparture({
+          teacherId: teacher.id,
+          effectiveDate: new Date(),
+          reason: "RESIGNED",
+          successors: [],
+          actor: { id: "atlas-sync", name: "ATLAS Sync" },
+        });
+        logger.info(`[AtlasSync] Auto-recorded departure for ${teacher.employeeId} (status ${status})`);
+      } catch (departureError: any) {
+        logger.warn(`[AtlasSync] Auto-departure failed for ${teacher.employeeId}: ${departureError.message}`);
+      }
+    }
     const prefetchedActivePayload = facultyResolution.prefetchedActivePayload;
     errors.push(...facultyResolution.errors);
     logger.info(
@@ -290,8 +318,8 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
       `employeeId=${facultyResolution.matchedByEmployeeId}, email=${facultyResolution.matchedByEmail})`,
     );
 
-    // 3.1 Build EnrollPro sectionId → section details map for ATLAS assignments
-    // Contract: scoped sections only — unscoped fallback removed from ownership path.
+    // 3.1 Build EnrollPro sectionId â†’ section details map for ATLAS assignments
+    // Contract: scoped sections only â€” unscoped fallback removed from ownership path.
     // If no scoped sections exist, the effective load rows will be quarantined (no guess).
     let epSectionById = new Map<number, any>();
     try {
@@ -300,7 +328,7 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
 
       if (epSections.length === 0) {
         console.warn(
-          `[AtlasSync] No EnrollPro sections for schoolYearId=${enrollProSchoolYearId} — effective load rows without scoped section match will be quarantined`,
+          `[AtlasSync] No EnrollPro sections for schoolYearId=${enrollProSchoolYearId} â€” effective load rows without scoped section match will be quarantined`,
         );
       } else {
         logger.debug(`[AtlasSync] Loaded ${epSections.length} scoped EnrollPro sections for ownership mapping`);
@@ -309,9 +337,9 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
       errors.push(`EnrollPro sections lookup failed: ${err.message}`);
     }
 
-    // 4. Build subject code → SMART subject map
+    // 4. Build subject code â†’ SMART subject map
     // 4.1 First, fetch complete subject definitions from ATLAS.
-    // IMPORTANT: Do NOT overwrite existing subject names — SMART names are authoritative.
+    // IMPORTANT: Do NOT overwrite existing subject names â€” SMART names are authoritative.
     // Atlas often sends abbreviated names (e.g. "Sci Bio" instead of "Science - Biology").
     // Only create brand-new subjects that don't already exist in any form (raw or grade-suffixed).
     // Rotation metadata (rotationTermGroupId, rotationTermRank, rotationOutputLabel) IS always
@@ -379,7 +407,7 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
         }
 
         if (existingCodes.has(code)) {
-          // Subject already exists — do NOT overwrite its name (SMART names are authoritative)
+          // Subject already exists â€” do NOT overwrite its name (SMART names are authoritative)
           // But DO update rotation fields from Atlas (these are Atlas-authoritative)
           if (rotationTermGroupId) {
             const data = acceptedRotationData(code, rotationData);
@@ -403,7 +431,7 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
           atlasSubj.gradeLevels.length > 0;
         if (hasGradeLevels) continue;
 
-        // Brand new subject — create it with proper display name (not ATLAS abbreviation)
+        // Brand new subject â€” create it with proper display name (not ATLAS abbreviation)
         const properName = resolveSubjectName(code);
         const inferredType = inferSubjectTypeFromCode(code);
         const createRotationData = acceptedRotationData(code, rotationData);
@@ -514,12 +542,12 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
       role: string | null;
     }> = [];
     const desiredAssignmentPairs = new Set<string>();
-    // ALL Atlas-matched teacher IDs (for stale-check scope — not just those with resolved loads)
+    // ALL Atlas-matched teacher IDs (for stale-check scope â€” not just those with resolved loads)
     const allAtlasMatchedTeacherIds = Array.from(facultyIndex.byAtlasId.values());
     let effectiveLoadState: 'EMPTY' | 'POPULATED' | 'UNAVAILABLE' | 'REJECTED' = 'UNAVAILABLE';
     let effectiveAssignmentsCount = 0;
 
-    // Build ATLAS subjectId → code lookup from already-fetched atlasSubjects.
+    // Build ATLAS subjectId â†’ code lookup from already-fetched atlasSubjects.
     // `isActive === false` means the subject was archived in ATLAS; its stale
     // teaching-load rows must not be treated as current ownership.
     const atlasSubjectIdToCode = new Map<number, string>();
@@ -531,7 +559,7 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
         if (s.id && s.code) atlasSubjectIdToCode.set(Number(s.id), normalizeAtlasSubjectCode(s.code));
         if (s.id && s.isActive === false) inactiveAtlasSubjectIds.add(Number(s.id));
       }
-    } catch { /* non-critical — will use ID as fallback */ }
+    } catch { /* non-critical â€” will use ID as fallback */ }
 
     // 5.1 Fetch effective annual teaching load (single call, validated per contract)
     let effectiveResult = await fetchEffectiveTeachingLoad(atlasSchoolYearId);
@@ -544,7 +572,7 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
       const reResolved = await resolveAtlasSchoolYear();
       if (reResolved.id !== atlasSchoolYearId) {
         logger.warn(
-          `[AtlasSync] ATLAS school year ${atlasSchoolYearId} is no longer active — re-resolved to ${reResolved.id} (source=${reResolved.source})`,
+          `[AtlasSync] ATLAS school year ${atlasSchoolYearId} is no longer active â€” re-resolved to ${reResolved.id} (source=${reResolved.source})`,
         );
         atlasSchoolYearId = reResolved.id;
         atlasYearSource = reResolved.source;
@@ -573,7 +601,7 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
       if (effectiveLoad.source.state === 'EMPTY') {
         // Contract: EMPTY is valid current-year truth. No fallback to prior years.
         // All current-year ClassAssignments for Atlas-matched teachers are stale.
-        logger.info('[AtlasSync] Teaching load state is EMPTY — all current-year assignments for Atlas-matched teachers will be archived.');
+        logger.info('[AtlasSync] Teaching load state is EMPTY â€” all current-year assignments for Atlas-matched teachers will be archived.');
       } else {
         // POPULATED: map effective assignments to SMART teacher loads
         let inactiveSubjectLoadRows = 0;
@@ -621,7 +649,7 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
         }
       }
     } else if (effectiveResult.status === 'rejected') {
-      // Contract: fail closed — keep prior scoped version, do not apply current ownership.
+      // Contract: fail closed â€” keep prior scoped version, do not apply current ownership.
       errors.push(`ATLAS payload rejected: ${effectiveResult.reason}`);
       logger.warn(`[AtlasSync] Effective teaching load rejected: ${effectiveResult.reason}`);
       markTeachingLoadFailure('REJECTED', atlasSchoolYearId, atlasYearSource, effectiveResult.reason);
@@ -630,33 +658,33 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
         { id: null, role: 'SYSTEM', firstName: 'Atlas', lastName: 'Sync' },
         'ClassAssignment',
         'SYNC',
-        `ATLAS payload rejected — keeping prior version: ${effectiveResult.reason}`,
+        `ATLAS payload rejected â€” keeping prior version: ${effectiveResult.reason}`,
         undefined,
         AuditSeverity.WARNING,
       ).catch(() => {});
     } else if (effectiveResult.status === 'inactive') {
       // Fail closed: the requested year is no longer ATLAS's active year.
-      const message = `ATLAS school year ${atlasSchoolYearId} is inactive — no ownership applied`;
+      const message = `ATLAS school year ${atlasSchoolYearId} is inactive â€” no ownership applied`;
       errors.push(message);
       logger.warn(`[AtlasSync] ${message} (source=${atlasYearSource})`);
       markTeachingLoadFailure('INACTIVE', atlasSchoolYearId, atlasYearSource, message);
     } else if (effectiveResult.status === 'missing') {
       // Fail closed: the requested year id does not exist in ATLAS (stale env pin).
-      const message = `ATLAS school year ${atlasSchoolYearId} not found in ATLAS — check ATLAS_SCHOOL_YEAR_ID`;
+      const message = `ATLAS school year ${atlasSchoolYearId} not found in ATLAS â€” check ATLAS_SCHOOL_YEAR_ID`;
       errors.push(message);
       logger.warn(`[AtlasSync] ${message} (source=${atlasYearSource})`);
       markTeachingLoadFailure('MISSING', atlasSchoolYearId, atlasYearSource, message);
     } else if (effectiveResult.status === 'auth') {
       // Contract: fail closed on 401/403; surface integration alert
-      errors.push('ATLAS authentication failed (401/403) — token rejected or expired');
-      logger.error('[AtlasSync] ATLAS auth failure — integration alert');
+      errors.push('ATLAS authentication failed (401/403) â€” token rejected or expired');
+      logger.error('[AtlasSync] ATLAS auth failure â€” integration alert');
       markTeachingLoadFailure('AUTH', atlasSchoolYearId, atlasYearSource, 'ATLAS authentication failed (401/403)');
       await createAuditLog(
         AuditAction.UPDATE,
         { id: null, role: 'SYSTEM', firstName: 'Atlas', lastName: 'Sync' },
         'ClassAssignment',
         'SYNC',
-        'ATLAS authentication failed (401/403) — token rejected or expired. No assignment changes applied.',
+        'ATLAS authentication failed (401/403) â€” token rejected or expired. No assignment changes applied.',
         undefined,
         AuditSeverity.CRITICAL,
       ).catch(() => {});
@@ -707,10 +735,10 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
         ) {
           skipUpserts = true;
           logger.info(
-            `[AtlasSync] Version ${settingsRow.atlasAppliedVersion} already applied for scope ${currentScope} — skipping upserts (stale-check still runs)`,
+            `[AtlasSync] Version ${settingsRow.atlasAppliedVersion} already applied for scope ${currentScope} â€” skipping upserts (stale-check still runs)`,
           );
         }
-      } catch { /* non-critical — proceed with upserts */ }
+      } catch { /* non-critical â€” proceed with upserts */ }
     }
 
     for (const load of loads) {
@@ -819,7 +847,7 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
 
       // Fail-closed POPULATED guard (incident 2026-09-10): if ATLAS reported a
       // load but we could not resolve it against EnrollPro sections, the desired
-      // set is untrustworthy — never archive based on it.
+      // set is untrustworthy â€” never archive based on it.
       if (effectiveLoadState === 'POPULATED') {
         const confidence = computeResolutionConfidence({
           state: effectiveLoadState,
@@ -830,7 +858,7 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
         if (!confidence.confident) {
           proceedWithArchive = false;
           logger.warn(
-            `[AtlasSync] Archive skipped — EnrollPro sections unresolvable (fail-closed). ` +
+            `[AtlasSync] Archive skipped â€” EnrollPro sections unresolvable (fail-closed). ` +
             `coverage=${(confidence.coverage * 100).toFixed(1)}% resolved=${loads.length}/${effectiveAssignmentsCount} epSections=${epSectionById.size}`,
           );
           await createAuditLog(
@@ -853,29 +881,29 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
         const seenAt = settingsRow?.atlasEmptyLoadSeenAt;
         const now = new Date();
         if (!seenAt) {
-          // First EMPTY observation — defer archiving
+          // First EMPTY observation â€” defer archiving
           await prisma.systemSettings.update({
             where: { id: 'main' },
             data: { atlasEmptyLoadSeenAt: now },
           });
-          logger.warn('[AtlasSync] EMPTY teaching load — first observation; archiving deferred until confirmed on next cycle.');
+          logger.warn('[AtlasSync] EMPTY teaching load â€” first observation; archiving deferred until confirmed on next cycle.');
           await createAuditLog(
             AuditAction.UPDATE,
             { id: null, role: 'SYSTEM', firstName: 'Atlas', lastName: 'Sync' },
             'SystemSettings',
             'SYNC',
-            'Atlas reports EMPTY teaching load — first observation; archiving deferred until confirmed on next cycle.',
+            'Atlas reports EMPTY teaching load â€” first observation; archiving deferred until confirmed on next cycle.',
             undefined,
             AuditSeverity.WARNING,
           ).catch(() => {});
           proceedWithArchive = false;
         } else if (now.getTime() - seenAt.getTime() < 20 * 60 * 1000) {
-          // Same cycle (within 20 min) — defer
-          logger.warn('[AtlasSync] EMPTY load seen again but within 20 min of first observation — deferring.');
+          // Same cycle (within 20 min) â€” defer
+          logger.warn('[AtlasSync] EMPTY load seen again but within 20 min of first observation â€” deferring.');
           proceedWithArchive = false;
         } else {
-          // Second consecutive EMPTY — proceed, then clear flag
-          logger.info('[AtlasSync] EMPTY load confirmed on second cycle — proceeding with mass-archive.');
+          // Second consecutive EMPTY â€” proceed, then clear flag
+          logger.info('[AtlasSync] EMPTY load confirmed on second cycle â€” proceeding with mass-archive.');
           await prisma.systemSettings.update({
             where: { id: 'main' },
             data: { atlasEmptyLoadSeenAt: null },
@@ -889,7 +917,7 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
         }).catch(() => {});
       }
 
-      // Build subjectId:sectionId → teacherId map from desired pairs for reassignment detection
+      // Build subjectId:sectionId â†’ teacherId map from desired pairs for reassignment detection
       const desiredSubjectSectionToTeacher = new Map<string, string>();
       for (const pair of desiredAssignmentPairs) {
         const [tid, sid, secId] = pair.split(':');
@@ -918,7 +946,7 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
       const archiveIds: string[] = [];
       const reactivateIds: string[] = [];
       let preservedMissingCount = 0;
-      // Map: assignmentId → { isReassignment, successorTeacherId }
+      // Map: assignmentId â†’ { isReassignment, successorTeacherId }
       const archiveMeta = new Map<string, { isReassignment: boolean; successorTeacherId: string | null }>();
 
       for (const assignment of currentAssignments) {
@@ -939,12 +967,12 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
         const shouldBeActive = desiredAssignmentPairs.has(key);
 
         if (shouldBeActive) {
-          // Assignment is in the effective load — reactivate if it was archived
+          // Assignment is in the effective load â€” reactivate if it was archived
           if (!assignment.isActive) {
             reactivateIds.push(assignment.id);
           }
         } else {
-          // Assignment is NOT in the effective load — stale
+          // Assignment is NOT in the effective load â€” stale
           if (!proceedWithArchive) continue;
 
           // Check for reassignment: same subject+section under a different teacher
@@ -974,7 +1002,7 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
       ) {
         const ratio = archiveIds.length / currentAssignments.length;
         logger.warn(
-          `[AtlasSync] Archive aborted — ratio circuit breaker: ${archiveIds.length}/${currentAssignments.length} ` +
+          `[AtlasSync] Archive aborted â€” ratio circuit breaker: ${archiveIds.length}/${currentAssignments.length} ` +
           `(${(ratio * 100).toFixed(1)}% > ${(MAX_ARCHIVE_RATIO * 100).toFixed(0)}%)`,
         );
         await createAuditLog(
@@ -1040,7 +1068,7 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
               },
             });
             const details = archivedAssignments.map(a =>
-              `${a.subject.name} (${a.section.name}) — ${a.teacher.user.firstName} ${a.teacher.user.lastName} [${a.archivedReason}]`
+              `${a.subject.name} (${a.section.name}) â€” ${a.teacher.user.firstName} ${a.teacher.user.lastName} [${a.archivedReason}]`
             ).join('; ');
             await createAuditLog(
               AuditAction.UPDATE,
@@ -1066,7 +1094,7 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
         }
       }
 
-      // Batch reactivation — also clear successorTeacherId on reactivation
+      // Batch reactivation â€” also clear successorTeacherId on reactivation
       if (reactivateIds.length > 0) {
         try {
           await prisma.classAssignment.updateMany({
@@ -1138,9 +1166,9 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
     };
     lastSyncResult = { matched, created, deleted, teachersWithLoads, errors, classification: classificationSummary };
     lastSyncAt = new Date();
-    logger.debug(`[AtlasSync] ✔ Done: matched=${matched}, created=${created}, deleted=${deleted}, teachers=${teachersWithLoads}, errors=${errors.length}`);
+    logger.debug(`[AtlasSync] âœ” Done: matched=${matched}, created=${created}, deleted=${deleted}, teachers=${teachersWithLoads}, errors=${errors.length}`);
   } catch (err: any) {
-    console.error('[AtlasSync] ✗ Sync failed:', err.message);
+    console.error('[AtlasSync] âœ— Sync failed:', err.message);
     errors.push(err.message);
     lastSyncResult = { matched, created, deleted, teachersWithLoads, errors, classification: classificationSummary };
   } finally {
@@ -1162,3 +1190,4 @@ export function getSyncStatus() {
 
 // NOTE: Scheduling is now handled by syncCoordinator.ts.
 // Call runAtlasSync() directly; do not add a scheduler here.
+
