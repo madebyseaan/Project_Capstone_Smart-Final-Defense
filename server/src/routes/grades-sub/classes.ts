@@ -28,6 +28,7 @@ import { checkGradeEditLocks, getGradeLockState, hasApprovedEditRequest } from "
 import { getWriteBlock } from "../../lib/gradeFinalization";
 import { computeExamPS } from "../../lib/examMath";
 import { getGradingModeForSchoolYear } from "../../lib/gradingMode";
+import { toCoverPayload } from "../../lib/atlasCover";
 import { MAX_PT_COLUMNS, MAX_WW_COLUMNS } from "../../lib/assessmentColumns";
 
 export default function registerClasses(router: Router): void {
@@ -99,8 +100,34 @@ export default function registerClasses(router: Router): void {
           })
         );
 
+        // Temporary cover (ATLAS `coveredBy`). Additive: legacy rows get `cover: null`.
+        const coverTeacherIds = [...new Set(
+          filteredClasses
+            .map((c: any) => c.coverTeacherId)
+            .filter((id: unknown): id is string => typeof id === "string" && id.length > 0),
+        )];
+        const coverNameMap = new Map<string, string>();
+        if (coverTeacherIds.length > 0) {
+          const coverTeachers = await prisma.teacher.findMany({
+            where: { id: { in: coverTeacherIds } },
+            include: { user: { select: { firstName: true, lastName: true } } },
+          });
+          for (const t of coverTeachers) {
+            coverNameMap.set(t.id, `${t.user.firstName} ${t.user.lastName}`);
+          }
+        }
+        const classesWithCover = classesWithEffectiveWeights.map((c: any) => ({
+          ...c,
+          cover: toCoverPayload(
+            c.coverTeacherId ?? null,
+            c.coverTeacherId ? coverNameMap.get(c.coverTeacherId) ?? null : null,
+            c.coverFrom ?? null,
+            c.coverUntil ?? null,
+          ),
+        }));
+
         // Resolve successor teacher names for archived classes
-        const archivedWithSuccessor = classesWithEffectiveWeights.filter((c: any) => !c.isActive && c.successorTeacherId);
+        const archivedWithSuccessor = classesWithCover.filter((c: any) => !c.isActive && c.successorTeacherId);
         if (archivedWithSuccessor.length > 0) {
           const sIds = [...new Set(archivedWithSuccessor.map((c: any) => c.successorTeacherId))] as string[];
           const sTeachers = await prisma.teacher.findMany({
@@ -108,14 +135,14 @@ export default function registerClasses(router: Router): void {
             include: { user: { select: { firstName: true, lastName: true } } },
           });
           const sMap = new Map(sTeachers.map(t => [t.id, `${t.user.firstName} ${t.user.lastName}`]));
-          for (const c of classesWithEffectiveWeights) {
+          for (const c of classesWithCover) {
             if (c.successorTeacherId) {
               (c as any).successorTeacherName = sMap.get(c.successorTeacherId) ?? null;
             }
           }
         }
 
-        res.json(classesWithEffectiveWeights);
+        res.json(classesWithCover);
       } catch (error) {
         logger.error("Error fetching classes:", error);
         res.status(500).json({ message: "Internal server error" });
@@ -166,6 +193,21 @@ export default function registerClasses(router: Router): void {
             include: { user: { select: { firstName: true, lastName: true } } },
           });
           if (successor) successorTeacherName = `${successor.user.firstName} ${successor.user.lastName}`;
+        }
+
+        // Resolve cover teacher name (temporary ATLAS cover; additive field)
+        let cover = null;
+        if ((classAssignment as any).coverTeacherId) {
+          const coverTeacher = await prisma.teacher.findUnique({
+            where: { id: (classAssignment as any).coverTeacherId },
+            include: { user: { select: { firstName: true, lastName: true } } },
+          });
+          cover = toCoverPayload(
+            (classAssignment as any).coverTeacherId,
+            coverTeacher ? `${coverTeacher.user.firstName} ${coverTeacher.user.lastName}` : null,
+            (classAssignment as any).coverFrom ?? null,
+            (classAssignment as any).coverUntil ?? null,
+          );
         }
 
         const enrollments = await prisma.enrollment.findMany({
@@ -331,6 +373,7 @@ export default function registerClasses(router: Router): void {
           inheritedGrades,
           inheritedFromTeachers,
           successorTeacherName,
+          cover,
           rotationSiblings,
         });
       } catch (error) {
