@@ -40,6 +40,13 @@ operator explicitly opts in.
 After a school year is rolled over, every assignment in it becomes `isActive = false`,
 so both tools skip it by default. The grades EnrollPro reads stay in place.
 
+This rule exists because of **INC-2026-11-26-01** (Grade 9 ROSE, Applied Chemistry 9).
+There, Clear Grades deleted the grades attached to an archived, successor-less
+assignment, and Seed Scores only repopulated active ones — so the subject came back to
+EnrollPro as `NG` with null ratings. The guard above closes that exact path: an archived
+assignment is now preserved by default, and the operator is shown every class that still
+holds grades before anything is deleted.
+
 ### 2.2 Unknown keys — safe, additive
 
 There is no `.strict()` object in `server/src/schemas/atlas.ts` or
