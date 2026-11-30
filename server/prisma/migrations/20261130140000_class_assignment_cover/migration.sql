@@ -1,4 +1,4 @@
-﻿-- Temporary cover state from ATLAS `coveredBy` (plan: teacher cover visibility, Phase 1A).
+-- Temporary cover state from ATLAS `coveredBy` (plan: teacher cover visibility, Phase 1A).
 -- Additive + nullable: leaving these in place is safe, and dropping them loses only
 -- derived state (never grades, locks, or archives).
 
