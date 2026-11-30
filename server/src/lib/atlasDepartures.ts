@@ -164,9 +164,21 @@ export function normalizeDepartures(raw: unknown): { normalized: NormalizedDepar
   raw.forEach((entry, index) => {
     const result = normalizeDeparture(entry);
     if (result.ok) normalized.push(result.value);
-    else skipped.push(`departures[${index}]: ${result.reason}`);
+    // Include the raw entry: the first real payload that does not match this
+    // contract must be diagnosable from the log alone.
+    else skipped.push(`departures[${index}]: ${result.reason} — raw=${jsonPreview(entry)}`);
   });
   return { normalized, skipped };
+}
+
+function jsonPreview(value: unknown): string {
+  try {
+    const text = JSON.stringify(value);
+    if (!text) return String(value);
+    return text.length > 400 ? `${text.slice(0, 400)}…` : text;
+  } catch {
+    return "<unserializable>";
+  }
 }
 
 /**
