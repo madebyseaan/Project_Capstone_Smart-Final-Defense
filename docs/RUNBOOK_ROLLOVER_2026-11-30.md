@@ -8,8 +8,11 @@
 | **Related** | `ENROLLPRO_REMEDIAL_CONTRACT.md`, `docs/RUNBOOK_SUBJECT_CLASSIFICATION_DUAL_READ.md` |
 
 > The rehearsal proved the code path on `smart_test_db` with data copied from
-> `smart_db`. `smart_db` itself was read-only and is byte-identical to the
-> pre-rehearsal baseline (counts + `max(updatedAt)`).
+> `smart_db`. `smart_db` was read-only: every row count matches the frozen
+> baseline and `Grade.max(updatedAt)` is unchanged. Timestamps on other tables
+> moved when the server restarted for the post-run checks — the app's own sync
+> touches them every ~5 minutes — so compare **row counts**, not `updatedAt`,
+> unless the server is stopped.
 
 ---
 
