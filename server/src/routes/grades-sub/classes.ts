@@ -244,6 +244,25 @@ export default function registerClasses(router: Router): void {
           };
         }
 
+        // Cover history: what the substitute recorded, visible after the cover ends.
+        const coverPeriods = await prisma.classCoverPeriod.findMany({
+          where: { classAssignmentId },
+          include: { teacher: { include: { user: { select: { firstName: true, lastName: true } } } } },
+          orderBy: { openedAt: "desc" },
+          take: 5,
+        });
+        const coverActivity = coverPeriods.length > 0
+          ? await Promise.all(coverPeriods.map(async (period) => ({
+              teacherName: `${period.teacher.user.firstName} ${period.teacher.user.lastName}`,
+              from: period.from,
+              until: period.until,
+              closedAt: period.closedAt,
+              cells: await prisma.grade.count({
+                where: { classAssignmentId, lastEditedByUserId: period.teacher.userId },
+              }),
+            })))
+          : [];
+
         const enrollments = await prisma.enrollment.findMany({
           where: {
             sectionId: classAssignment.sectionId,
@@ -409,6 +428,7 @@ export default function registerClasses(router: Router): void {
           successorTeacherName,
           cover,
           coveringFor,
+          coverActivity,
           rotationSiblings,
         });
       } catch (error) {
@@ -636,12 +656,13 @@ export default function registerClasses(router: Router): void {
               term,
             },
           },
-          update: gradePayload,
+          update: { ...gradePayload, lastEditedByUserId: req.user?.id ?? null },
           create: {
             studentId,
             classAssignmentId,
             term,
             ...gradePayload,
+            lastEditedByUserId: req.user?.id ?? null,
           },
         });
 
@@ -925,12 +946,13 @@ export default function registerClasses(router: Router): void {
                   term,
                 },
               },
-              update: gradePayload,
+              update: { ...gradePayload, lastEditedByUserId: req.user?.id ?? null },
               create: {
                 studentId: update.studentId,
                 classAssignmentId,
                 term,
                 ...gradePayload,
+                lastEditedByUserId: req.user?.id ?? null,
               },
             });
           }

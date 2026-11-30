@@ -34,6 +34,7 @@ model User {
   editRequests       GradeEditRequest[] @relation("EditRequestTeacher")
   approvedRequests   GradeEditRequest[] @relation("EditRequestApprover")
   finalizedGrades    Grade[]            @relation("FinalizedGrades")
+  gradesLastEdited   Grade[]            @relation("GradeLastEditedBy")
   companionSsoCodes  CompanionSsoCode[]
 }
 
@@ -46,6 +47,7 @@ model Teacher {
   updatedAt        DateTime          @updatedAt
   classAssignments ClassAssignment[]
   coverAssignments ClassAssignment[] @relation("ClassCoverTeacher")
+  coverPeriods     ClassCoverPeriod[]
   workloadEntries  WorkloadEntry[]
   scheduleEntries  ScheduleEntry[]
   advisorySections Section[]         @relation("SectionAdviser")
@@ -229,6 +231,7 @@ model ClassAssignment {
   teacher         Teacher         @relation(fields: [teacherId], references: [id], onDelete: Cascade)
   coverTeacher    Teacher?        @relation("ClassCoverTeacher", fields: [coverTeacherId], references: [id], onDelete: SetNull)
     grades          Grade[]
+    coverPeriods    ClassCoverPeriod[]
     workloadEntries WorkloadEntry[]
     aimsScores      AimsScore[]
     ecrSyncs        EcrSync[]
@@ -420,6 +423,10 @@ model Grade {
   status                GradeStatus     @default(DRAFT)
   finalizedBy           String?
   finalizedAt           DateTime?
+  // Who last wrote this score row. Used to show what a substitute recorded
+  // during a temporary cover.
+  lastEditedByUserId    String?
+  lastEditedBy          User?           @relation("GradeLastEditedBy", fields: [lastEditedByUserId], references: [id], onDelete: SetNull)
   createdAt             DateTime        @default(now())
   updatedAt             DateTime        @updatedAt
   classAssignment       ClassAssignment @relation(fields: [classAssignmentId], references: [id], onDelete: Cascade)
@@ -1002,4 +1009,23 @@ enum EditRequestStatus {
   WINDOW_OPEN
   REFINALIZED
   DECLINED
+}
+
+/// One observed temporary cover. Written by the ATLAS sync when a cover starts,
+/// closed when it ends, so the owner can see what a substitute recorded even after
+/// the cover is gone from the live feed.
+model ClassCoverPeriod {
+  id                String          @id @default(cuid())
+  classAssignmentId String
+  teacherId         String
+  from              DateTime?
+  until             DateTime?
+  source            String          @default("ATLAS")
+  openedAt          DateTime        @default(now())
+  closedAt          DateTime?
+  classAssignment   ClassAssignment @relation(fields: [classAssignmentId], references: [id], onDelete: Cascade)
+  teacher           Teacher         @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@index([classAssignmentId])
+  @@index([teacherId])
 }

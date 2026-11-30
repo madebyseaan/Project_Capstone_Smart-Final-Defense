@@ -289,6 +289,82 @@ export async function applyAtlasCovers(
   return { covers, cleared };
 }
 
+/**
+ * Record cover history. Runs after `applyAtlasCovers` with the same entries:
+ * opens a period when a cover starts, closes it when the cover clears or changes.
+ * Kept separate from the pure apply path so the adapter tests stay database-free.
+ */
+export async function syncCoverPeriods(
+  db: PrismaClient,
+  options: {
+    schoolYear: string;
+    entries: CoverApplyEntry[];
+    atlasIdToTeacherId: Map<number, string>;
+  },
+): Promise<{ opened: number; closed: number }> {
+  const { schoolYear, entries, atlasIdToTeacherId } = options;
+  if (entries.length === 0) return { opened: 0, closed: 0 };
+
+  const assignments = await db.classAssignment.findMany({
+    where: { schoolYear, isActive: true },
+    select: { id: true, teacherId: true, subjectId: true, sectionId: true },
+  });
+  const byKey = new Map(
+    assignments.map((row) => [`${row.teacherId}:${row.subjectId}:${row.sectionId}`, row]),
+  );
+
+  let opened = 0;
+  let closed = 0;
+
+  for (const entry of entries) {
+    const row = byKey.get(`${entry.teacherId}:${entry.subjectId}:${entry.sectionId}`);
+    if (!row) continue;
+
+    const read = readCoveredBy(entry.coveredBy);
+    if (read.unrecognised) continue;
+
+    if (!read.input) {
+      const result = await db.classCoverPeriod.updateMany({
+        where: { classAssignmentId: row.id, closedAt: null },
+        data: { closedAt: new Date() },
+      });
+      closed += result.count;
+      continue;
+    }
+
+    const smartTeacherId = atlasIdToTeacherId.get(read.input.teacherAtlasId) ?? null;
+    if (!smartTeacherId) continue;
+
+    const open = await db.classCoverPeriod.findFirst({
+      where: { classAssignmentId: row.id, closedAt: null },
+    });
+    if (
+      open &&
+      open.teacherId === smartTeacherId &&
+      sameInstant(open.from, read.input.from) &&
+      sameInstant(open.until, read.input.until)
+    ) {
+      continue;
+    }
+    if (open) {
+      await db.classCoverPeriod.update({ where: { id: open.id }, data: { closedAt: new Date() } });
+      closed++;
+    }
+    await db.classCoverPeriod.create({
+      data: {
+        classAssignmentId: row.id,
+        teacherId: smartTeacherId,
+        from: read.input.from,
+        until: read.input.until,
+        source: "ATLAS",
+      },
+    });
+    opened++;
+  }
+
+  return { opened, closed };
+}
+
 /** UI/API helper: cover object shape shared by class list and class record. */
 export interface CoverPayload {
   teacherName: string;

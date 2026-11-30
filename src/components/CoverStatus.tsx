@@ -15,6 +15,13 @@ export function coverUntilLabel(until: string | null | undefined): string {
   return `until ${parsed.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`;
 }
 
+function formatLeaveDate(value: string | null): string {
+  if (!value) return "—";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return "—";
+  return parsed.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+
 /** Owner card badge: a single inline pill; the detail line lives in the card body. */
 export function CoverBadge({ cover }: { cover: ClassCover }) {
   return (
@@ -100,6 +107,36 @@ export function CoveringBanner({ covering }: { covering: ClassCovering }) {
         <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
           Grades belong to {covering.ownerName} · {coverUntilLabel(covering.until)}.
         </p>
+      </div>
+    </div>
+  );
+}
+
+/** History of what a substitute recorded, shown to the owner after the cover. */
+export function CoverActivityNote({
+  entries,
+}: {
+  entries: Array<{ teacherName: string; from: string | null; until: string | null; cells: number }>;
+}) {
+  const withCells = entries.filter((entry) => entry.cells > 0);
+  if (withCells.length === 0) return null;
+  return (
+    <div
+      role="status"
+      data-testid="cover-activity"
+      className="flex items-start gap-3 border-t border-border bg-muted px-4 py-3.5 text-foreground"
+    >
+      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-background text-muted-foreground">
+        <UserRoundCheck className="h-4 w-4" aria-hidden="true" />
+      </span>
+      <div className="min-w-0">
+        <p className="text-sm font-semibold leading-tight">Cover activity</p>
+        {withCells.map((entry, index) => (
+          <p key={`${entry.teacherName}-${index}`} className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+            {entry.teacherName} recorded {entry.cells} score{entry.cells === 1 ? "" : "s"} ·{" "}
+            {formatLeaveDate(entry.from)} – {formatLeaveDate(entry.until)}
+          </p>
+        ))}
       </div>
     </div>
   );

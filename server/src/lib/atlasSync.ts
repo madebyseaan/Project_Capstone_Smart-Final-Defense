@@ -40,7 +40,7 @@ import {
   inferSubjectTypeFromCode,
 } from './atlasUtils';
 import { computeDisplayName } from './subjectDisplay';
-import { applyAtlasCovers, type CoverApplyEntry } from './atlasCover';
+import { applyAtlasCovers, syncCoverPeriods, type CoverApplyEntry } from './atlasCover';
 import { validateRotationMetadata } from './rotationMetadata';
 import {
   applyAtlasSubjectClassification,
@@ -778,6 +778,14 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
           entries: coverEntries,
           atlasIdToTeacherId: facultyIndex.byAtlasId,
         });
+        const periods = await syncCoverPeriods(prisma, {
+          schoolYear: schoolYearLabel,
+          entries: coverEntries,
+          atlasIdToTeacherId: facultyIndex.byAtlasId,
+        });
+        if (periods.opened > 0 || periods.closed > 0) {
+          logger.info(`[AtlasCover] cover periods opened=${periods.opened} closed=${periods.closed}`);
+        }
       } catch (err: any) {
         logger.warn(`[AtlasCover] cover sync failed (non-fatal): ${err.message}`);
       }

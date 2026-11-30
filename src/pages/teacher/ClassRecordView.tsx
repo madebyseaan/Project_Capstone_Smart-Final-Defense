@@ -31,7 +31,7 @@ import { ClassRecordHeroTools } from "./components/ClassRecordHeroTools";
 import { ClassDescriptorFooter } from "./components/ClassDescriptorFooter";
 import MobileClassDescriptor from "./components/MobileClassDescriptor";
 import { InheritedGradesNotice } from "./components/InheritedGradesNotice";
-import { CoverStatusBanner, CoveringBanner } from "@/components/CoverStatus";
+import { CoverStatusBanner, CoveringBanner, CoverActivityNote } from "@/components/CoverStatus";
 import { MobileWarningDialog } from "./components/MobileWarningDialog";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 
@@ -107,6 +107,7 @@ export default function ClassRecordView() {
   const successorTeacherName = classRecordQuery.data?.successorTeacherName ?? null;
   const cover = classRecordQuery.data?.cover ?? null;
   const coveringFor = (classRecordQuery.data as any)?.coveringFor ?? null;
+  const coverActivity = (classRecordQuery.data as any)?.coverActivity ?? [];
   const rotationSiblings = classRecordQuery.data?.rotationSiblings ?? null;
 
   const lockedTerm = classAssignment?.subject?.rotationTermRank ? `T${classAssignment.subject.rotationTermRank}` : null;
@@ -502,6 +503,7 @@ export default function ClassRecordView() {
       {/* Temporary cover banner - distinct from the inherited/reassignment notice */}
       {cover && <CoverStatusBanner cover={cover} />}
       {coveringFor && <CoveringBanner covering={coveringFor} />}
+      {coverActivity.length > 0 && <CoverActivityNote entries={coverActivity} />}
 
       {/* Inherited Grades Notice */}
       {inheritedFromTeachers.length > 0 && (
