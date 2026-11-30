@@ -451,7 +451,8 @@ export default function registerClasses(router: Router): void {
         const classAssignment = await prisma.classAssignment.findFirst({
           where: {
             id: classAssignmentId,
-            teacherId: teacher.id,
+            // Phase 2: the owner or the temporary substitute may record scores.
+            OR: [{ teacherId: teacher.id }, { coverTeacherId: teacher.id }],
           },
           include: {
             subject: true,
@@ -714,7 +715,7 @@ export default function registerClasses(router: Router): void {
         }
 
         const classAssignment = await prisma.classAssignment.findFirst({
-          where: { id: classAssignmentId, teacherId: teacher.id },
+          where: { id: classAssignmentId, OR: [{ teacherId: teacher.id }, { coverTeacherId: teacher.id }] },
           include: { subject: true, section: true },
         });
         if (!classAssignment) {
