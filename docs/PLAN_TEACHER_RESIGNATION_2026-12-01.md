@@ -10,7 +10,6 @@
 ---
 
 ## 1. What we verified about today's behaviour
-
 Facts only, from code and the live database. These shape the plan; they are not changing.
 
 | Behaviour | Where |
@@ -22,6 +21,7 @@ Facts only, from code and the live database. These shape the plan; they are not 
 | Dashboard labels the event **"transferred"** for every archive reason | `ClassRecordView` / dashboard archived list |
 | A temporary cover is now visible (owner + substitute) and attributed | Phase 1A/1B, `lastEditedByUserId`, `ClassCoverPeriod` |
 | Advisership is written by both EnrollPro (step 1) and ATLAS (step 2) | `enrollproSync.ts:421-447`, `atlasSync.ts:1094-1116` |
+| **ATLAS `/faculty` already returns `employmentStatus`**, plus `isActiveForScheduling` and `isStale` | probed 2026-12-01: 43/43 `PERMANENT`, 43/43 active, 0 stale |
 
 **Consequence:** no data is lost today, but the event is named wrong, timed wrong, and
 cannot be distinguished from a temporary feed gap.
@@ -259,13 +259,20 @@ Run in order; stop on the first red.
 
 ## 12. Open questions for ATLAS
 
-1. Will ATLAS send `employmentStatus` + `effectiveDate`? If yes, SMART consumes it and the
-   admin action becomes a fallback.
-2. On a mid-term resignation, does ATLAS assign a successor immediately, or does the school?
-3. Does ATLAS ever remove a teacher for reasons other than resignation (data repair)?
-   SMART must not label those as departures.
+**Verified 2026-12-01:** `GET /api/v1/faculty?schoolId=1` already returns
+`employmentStatus` on every record (43/43 are `"PERMANENT"` today), along with
+`isActiveForScheduling` and `isStale`. So ATLAS is the natural source; the missing piece is
+the **domain of values and their semantics**, not the field.
 
-Until (1) is answered, the admin action is the only source. No inference.
+1. What values can `employmentStatus` take? Is `RESIGNED` / `RETIRED` / `SEPARATED` one of
+   them, and does the record stay in `/faculty` after resignation or disappear?
+2. Does `isActiveForScheduling` flip to `false` on resignation, and is that the reliable
+   signal?
+3. Is there an `effectiveDate` for the status change, or only the record's `updatedAt`?
+
+Until (1) and (3) are answered, **SMART must not map any `employmentStatus` value to a
+departure**. The admin action in D1 is the deterministic source; the ATLAS adapter is added
+only after a real value is observed and documented. No guessing.
 
 ---
 
