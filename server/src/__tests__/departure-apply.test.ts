@@ -1,0 +1,166 @@
+/**
+ * departure-apply.test.ts — SCHEDULED stores, due date applies.
+ *
+ * Runs on the *_test DB only. Proves the ATLAS contract end to end:
+ * a future departure must not suspend anyone or touch the class, and the
+ * scheduler applies the same event (with its stored successor) on the date.
+ */
+
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { prisma } from "../lib/prisma";
+import { recordDeparture, applyDueDepartures } from "../lib/departure";
+import { getActiveSchoolYearLabel } from "../lib/schoolYearResolver";
+
+const SUFFIX = Date.now();
+const ACTOR = { id: "test-runner", name: "Test Runner" };
+
+let schoolYear = "";
+let departingUserId = "";
+let departingTeacherId = "";
+let successorUserId = "";
+let successorTeacherId = "";
+let subjectId = "";
+let sectionId = "";
+let assignmentId = "";
+
+function dayFromNow(days: number): Date {
+  const date = new Date();
+  date.setUTCHours(0, 0, 0, 0);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date;
+}
+
+beforeAll(async () => {
+  schoolYear = await getActiveSchoolYearLabel();
+
+  const departingUser = await prisma.user.create({
+    data: { username: `dep-leaver-${SUFFIX}`, password: "hashed", role: "TEACHER", status: "ACTIVE" },
+  });
+  departingUserId = departingUser.id;
+  const departingTeacher = await prisma.teacher.create({
+    data: { userId: departingUser.id, employeeId: `EMP-DEP-${SUFFIX}` },
+  });
+  departingTeacherId = departingTeacher.id;
+
+  const successorUser = await prisma.user.create({
+    data: { username: `dep-receiver-${SUFFIX}`, password: "hashed", role: "TEACHER", status: "ACTIVE" },
+  });
+  successorUserId = successorUser.id;
+  const successorTeacher = await prisma.teacher.create({
+    data: { userId: successorUser.id, employeeId: `EMP-RCV-${SUFFIX}` },
+  });
+  successorTeacherId = successorTeacher.id;
+
+  const subject = await prisma.subject.create({
+    data: { code: `DEP-${SUFFIX}`, name: "Departure Test Subject", type: "CORE" },
+  });
+  subjectId = subject.id;
+
+  const section = await prisma.section.create({
+    data: { name: `DEP-SEC-${SUFFIX}`, gradeLevel: "GRADE_7", schoolYear, status: "ACTIVE" },
+  });
+  sectionId = section.id;
+
+  const assignment = await prisma.classAssignment.create({
+    data: {
+      teacherId: departingTeacherId,
+      subjectId,
+      sectionId,
+      schoolYear,
+      isActive: true,
+    },
+  });
+  assignmentId = assignment.id;
+});
+
+afterAll(async () => {
+  await prisma.classAssignment
+    .deleteMany({ where: { teacherId: { in: [departingTeacherId, successorTeacherId] } } })
+    .catch(() => {});
+  await prisma.section.deleteMany({ where: { id: sectionId } }).catch(() => {});
+  await prisma.subject.deleteMany({ where: { id: subjectId } }).catch(() => {});
+  await prisma.auditLog
+    .deleteMany({ where: { userId: { in: [departingUserId, successorUserId] } } })
+    .catch(() => {});
+  await prisma.teacher
+    .deleteMany({ where: { id: { in: [departingTeacherId, successorTeacherId] } } })
+    .catch(() => {});
+  await prisma.user
+    .deleteMany({ where: { id: { in: [departingUserId, successorUserId] } } })
+    .catch(() => {});
+});
+
+describe("teacher departure lifecycle", () => {
+  it("stores a SCHEDULED departure without touching the class or the account", async () => {
+    const result = await recordDeparture({
+      teacherId: departingTeacherId,
+      effectiveDate: dayFromNow(14),
+      reason: "RESIGNED",
+      state: "SCHEDULED",
+      source: "ATLAS",
+      successors: [{ classAssignmentId: assignmentId, successorTeacherId }],
+      actor: ACTOR,
+    });
+
+    expect(result.mode).toBe("scheduled");
+    expect(result.archived).toBe(0);
+    expect(result.suspended).toBe(false);
+
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: departingUserId } });
+    expect(user.status).toBe("ACTIVE");
+    expect(user.departureState).toBe("SCHEDULED");
+    expect(user.departureSource).toBe("ATLAS");
+    expect(user.departureEffectiveAt?.toISOString().slice(0, 10)).toBe(dayFromNow(14).toISOString().slice(0, 10));
+    expect(Array.isArray(user.departureSuccessors)).toBe(true);
+
+    const assignment = await prisma.classAssignment.findUniqueOrThrow({ where: { id: assignmentId } });
+    expect(assignment.isActive).toBe(true);
+    expect(assignment.archivedReason).toBeNull();
+  });
+
+  it("rejects a second departure for the same teacher", async () => {
+    await expect(
+      recordDeparture({
+        teacherId: departingTeacherId,
+        effectiveDate: dayFromNow(20),
+        reason: "LEFT",
+        state: "ACTIVE",
+        source: "ATLAS",
+        actor: ACTOR,
+      }),
+    ).rejects.toThrow("DEPARTURE_ALREADY_RECORDED");
+  });
+
+  it("applies the stored departure once its date arrives", async () => {
+    // Backdate the stored intent so the scheduler considers it due.
+    await prisma.user.update({
+      where: { id: departingUserId },
+      data: { departureEffectiveAt: dayFromNow(-1) },
+    });
+
+    const applied = await applyDueDepartures();
+    expect(applied).toBeGreaterThanOrEqual(1);
+
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: departingUserId } });
+    expect(user.status).toBe("SUSPENDED");
+    expect(user.departureState).toBe("ACTIVE");
+
+    const archived = await prisma.classAssignment.findUniqueOrThrow({ where: { id: assignmentId } });
+    expect(archived.isActive).toBe(false);
+    expect(archived.archivedReason).toBe("TEACHER_DEPARTED");
+    expect(archived.successorTeacherId).toBe(successorTeacherId);
+    expect(archived.departureTerm).not.toBeNull();
+
+    const inherited = await prisma.classAssignment.findUnique({
+      where: {
+        teacherId_subjectId_sectionId_schoolYear: {
+          teacherId: successorTeacherId,
+          subjectId,
+          sectionId,
+          schoolYear,
+        },
+      },
+    });
+    expect(inherited?.isActive).toBe(true);
+  });
+});

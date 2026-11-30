@@ -58,6 +58,24 @@ const atlasCoverageTotalsSchema = z.object({
   rawUnassignedPairs: z.number().int().min(0),
 }).passthrough();
 
+// Departures (contract 2026-12-01). Kept tolerant: the adapter in
+// lib/atlasDepartures.ts decides what is usable and skips the rest by name.
+const atlasDepartureClassSchema = z.object({
+  subjectId: positiveInt.optional(),
+  sectionId: positiveInt.optional(),
+  toFacultyId: positiveInt.nullable().optional(),
+  toFacultyExternalId: z.union([z.string(), z.number()]).nullable().optional(),
+}).passthrough();
+
+const atlasDepartureSchema = z.object({
+  facultyId: positiveInt.optional(),
+  facultyExternalId: z.union([z.string(), z.number()]).nullable().optional(),
+  reason: z.string().optional(),
+  on: z.string().min(1),
+  state: z.string().optional(),
+  classes: z.array(atlasDepartureClassSchema).optional(),
+}).passthrough();
+
 // ---------------------------------------------------------------------------
 // Top-level effective response schema (with duplicate-key validation)
 // ---------------------------------------------------------------------------
@@ -66,6 +84,7 @@ export const atlasEffectiveTeachingLoadSchema = z.object({
   source: atlasEffectiveSourceSchema,
   assignments: z.array(atlasEffectiveAssignmentSchema),
   coverageTotals: atlasCoverageTotalsSchema,
+  departures: z.array(atlasDepartureSchema).optional(),
 }).superRefine((data, ctx) => {
   // Reject duplicate (subjectId, sectionId) keys
   const seen = new Set<string>();

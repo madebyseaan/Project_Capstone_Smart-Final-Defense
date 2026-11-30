@@ -1,17 +1,31 @@
 /**
- * departure.ts — explicit teacher departure (resignation / retirement).
+ * departure.ts — explicit teacher departure (resignation / other departure).
  *
- * No inference: a teacher is only departed when an admin records it here.
+ * No inference: a teacher is only departed when an explicit event says so —
+ * an ATLAS `departures[]` entry or an admin recording it here. A teacher simply
+ * missing from a feed is "missing from feed", never "resigned".
+ *
  * Archiving keeps grades untouched; the successor inherits them through the
  * existing inherited-grades path. Advisory transfer is supported but only runs
  * when the teacher actually advises a section.
+ *
+ * SCHEDULED means "store the date"; ACTIVE (or a due date) means "apply now".
+ * A scheduled departure must not suspend the account before its date.
  */
 
 import { prisma } from "./prisma";
 import { logger } from "./logger";
 import { createAuditLog } from "./audit";
-import { AuditAction, AuditSeverity } from "@prisma/client";
+import { AuditAction, AuditSeverity, Prisma } from "@prisma/client";
 import { getActiveSchoolYearLabel } from "./schoolYearResolver";
+import {
+  shouldApplyDeparture,
+  type DepartureReason,
+  type DepartureSource,
+  type DepartureState,
+} from "./atlasDepartures";
+
+export type { DepartureReason, DepartureSource, DepartureState } from "./atlasDepartures";
 
 export type DepartureTerm = "T1" | "T2" | "T3" | "BETWEEN_TERMS" | "UNKNOWN";
 export const DEPARTURE_ARCHIVE_REASON = "TEACHER_DEPARTED";
@@ -27,6 +41,12 @@ interface TermDates {
 
 function atMidnight(value: Date): Date {
   return new Date(Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()));
+}
+
+function reasonLabel(reason: DepartureReason | string | null | undefined): string {
+  const value = String(reason ?? "").toUpperCase();
+  if (value === "RESIGNED") return "Resigned";
+  return "Departed";
 }
 
 /** Derive the term containing the date. No inference when dates are missing. */
@@ -116,7 +136,10 @@ export async function previewDeparture(teacherId: string, effectiveDate: Date): 
 export interface RecordDepartureInput {
   teacherId: string;
   effectiveDate: Date;
-  reason: "RESIGNED" | "RETIRED" | "OTHER";
+  reason: DepartureReason;
+  /** ATLAS sends ACTIVE/SCHEDULED; admin leaves it unset and the date decides. */
+  state?: DepartureState;
+  source?: DepartureSource;
   successors?: Array<{ classAssignmentId: string; successorTeacherId: string | null }>;
   actor: { id: string; name: string };
 }
@@ -130,13 +153,118 @@ export interface RecordDepartureResult {
   suspended: boolean;
 }
 
+interface ApplyInput {
+  teacherId: string;
+  teacherUserId: string;
+  schoolYear: string;
+  effectiveAt: Date;
+  term: DepartureTerm;
+  reason: DepartureReason | string | null;
+  successorByAssignment: Map<string, string | null>;
+  actorId: string;
+}
+
+interface ApplyResult {
+  archived: number;
+  assigned: number;
+  needsTeacher: number;
+}
+
+/**
+ * Archive the teaching load, hand the classes over, close cover periods, move
+ * the advisory and suspend the account. Runs inside the caller's transaction so
+ * a half-applied departure is impossible.
+ */
+async function applyConsequences(tx: Prisma.TransactionClient, input: ApplyInput): Promise<ApplyResult> {
+  const classes = await tx.classAssignment.findMany({
+    where: { teacherId: input.teacherId, schoolYear: input.schoolYear, isActive: true },
+    select: { id: true, subjectId: true, sectionId: true },
+  });
+
+  let archived = 0;
+  let assigned = 0;
+
+  for (const row of classes) {
+    const successorTeacherId = input.successorByAssignment.get(row.id) ?? null;
+    await tx.classAssignment.update({
+      where: { id: row.id },
+      data: {
+        isActive: false,
+        archivedAt: new Date(),
+        archivedReason: DEPARTURE_ARCHIVE_REASON,
+        successorTeacherId,
+        departureEffectiveAt: input.effectiveAt,
+        departureTerm: input.term,
+        coverTeacherId: null,
+        coverFrom: null,
+        coverUntil: null,
+        coverSource: null,
+      },
+    });
+    archived++;
+
+    if (successorTeacherId) {
+      await tx.classAssignment.upsert({
+        where: {
+          teacherId_subjectId_sectionId_schoolYear: {
+            teacherId: successorTeacherId,
+            subjectId: row.subjectId,
+            sectionId: row.sectionId,
+            schoolYear: input.schoolYear,
+          },
+        },
+        update: { isActive: true, archivedAt: null, archivedReason: null, successorTeacherId: null },
+        create: {
+          teacherId: successorTeacherId,
+          subjectId: row.subjectId,
+          sectionId: row.sectionId,
+          schoolYear: input.schoolYear,
+          isActive: true,
+        },
+      });
+      assigned++;
+    }
+  }
+
+  await tx.classCoverPeriod.updateMany({
+    where: { classAssignmentId: { in: classes.map((row) => row.id) }, closedAt: null },
+    data: { closedAt: new Date() },
+  });
+
+  // Advisory: move to the first chosen successor, else clear it (audited).
+  if ((await tx.section.count({ where: { adviserId: input.teacherId, schoolYear: input.schoolYear } })) > 0) {
+    const firstSuccessor = [...input.successorByAssignment.values()].find(Boolean) ?? null;
+    await tx.section.updateMany({
+      where: { adviserId: input.teacherId, schoolYear: input.schoolYear },
+      data: { adviserId: firstSuccessor },
+    });
+  }
+
+  await tx.user.update({
+    where: { id: input.teacherUserId },
+    data: {
+      status: "SUSPENDED",
+      suspendedAt: new Date(),
+      suspendedBy: input.actorId,
+      suspensionReason: `${reasonLabel(input.reason)} effective ${input.effectiveAt.toISOString().slice(0, 10)}`,
+      departureState: "ACTIVE",
+    },
+  });
+
+  return {
+    archived,
+    assigned,
+    needsTeacher: classes.filter((row) => !input.successorByAssignment.get(row.id)).length,
+  };
+}
+
 export async function recordDeparture(input: RecordDepartureInput): Promise<RecordDepartureResult> {
   const schoolYear = await getActiveSchoolYearLabel();
   const settings = await prisma.systemSettings.findUnique({ where: { id: "main" } });
   const term = deriveDepartureTerm(input.effectiveDate, settings ?? {});
   const effectiveAt = atMidnight(input.effectiveDate);
-  const today = atMidnight(new Date());
-  const applyNow = effectiveAt.getTime() <= today.getTime();
+  const applyNow = shouldApplyDeparture(input.state, effectiveAt, new Date());
+  const source: DepartureSource = input.source ?? "ADMIN";
 
   const teacher = await prisma.teacher.findUnique({
     where: { id: input.teacherId },
@@ -145,18 +273,15 @@ export async function recordDeparture(input: RecordDepartureInput): Promise<Reco
   if (!teacher) throw new Error("TEACHER_NOT_FOUND");
   if (teacher.user.departureEffectiveAt) throw new Error("DEPARTURE_ALREADY_RECORDED");
 
-  const classes = await prisma.classAssignment.findMany({
-    where: { teacherId: input.teacherId, schoolYear, isActive: true },
-    include: { section: { select: { id: true, name: true } } },
-  });
-
   const successorByAssignment = new Map(
     (input.successors ?? []).map((row) => [row.classAssignmentId, row.successorTeacherId]),
   );
+  const successorsJson = [...successorByAssignment.entries()].map(([classAssignmentId, successorTeacherId]) => ({
+    classAssignmentId,
+    successorTeacherId,
+  }));
 
-  let archived = 0;
-  let assigned = 0;
-  let suspended = false;
+  let counts: ApplyResult = { archived: 0, assigned: 0, needsTeacher: 0 };
 
   await prisma.$transaction(async (tx) => {
     await tx.user.update({
@@ -166,102 +291,47 @@ export async function recordDeparture(input: RecordDepartureInput): Promise<Reco
         departureReason: input.reason,
         departureRecordedBy: input.actor.id,
         departureRecordedAt: new Date(),
+        departureState: applyNow ? "ACTIVE" : "SCHEDULED",
+        departureSource: source,
+        departureSuccessors: successorsJson,
       },
     });
 
     if (!applyNow) return;
 
-    for (const row of classes) {
-      const successorTeacherId = successorByAssignment.get(row.id) ?? null;
-      await tx.classAssignment.update({
-        where: { id: row.id },
-        data: {
-          isActive: false,
-          archivedAt: new Date(),
-          archivedReason: DEPARTURE_ARCHIVE_REASON,
-          successorTeacherId,
-          departureEffectiveAt: effectiveAt,
-          departureTerm: term,
-          coverTeacherId: null,
-          coverFrom: null,
-          coverUntil: null,
-          coverSource: null,
-        },
-      });
-      archived++;
-
-      if (successorTeacherId) {
-        await tx.classAssignment.upsert({
-          where: {
-            teacherId_subjectId_sectionId_schoolYear: {
-              teacherId: successorTeacherId,
-              subjectId: row.subjectId,
-              sectionId: row.sectionId,
-              schoolYear,
-            },
-          },
-          update: { isActive: true, archivedAt: null, archivedReason: null, successorTeacherId: null },
-          create: {
-            teacherId: successorTeacherId,
-            subjectId: row.subjectId,
-            sectionId: row.sectionId,
-            schoolYear,
-            isActive: true,
-          },
-        });
-        assigned++;
-      }
-    }
-
-    await tx.classCoverPeriod.updateMany({
-      where: { classAssignmentId: { in: classes.map((row) => row.id) }, closedAt: null },
-      data: { closedAt: new Date() },
+    counts = await applyConsequences(tx, {
+      teacherId: teacher.id,
+      teacherUserId: teacher.userId,
+      schoolYear,
+      effectiveAt,
+      term,
+      reason: input.reason,
+      successorByAssignment,
+      actorId: input.actor.id,
     });
-
-    // Advisory: move to the first chosen successor, else clear and flag via audit.
-    if ((await tx.section.count({ where: { adviserId: input.teacherId, schoolYear } })) > 0) {
-      const firstSuccessor = [...successorByAssignment.values()].find(Boolean) ?? null;
-      await tx.section.updateMany({
-        where: { adviserId: input.teacherId, schoolYear },
-        data: { adviserId: firstSuccessor },
-      });
-    }
-
-    await tx.user.update({
-      where: { id: teacher.userId },
-      data: {
-        status: "SUSPENDED",
-        suspendedAt: new Date(),
-        suspendedBy: input.actor.id,
-        suspensionReason: `Resigned effective ${effectiveAt.toISOString().slice(0, 10)}`,
-      },
-    });
-    suspended = true;
   });
-
-  const needsTeacher = classes.filter((row) => !successorByAssignment.get(row.id)).length;
 
   await createAuditLog(
     AuditAction.UPDATE,
     { id: input.actor.id, firstName: input.actor.name, role: "ADMIN" },
-    `Teacher departure recorded: ${teacher.employeeId} (${input.reason})`,
+    `Teacher departure recorded: ${teacher.employeeId} (${input.reason}, ${source})`,
     "User",
     `Effective ${effectiveAt.toISOString().slice(0, 10)} (${term}). ` +
-      `${applyNow ? `Archived ${archived} class(es), assigned ${assigned} successor(s).` : "Scheduled for the effective date."}` +
-      `${needsTeacher > 0 ? ` ${needsTeacher} class(es) need a teacher.` : ""}`,
+      `${applyNow ? `Archived ${counts.archived} class(es), assigned ${counts.assigned} successor(s).` : "Scheduled for the effective date."}` +
+      `${counts.needsTeacher > 0 ? ` ${counts.needsTeacher} class(es) need a teacher.` : ""}`,
     undefined,
-    needsTeacher > 0 ? AuditSeverity.WARNING : AuditSeverity.INFO,
+    counts.needsTeacher > 0 ? AuditSeverity.WARNING : AuditSeverity.INFO,
     teacher.userId,
-    { term, archived, assigned, needsTeacher, applyNow },
+    { term, source, state: applyNow ? "ACTIVE" : "SCHEDULED", ...counts, applyNow },
   );
 
   return {
     mode: applyNow ? "applied" : "scheduled",
     term,
-    archived,
-    assigned,
-    needsTeacher,
-    suspended,
+    archived: counts.archived,
+    assigned: counts.assigned,
+    needsTeacher: counts.needsTeacher,
+    suspended: applyNow,
   };
 }
 
@@ -279,6 +349,9 @@ export async function cancelDeparture(teacherId: string, actor: { id: string; na
       departureReason: null,
       departureRecordedBy: null,
       departureRecordedAt: null,
+      departureState: null,
+      departureSource: null,
+      departureSuccessors: Prisma.DbNull,
     },
   });
 
@@ -294,27 +367,67 @@ export async function cancelDeparture(teacherId: string, actor: { id: string; na
   );
 }
 
-/** Apply departures whose effective date has arrived. Called by the scheduler. */
+/**
+ * Apply departures whose effective date has arrived. Called by the scheduler.
+ * Uses the successors stored when the departure was scheduled.
+ */
 export async function applyDueDepartures(): Promise<number> {
   const today = atMidnight(new Date());
+  const settings = await prisma.systemSettings.findUnique({ where: { id: "main" } });
+  const schoolYear = await getActiveSchoolYearLabel();
   const due = await prisma.user.findMany({
-    where: { role: "TEACHER", status: { not: "SUSPENDED" }, departureEffectiveAt: { not: null, lte: today } },
-    select: { id: true, departureReason: true },
+    where: {
+      role: "TEACHER",
+      status: { not: "SUSPENDED" },
+      departureEffectiveAt: { not: null, lte: today },
+    },
+    select: {
+      id: true,
+      departureReason: true,
+      departureEffectiveAt: true,
+      departureSuccessors: true,
+      teacher: { select: { id: true, employeeId: true } },
+    },
   });
 
   let applied = 0;
   for (const user of due) {
-    const teacher = await prisma.teacher.findUnique({ where: { userId: user.id }, select: { id: true } });
-    if (!teacher) continue;
+    if (!user.teacher || !user.departureEffectiveAt) continue;
+    const stored = Array.isArray(user.departureSuccessors) ? user.departureSuccessors : [];
+    const successorByAssignment = new Map<string, string | null>(
+      stored
+        .filter((row: any) => row && typeof row.classAssignmentId === "string")
+        .map((row: any) => [row.classAssignmentId, row.successorTeacherId ?? null]),
+    );
+    const term = deriveDepartureTerm(user.departureEffectiveAt, settings ?? {});
+
     try {
-      await prisma.user.update({
-        where: { id: user.id },
-        data: {
-          status: "SUSPENDED",
-          suspendedAt: new Date(),
-          suspensionReason: `Resigned effective ${user.departureReason ?? "recorded"}`,
-        },
-      });
+      const counts = await prisma.$transaction((tx) =>
+        applyConsequences(tx, {
+          teacherId: user.teacher!.id,
+          teacherUserId: user.id,
+          schoolYear,
+          effectiveAt: user.departureEffectiveAt!,
+          term,
+          reason: user.departureReason,
+          successorByAssignment,
+          actorId: "atlas-sync",
+        }),
+      );
+
+      await createAuditLog(
+        AuditAction.UPDATE,
+        { id: null, role: "SYSTEM", firstName: "Scheduler", lastName: "Departure" },
+        `Teacher departure applied: ${user.teacher.employeeId} (${user.departureReason ?? "OTHER"})`,
+        "User",
+        `Effective ${user.departureEffectiveAt.toISOString().slice(0, 10)} (${term}). ` +
+          `Archived ${counts.archived} class(es), assigned ${counts.assigned} successor(s).` +
+          `${counts.needsTeacher > 0 ? ` ${counts.needsTeacher} class(es) need a teacher.` : ""}`,
+        undefined,
+        counts.needsTeacher > 0 ? AuditSeverity.WARNING : AuditSeverity.INFO,
+        user.id,
+        { term, ...counts },
+      );
       applied++;
     } catch (error: any) {
       logger.warn(`[Departure] failed to apply scheduled departure for user ${user.id}: ${error.message}`);

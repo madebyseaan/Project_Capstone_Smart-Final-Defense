@@ -22,11 +22,14 @@ model User {
   deactivatedAt      DateTime?
   deactivatedBy      String?
   deactivationReason String?
-  // Teacher departure (resignation/retirement). Explicit event, never inferred.
+  // Teacher departure (resignation/other). Explicit event, never inferred.
   departureEffectiveAt DateTime?
   departureReason      String?
   departureRecordedBy  String?
   departureRecordedAt  DateTime?
+  departureState       String? // SCHEDULED | ACTIVE — SCHEDULED stores the date only
+  departureSource      String? // ATLAS | ADMIN
+  departureSuccessors  Json? // [{ classAssignmentId, successorTeacherId }] captured at schedule time
   firstName          String?
   lastName           String?
   email              String?

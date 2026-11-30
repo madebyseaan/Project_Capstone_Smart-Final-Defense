@@ -42,6 +42,7 @@ import {
 import { computeDisplayName } from './subjectDisplay';
 import { applyAtlasCovers, syncCoverPeriods, type CoverApplyEntry } from './atlasCover';
 import { recordDeparture } from './departure';
+import { normalizeDepartures, matchDepartureClasses, type DepartureClassSelector } from './atlasDepartures';
 import { validateRotationMetadata } from './rotationMetadata';
 import {
   applyAtlasSubjectClassification,
@@ -284,34 +285,28 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
     matched = facultyResolution.matched;
     const facultyIndex: AtlasFacultyIndex = facultyResolution.index;
 
-    // Automatic departure from ATLAS employmentStatus. The value list stays narrow
-    // until ATLAS confirms the domain; an unlisted value changes nothing.
-    // Contract (2026-12-01): the signal is the top-level `departures` list, not this field.
-    // Keep the allowlist empty until the departures adapter lands.
-    const DEPARTURE_STATUSES = new Set<string>([]);
-    for (const faculty of atlasFaculty) {
-      const status = String(faculty?.employmentStatus ?? "").toUpperCase();
-      if (!DEPARTURE_STATUSES.has(status)) continue;
-      const smartTeacherId = facultyIndex.byAtlasId.get(Number(faculty.id));
-      if (!smartTeacherId) continue;
-      const teacher = await prisma.teacher.findUnique({
-        where: { id: smartTeacherId },
-        include: { user: { select: { departureEffectiveAt: true } } },
-      });
-      if (!teacher || teacher.user.departureEffectiveAt) continue;
-      try {
-        await recordDeparture({
-          teacherId: teacher.id,
-          effectiveDate: new Date(),
-          reason: "RESIGNED",
-          successors: [],
-          actor: { id: "atlas-sync", name: "ATLAS Sync" },
-        });
-        logger.info(`[AtlasSync] Auto-recorded departure for ${teacher.employeeId} (status ${status})`);
-      } catch (departureError: any) {
-        logger.warn(`[AtlasSync] Auto-departure failed for ${teacher.employeeId}: ${departureError.message}`);
-      }
-    }
+    // Teachers whose departure is already in effect. Their assignments are never
+    // reactivated by the feed. A SCHEDULED (future) departure is not in effect yet,
+    // so that teacher keeps teaching until the date arrives.
+    const todayMidnight = new Date();
+    todayMidnight.setUTCHours(0, 0, 0, 0);
+    const departedRows = await prisma.user.findMany({
+      where: {
+        role: 'TEACHER',
+        OR: [
+          { departureState: 'ACTIVE' },
+          { departureEffectiveAt: { not: null, lte: todayMidnight } },
+        ],
+      },
+      select: { teacher: { select: { id: true } } },
+    });
+    const departedTeacherIds = new Set(
+      departedRows.map((row) => row.teacher?.id).filter((id): id is string => Boolean(id)),
+    );
+
+    // ATLAS employmentStatus is NOT a departure signal (contract 2026-12-01).
+    // The signal is the top-level `departures` list on the effective feed, handled
+    // below. A teacher missing from /faculty is "missing from feed", never resigned.
     const prefetchedActivePayload = facultyResolution.prefetchedActivePayload;
     errors.push(...facultyResolution.errors);
     logger.info(
@@ -711,6 +706,144 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
       }
     }
 
+    // 5.3 ATLAS `departures[]` — explicit employment events.
+    // ATLAS owns the fact (reason, effective date, per-class receiver). SMART owns
+    // the consequences. SCHEDULED stores the date; ACTIVE applies it now. Nothing
+    // is inferred from a teacher disappearing from the feed, and a malformed entry
+    // is skipped rather than guessed.
+    if (effectiveResult.status === 'ok') {
+      const parsedDepartures = normalizeDepartures((effectiveResult.data as any).departures);
+      for (const skipped of parsedDepartures.skipped) {
+        logger.warn(`[AtlasDeparture] skipped malformed entry: ${skipped}`);
+      }
+
+      for (const departure of parsedDepartures.normalized) {
+        const smartTeacherId =
+          (departure.atlasFacultyId != null ? facultyIndex.byAtlasId.get(departure.atlasFacultyId) : undefined) ??
+          (departure.facultyExternalId ? facultyIndex.byExternalId.get(Number(departure.facultyExternalId)) : undefined);
+        if (!smartTeacherId) {
+          logger.warn(
+            `[AtlasDeparture] no SMART teacher for ATLAS faculty ${departure.atlasFacultyId ?? departure.facultyExternalId} — not applied`,
+          );
+          continue;
+        }
+
+        const owner = await prisma.teacher.findUnique({
+          where: { id: smartTeacherId },
+          select: {
+            employeeId: true,
+            user: { select: { departureEffectiveAt: true, departureReason: true } },
+          },
+        });
+        if (!owner) continue;
+        if (owner.user.departureEffectiveAt) {
+          logger.info(
+            `[AtlasDeparture] ${owner.employeeId} already recorded (${owner.user.departureReason ?? 'OTHER'}) — left untouched`,
+          );
+          continue;
+        }
+
+        const teachingClasses = await prisma.classAssignment.findMany({
+          where: { teacherId: smartTeacherId, schoolYear: schoolYearLabel, isActive: true },
+          select: {
+            id: true,
+            subjectId: true,
+            sectionId: true,
+            subject: { select: { code: true } },
+            section: { select: { name: true, gradeLevel: true } },
+          },
+        });
+
+        let unresolvedSelectors = 0;
+        const selectors: DepartureClassSelector[] = [];
+        for (const entry of departure.classes) {
+          const epSection = entry.sectionId != null ? epSectionById.get(entry.sectionId) : null;
+          const sectionGradeLevel = epSection
+            ? mapGradeLevel(epSection.gradeLevel?.name ?? epSection.gradeLevelName ?? epSection.name)
+            : null;
+          const section = epSection?.name && sectionGradeLevel
+            ? sectionByKeyPre.get(`${String(epSection.name).trim()}:${sectionGradeLevel}`)
+            : null;
+          const atlasCode = entry.subjectId != null ? atlasSubjectIdToCode.get(entry.subjectId) : undefined;
+          const effectiveGradeLevel = section?.gradeLevel ?? sectionGradeLevel;
+          const subject = atlasCode && effectiveGradeLevel
+            ? subjectByCode.get(resolveSubjectCode(atlasCode, effectiveGradeLevel))
+            : undefined;
+
+          // A field ATLAS named but SMART could not resolve must NOT broaden the
+          // selector: that would hand over a whole section by mistake.
+          if ((entry.subjectId != null && !subject) || (entry.sectionId != null && !section)) {
+            unresolvedSelectors++;
+            continue;
+          }
+
+          const mappedSuccessor =
+            (entry.toFacultyId != null ? facultyIndex.byAtlasId.get(entry.toFacultyId) : undefined) ??
+            (entry.toFacultyExternalId ? facultyIndex.byExternalId.get(Number(entry.toFacultyExternalId)) : undefined) ??
+            null;
+
+          selectors.push({
+            subjectId: subject?.id ?? null,
+            sectionId: section?.id ?? null,
+            // A teacher cannot succeed themselves.
+            successorTeacherId: mappedSuccessor === smartTeacherId ? null : mappedSuccessor,
+          });
+        }
+        if (unresolvedSelectors > 0) {
+          logger.warn(
+            `[AtlasDeparture] ${owner.employeeId}: ${unresolvedSelectors} class selector(s) did not resolve to a SMART class; those classes will be archived without a successor`,
+          );
+        }
+        if (unresolvedSelectors > 0) {
+          logger.warn(
+            `[AtlasDeparture] ${owner.employeeId}: ${unresolvedSelectors} class selector(s) did not resolve to a SMART class; those classes will be archived without a successor`,
+          );
+        }
+
+        const successors = matchDepartureClasses(
+          selectors,
+          teachingClasses.map((row) => ({
+            classAssignmentId: row.id,
+            subjectId: row.subjectId,
+            sectionId: row.sectionId,
+          })),
+        );
+
+        try {
+          const result = await recordDeparture({
+            teacherId: smartTeacherId,
+            effectiveDate: departure.effectiveDate,
+            reason: departure.reason,
+            state: departure.state,
+            source: 'ATLAS',
+            successors: successors.map((row) => ({
+              classAssignmentId: row.classAssignmentId,
+              successorTeacherId: row.successorTeacherId,
+            })),
+            actor: { id: 'atlas-sync', name: 'ATLAS' },
+          });
+
+          if (result.mode === 'applied') {
+            departedTeacherIds.add(smartTeacherId);
+            for (const row of successors) {
+              if (row.successorTeacherId) {
+                desiredAssignmentPairs.add(`${row.successorTeacherId}:${row.subjectId}:${row.sectionId}`);
+              }
+            }
+          }
+
+          logger.info(
+            `[AtlasDeparture] ${owner.employeeId} ${departure.reason} on ${departure.effectiveDate.toISOString().slice(0, 10)} ` +
+              `state=${departure.state} mode=${result.mode}: archived=${result.archived} ` +
+              `assigned=${result.assigned} needsTeacher=${result.needsTeacher}`,
+          );
+        } catch (error: any) {
+          logger.warn(`[AtlasDeparture] failed for ${owner.employeeId}: ${error.message}`);
+          errors.push(`ATLAS departure failed for ${owner.employeeId}: ${error.message}`);
+        }
+      }
+    }
+
     // 6. Upsert loads from effective endpoint into ClassAssignment
     // Run BEFORE stale-check so desiredAssignmentPairs is fully populated
     // (includes pairs from newly-created subjects that weren't in subjectByCode at pre-resolve time).
@@ -719,6 +852,7 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
 
     let hgLoadsSkipped = 0;
     let retiredLoadsSkipped = 0;
+    let departedLoadsSkipped = 0;
     // Cover state is applied after the ownership upserts, per resolved assignment.
     const coverEntries: CoverApplyEntry[] = [];
 
@@ -744,6 +878,12 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
     }
 
     for (const load of loads) {
+      // A departed teacher's ownership rows must never be recreated by the feed.
+      if (departedTeacherIds.has(load.smartTeacherId)) {
+        departedLoadsSkipped++;
+        continue;
+      }
+
       const section = sectionByKey.get(`${load.sectionName.trim()}:${load.gradeLevel}`);
       if (!section) continue;
 
@@ -788,6 +928,7 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
             schoolYear: schoolYearLabel,
             subjectRetiredAt: subject.retiredAt,
             gradingProfileKey: subject.gradingProfileKey,
+            departedTeacherIds,
           });
           created++;
         } catch (err: any) {
@@ -955,6 +1096,13 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
         // Retired subjects keep their existing assignments: never archive or
         // reactivate them here (retirement is a catalog fact, not ownership).
         if (assignment.subject.retiredAt != null) {
+          preservedMissingCount++;
+          continue;
+        }
+
+        // A departure is an explicit event: the feed neither reactivates the
+        // departed owner's class nor overwrites the TEACHER_DEPARTED archive.
+        if (departedTeacherIds.has(assignment.teacherId)) {
           preservedMissingCount++;
           continue;
         }
@@ -1159,6 +1307,7 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
 
     if (hgLoadsSkipped > 0) logger.info(`[AtlasSync] Skipped ${hgLoadsSkipped} Homeroom Guidance loads (HG is a location, not a subject)`);
     if (retiredLoadsSkipped > 0) logger.info(`[AtlasSync] Skipped ${retiredLoadsSkipped} load row(s) for retired subjects (existing assignments preserved)`);
+    if (departedLoadsSkipped > 0) logger.info(`[AtlasSync] Skipped ${departedLoadsSkipped} load row(s) for departed teachers (departure is explicit)`);
     // Applied = resolved ownership pairs present in SMART for the current year.
     // `created` only counts upserts this cycle and is 0 on idempotent re-runs,
     // which would wrongly read as "nothing applied" in the health panel.

@@ -39,53 +39,53 @@ Status: `departures` ships with ATLAS cards **RESIGN-TRAIL** (building) and
 | Explicit departure engine: archive `TEACHER_DEPARTED`, term derivation, successor link, cover-period close, suspension, audit | `server/src/lib/departure.ts` |
 | Admin API preview/record/cancel | `server/src/routes/admin-sub/departure.ts` |
 | Admin page | `src/pages/admin/TeacherDepartures.tsx` (nav item removed, route kept at `/admin/departures`) |
-| Scheduler applies future-dated departures | `server/src/index.ts` (`applyDueDepartures`) |
+| Scheduler applies future-dated departures (archive + hand-over + suspend) | `server/src/lib/departure.ts` (`applyDueDepartures`) |
 | `DEPARTED` labels in class list | `src/pages/teacher/ClassRecordsList.tsx` |
 | Term tests 5/5 | `server/src/__tests__/departure-term.test.ts` |
-| Auto-departure from `employmentStatus: "RESIGNED"` | `server/src/lib/atlasSync.ts` — **WRONG SIGNAL, DISABLED** |
+| `departures[]` adapter | `server/src/lib/atlasDepartures.ts` + `atlasSync.ts` |
+| Auto-departure from `employmentStatus` | **REMOVED** — not the contract signal |
 
-## The realignment (do this)
+## The realignment — DONE (2026-12-01)
 
-1. **Keep the wrong trigger disabled.** `DEPARTURE_STATUSES` in `atlasSync.ts` is
-   intentionally empty. Do not re-enable `employmentStatus` — ATLAS confirmed the signal is
-   `departures[]`, not that field.
+1. **Wrong trigger removed.** The `employmentStatus` loop is gone. ATLAS confirmed the signal
+   is `departures[]`. A teacher missing from `/faculty` is "missing from feed".
 
-2. **Add the `departures[]` adapter** in `atlasSync.ts`, right after the effective-load
-   parse and before the stale-check:
+2. **`departures[]` adapter** — `server/src/lib/atlasDepartures.ts` (tolerant normalize +
+   class matching) wired into `atlasSync.ts` after the effective-load parse:
+   - `facultyId` → `facultyIndex.byAtlasId`, fallback `facultyExternalId` → `byExternalId`.
+   - `reason` → `RESIGNED` / `LEFT`, unknown → `OTHER` (never guessed).
+   - `on` → effective date (strict `YYYY-MM-DD`, rejects rolled-over dates).
+   - `toFacultyId` / `toFacultyExternalId` → per-class successor; null stays null.
+   - `SCHEDULED` stores; `ACTIVE` applies. Malformed entries are skipped by name.
 
-```ts
-for (const dep of rawEffective.departures ?? []) {
-  // map facultyId -> SMART teacher via facultyIndex.byAtlasId
-  // reason: RESIGNED | LEFT
-  // effectiveDate: dep.on
-  // successors: dep.classes.map(c => ({ classAssignmentId, successorTeacherId: map(c.toFacultyId) }))
-  // SCHEDULED -> store only (no archive, no suspension)
-  // ACTIVE    -> archive + successors + suspension
-}
-```
+3. **`recordDeparture` extended** — `state`, `source`, reason union
+   `"RESIGNED" | "LEFT" | "OTHER"`. `SCHEDULED` stores `departureState`,
+   `departureSource`, `departureSuccessors` and touches nothing else.
 
-3. **Extend `recordDeparture`** to accept `state: "SCHEDULED" | "ACTIVE"` and
-   `source: "ATLAS" | "ADMIN"`:
-   - `SCHEDULED` → store user departure fields only.
-   - `ACTIVE` or date <= today → apply.
-   - Reason union becomes `"RESIGNED" | "LEFT" | "OTHER"`.
+4. **Reactivation hole closed** — `ensureAtlasClassAssignment` refuses a departed owner
+   (`skipped-departed`), the upsert loop skips departed loads, and the stale-check preserves
+   departed rows (never re-labels `TEACHER_DEPARTED` as `ATLAS_STALE_*`, never reactivates).
+   A departure in effect = `departureState: ACTIVE` or `departureEffectiveAt <= today`;
+   a future SCHEDULED departure does not block teaching.
 
-4. **Guard the reactivation hole.** The ATLAS upsert (`ensureAtlasClassAssignment`) currently
-   sets `isActive: true` and clears `archivedReason`, which **reactivated Navarro's classes
-   while his account was suspended**. It must refuse to reactivate an assignment whose owner
-   has `User.departureEffectiveAt` set.
+5. **Scheduler now really applies** — `applyDueDepartures` archives the load, hands over the
+   stored successors, closes cover periods and suspends. It previously only suspended.
 
-5. **Unknown/missing `departures`** (older feed) → do nothing. Never infer.
+6. **Unknown/missing `departures`** (older feed) → no change. Never infer.
 
-## Contract test cases
+## Contract test cases — DONE
 
-- `SCHEDULED` for a future date → classes stay active, account active, departure stored.
-- `ACTIVE` today → classes archived `TEACHER_DEPARTED`, successor from `toFacultyId`,
-  account suspended, term derived from `on`.
-- `ACTIVE` with `toFacultyId: null` → archived, flagged `NEEDS_A_TEACHER`.
+- `SCHEDULED` future → class active, account active, intent stored.
+- Due date → archived `TEACHER_DEPARTED`, successor inherited, account suspended, term derived.
+- `toFacultyId: null` → archived, `needsTeacher` counted.
 - Feed without `departures` → no change.
-- Replay the same payload → idempotent (no double archive, no `updatedAt` churn).
-- After a departure, a later feed that still lists the owner must **not** reactivate.
+- Replay → `DEPARTURE_ALREADY_RECORDED`, no double archive.
+- After a departure, a later feed that still lists the owner does not reactivate.
+
+Tests:
+- `server/src/__tests__/atlas-departures.test.ts` — 23 pure tests.
+- `server/src/__tests__/departure-apply.test.ts` — 3 DB tests (test DB only).
+- `server/src/__tests__/departure-term.test.ts` — 5 term tests.
 
 ## Current live data state
 
@@ -97,13 +97,14 @@ for (const dep of rawEffective.departures ?? []) {
 
 ## Gates
 
-- G0 baseline counts + verify on `smart_test_db`.
-- G1 adapter unit tests (SCHEDULED/ACTIVE/null successor/absent list/idempotent).
-- G2 reactivation guard test.
-- G3 schema on test DB only.
-- G4 Playwright: teacher list `DEPARTED`, admin page, successor view.
-- G5 anti-regression: `smart_db` counts, PM2 logs, banned patterns.
-- G6 live test **only after ATLAS ships `departures`** and confirms the release SHA.
+- G0 baseline counts + verify on `smart_test_db` — done (`smart_db`: 3,030 grades unchanged).
+- G1 adapter unit tests — done (23 + 5 term).
+- G2 reactivation guard test — done (unit + DB lifecycle).
+- G3 schema on test DB — done (`db push`), then `migrate deploy` on `smart_db`
+  (`20261201020000_add_departure_intent`, additive/nullable).
+- G4 Playwright: teacher list `DEPARTED`, admin page, successor view — **pending**.
+- G5 anti-regression: `smart_db` counts, PM2 logs — done (sync clean, archived 0).
+- G6 live test **only after ATLAS ships `departures`** and confirms the release SHA — pending.
 
 Do not run a live resignation before `departures` is live. The manual page is the only
 trigger until then.

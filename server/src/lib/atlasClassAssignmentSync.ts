@@ -5,6 +5,9 @@
  * Existing assignments are reactivated/updated WITHOUT touching their snapshot,
  * so a later reclassification cannot rewrite a historical class record.
  * Retired subjects are never assigned.
+ *
+ * A departed teacher's assignment is never reactivated by the feed: a departure
+ * is an explicit event and only the admin/scheduler may undo it.
  */
 
 import type { PrismaClient } from "@prisma/client";
@@ -16,15 +19,18 @@ export interface EnsureAtlasClassAssignmentInput {
   schoolYear: string;
   subjectRetiredAt: Date | null;
   gradingProfileKey: string | null;
+  /** Teacher ids with an already-applied departure (computed once per sync). */
+  departedTeacherIds?: Set<string>;
 }
 
-export type EnsureAtlasClassAssignmentResult = "upserted" | "skipped-retired";
+export type EnsureAtlasClassAssignmentResult = "upserted" | "skipped-retired" | "skipped-departed";
 
 export async function ensureAtlasClassAssignment(
   db: PrismaClient,
   input: EnsureAtlasClassAssignmentInput,
 ): Promise<EnsureAtlasClassAssignmentResult> {
   if (input.subjectRetiredAt) return "skipped-retired";
+  if (input.departedTeacherIds?.has(input.teacherId)) return "skipped-departed";
 
   await db.classAssignment.upsert({
     where: {
