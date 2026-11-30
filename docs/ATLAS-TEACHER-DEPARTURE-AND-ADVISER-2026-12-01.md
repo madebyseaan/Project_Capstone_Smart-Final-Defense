@@ -27,6 +27,23 @@ So the earlier claim "advisers come from ATLAS" was **half right**: ATLAS is the
 and usually wins, but EnrollPro is also authoritative for sections ATLAS does not list, and
 it is the only side that can clear.
 
+### 1.1 Who actually owns advisership
+
+The EnrollPro API documentation is explicit. `docs/ENROLLPRO-API.md`:
+
+- Consumer matrix (line 74): ATLAS consumes EnrollPro for *"Scheduling, faculty load,
+  **advisership**, and section context."* ATLAS **reads** advisership from EnrollPro.
+- Section 157, "Class Sections and Advisership":
+  - `POST /api/sections/:id/handover-adviser` — *"Revoke prior advisership and assign a
+    replacement"*
+  - `PUT /api/sections/:id` — *"Update section and adviser details"*
+
+Both are `HEAD_REGISTRAR` / `SYSTEM_ADMIN` actions **inside EnrollPro**.
+
+**Conclusion: EnrollPro is the source of truth for advisership.** ATLAS mirrors it and
+re-exposes it at `/faculty/advisers`. SMART reads both, and because ATLAS runs second, the
+mirror can overwrite the source.
+
 ---
 
 ## 2. What happens today on each kind of departure
@@ -45,9 +62,10 @@ not. The only form surface tied to a person is the **SF9 adviser line**, which r
 
 ## 3. Gaps, stated precisely
 
-1. **Dual-source advisory with no precedence rule.** EnrollPro clears, ATLAS re-sets. The
-   final value depends on which feed is stale, not on which is right.
-2. **ATLAS never clears advisers.** A resigned adviser can persist indefinitely.
+1. **Advisory precedence is inverted.** EnrollPro owns advisership, but ATLAS runs second
+   and overwrites it. The mirror wins over the source.
+2. **ATLAS never clears advisers.** A resigned adviser can persist indefinitely if ATLAS
+   still lists them.
 3. **Departure is inferred from absence.** No explicit status, no reason, no effective date.
    Leave, resignation, transfer and an upstream glitch all look identical to SMART.
 4. **No effective-date handling.** Suspension happens on the next sync after removal, not on
@@ -81,17 +99,29 @@ Semantics:
    section** in Admin → Class Assignments and System Health.
 4. Keep grades, snapshots and audit rows. Never delete the user.
 
-### 4.3 Advisory precedence (either side)
+### 4.3 Advisory precedence
 
-Pick one owner and enforce it. Recommendation: **ATLAS is authoritative for advisers**, and
-SMART clears any section whose adviser is no longer in a **POPULATED** ATLAS adviser feed.
-EnrollPro stops writing `adviserId` (or writes it only as a seed for new sections).
+**EnrollPro owns advisership.** It has the registrar actions to assign, update, and hand
+over an adviser, and ATLAS already consumes the result.
+
+Therefore SMART should invert the current order:
+
+1. **EnrollPro sync is authoritative** for `Section.adviserId` — including `null` when the
+   section has no adviser.
+2. **ATLAS `/faculty/advisers` becomes a fallback only** — applied only when the EnrollPro
+   sync did not run in that cycle (offline, timeout, circuit breaker). It must never
+   overwrite a value EnrollPro just wrote.
+3. If both feeds are stale, the section is flagged as "needs an adviser" rather than keeping
+   a departed teacher.
+
+This is a SMART-side fix; it needs no ATLAS change.
 
 ---
 
 ## 5. Questions for ATLAS
 
-1. **Who owns adviser assignment — ATLAS or EnrollPro?** Both currently write it.
+1. **Does `/faculty/advisers` mirror EnrollPro exactly?** If it is a derived mirror, SMART
+   will treat it as a fallback and never let it overwrite EnrollPro.
 2. **Will ATLAS send a departure event with an effective date**, or should SMART keep
    inferring from disappearance?
 3. **On a mid-term resignation, does ATLAS assign a successor immediately** (as it does for
@@ -103,8 +133,10 @@ EnrollPro stops writing `adviserId` (or writes it only as a seed for new section
 
 ## 6. What SMART should fix regardless of the answer
 
-- Clear `adviserId` when the authoritative feed is POPULATED and no longer lists that
-  section, and surface the section as "needs an adviser".
+- **Make EnrollPro authoritative for `adviserId`** and demote the ATLAS adviser sync to a
+  fallback used only when EnrollPro did not run. Today the mirror overwrites the source.
+- Clear `adviserId` when EnrollPro reports no adviser, and surface the section as
+  "needs an adviser" instead of keeping a departed teacher.
 - Add a `RESIGNED` / `DEPARTED` archive reason so dashboards stop calling a resignation a
   "transfer".
 - Store the effective date when the upstream provides it, and apply suspension then.
