@@ -23,6 +23,7 @@ const SECTION = "SIM-ROSE";
 const SUBJECT_CODE = "SIM_APPLIED_CHEM9";
 const OWNER_USER = "sim.owner";
 const SUB_USER = "sim.substitute";
+const ADMIN_USER = "sim.admin";
 const PASSWORD = "SimPass123!";
 
 function assertTestDb(): void {
@@ -102,6 +103,18 @@ async function main() {
 
   const owner = await makeTeacher(OWNER_USER, "SIM-OWNER", "Roberto", "Alcantara");
   const sub = await makeTeacher(SUB_USER, "SIM-SUB", "Maria", "Santos");
+  await prisma.user.upsert({
+    where: { username: ADMIN_USER },
+    update: { password: await bcrypt.hash(PASSWORD, 10), role: "ADMIN", status: "ACTIVE", firstName: "Sim", lastName: "Admin" },
+    create: {
+      username: ADMIN_USER,
+      password: await bcrypt.hash(PASSWORD, 10),
+      role: "ADMIN",
+      status: "ACTIVE",
+      firstName: "Sim",
+      lastName: "Admin",
+    },
+  });
 
   const subject = await prisma.subject.create({
     data: { code: SUBJECT_CODE, name: "Applied Chemistry 9", displayName: "Applied Chemistry", type: "CORE" },
@@ -169,13 +182,57 @@ async function main() {
     archivedReason: (await prisma.classAssignment.findUnique({ where: { id: ownerAssignment.id }, select: { archivedReason: true } }))?.archivedReason,
   };
 
+  // --- Cover variant (Phase 1A) -------------------------------------------
+  // A temporary cover is NOT a reassignment: ownership stays with the owner,
+  // the assignment stays active, and grades never move. The five cover columns
+  // are set directly — no ATLAS round-trip is needed to exercise the UI.
+  const coverSection = await prisma.section.create({
+    data: { name: `${SECTION}-COVER`, gradeLevel: "GRADE_9", schoolYear: YEAR, program: "STE", status: "ACTIVE" },
+  });
+  const coverStudents = students.slice(0, 5);
+  for (const student of coverStudents) {
+    await prisma.enrollment.create({
+      data: { studentId: student.id, sectionId: coverSection.id, schoolYear: YEAR, status: "ENROLLED" },
+    });
+  }
+  const coverUntil = new Date();
+  coverUntil.setDate(coverUntil.getDate() + 14);
+  const coverAssignment = await prisma.classAssignment.create({
+    data: {
+      teacherId: owner.teacher.id,
+      subjectId: subject.id,
+      sectionId: coverSection.id,
+      schoolYear: YEAR,
+      isActive: true,
+      coverTeacherId: sub.teacher.id,
+      coverFrom: new Date(),
+      coverUntil,
+      coverSource: "MANUAL",
+      coverSyncedAt: new Date(),
+    },
+  });
+
+  const cover = {
+    section: `${SECTION}-COVER`,
+    classAssignmentId: coverAssignment.id,
+    ownerStillOwns: coverAssignment.teacherId === owner.teacher.id,
+    isActive: coverAssignment.isActive,
+    coverTeacher: `${sub.user.firstName} ${sub.user.lastName}`,
+    coverUntil: coverUntil.toISOString(),
+  };
+
   console.log(JSON.stringify({
     year: YEAR,
     section: SECTION,
     learners: students.length,
-    credentials: { owner: { username: OWNER_USER, password: PASSWORD }, substitute: { username: SUB_USER, password: PASSWORD } },
+    credentials: {
+      owner: { username: OWNER_USER, password: PASSWORD },
+      substitute: { username: SUB_USER, password: PASSWORD },
+      admin: { username: ADMIN_USER, password: PASSWORD },
+    },
     before,
     after,
+    cover,
   }, null, 2));
 
   await prisma.$disconnect();
