@@ -108,6 +108,11 @@ function ActiveClassCard({ assignment }: { assignment: ClassAssignment }) {
         >
           {gradeLevelLabels[assignment.section.gradeLevel] ?? assignment.section.gradeLevel}
         </span>
+        {assignment.cover && (
+          <p className="mt-1.5 text-[0.8rem] font-semibold leading-snug text-foreground" data-testid="cover-badge-mobile">
+            On leave · {assignment.cover.teacherName} covering
+          </p>
+        )}
       </div>
 
       <div className="shrink-0 text-right">
