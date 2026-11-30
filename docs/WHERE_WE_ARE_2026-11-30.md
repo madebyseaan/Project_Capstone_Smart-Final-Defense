@@ -56,6 +56,7 @@ Then look at Admin → Class Assignments: the `Cover` column should exist.
 | ATLAS teacher-returns reply | Written, `docs/ATLAS-TEACHER-RETURNS-REPLY-2026-11-30.md` |
 | Teacher cover UI (Phase 1A) | Done on branch, **not merged**, waiting for the rollover |
 | Substitute UI (Phase 1B) | **Not built** — ATLAS never sends a `role: "COVER"` row |
+| TLE 7–10 reclassified CORE→TLE | Done 2026-11-30. They now resolve 20/60/20. 273 historical grades were computed under 20/50/30 and were **not** recomputed. Audit entries written |
 
 ## Dual-read — where it actually stands
 
