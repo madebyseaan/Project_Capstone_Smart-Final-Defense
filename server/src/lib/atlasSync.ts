@@ -286,7 +286,7 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
 
     // Automatic departure from ATLAS employmentStatus. The value list stays narrow
     // until ATLAS confirms the domain; an unlisted value changes nothing.
-    const DEPARTURE_STATUSES = new Set(["RESIGNED"]);
+    // Contract (2026-12-01): the signal is the top-level `departures` list, not this\n    // field. Keep the allowlist empty until the departures adapter lands.\n    const DEPARTURE_STATUSES = new Set<string>([]);
     for (const faculty of atlasFaculty) {
       const status = String(faculty?.employmentStatus ?? "").toUpperCase();
       if (!DEPARTURE_STATUSES.has(status)) continue;
@@ -1190,4 +1190,5 @@ export function getSyncStatus() {
 
 // NOTE: Scheduling is now handled by syncCoordinator.ts.
 // Call runAtlasSync() directly; do not add a scheduler here.
+
 
