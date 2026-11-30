@@ -26,6 +26,7 @@ import {
   BarChart3,
   RefreshCw,
   ShieldCheck,
+  UserMinus,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -165,6 +166,8 @@ export default function AdminDashboard() {
     previousYearStatus: null,
     offlineServices: [],
     activeClassAssignments: 0,
+    departedNeedingTeacher: 0,
+    scheduledDepartures: 0,
   };
   const loginTrend = data.loginTrend ?? [];
 
@@ -213,6 +216,16 @@ export default function AdminDashboard() {
       meta: `${attention.unfinalizedCount} section${attention.unfinalizedCount !== 1 ? "s" : ""}`,
       href: "/admin/settings",
       tone: "warning",
+    });
+  }
+  if ((attention.departedNeedingTeacher ?? 0) > 0) {
+    queue.push({
+      key: "departed",
+      icon: <UserMinus className="w-4 h-4 text-destructive" />,
+      text: "Classes left without a teacher after a departure",
+      meta: `${attention.departedNeedingTeacher} class${attention.departedNeedingTeacher !== 1 ? "es" : ""}`,
+      href: "/admin/assignments",
+      tone: "danger",
     });
   }
   if (attention.offlineServices.length > 0 && integrationsChecked) {

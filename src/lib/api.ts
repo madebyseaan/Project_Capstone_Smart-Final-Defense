@@ -2382,6 +2382,8 @@ export interface AdminDashboard {
     previousYearStatus: string | null;
     offlineServices: string[];
     activeClassAssignments: number;
+    departedNeedingTeacher?: number;
+    scheduledDepartures?: number;
   };
   loginTrend?: Array<{ date: string; count: number }>;
   settings?: {

@@ -118,6 +118,38 @@ export default function registerClasses(router: Router): void {
             coverNameMap.set(t.id, `${t.user.firstName} ${t.user.lastName}`);
           }
         }
+        // Hand-over context for a successor. Only a departure produces this; a
+        // normal ATLAS reassignment keeps its existing "transferred" wording.
+        const continuingMap = new Map<
+          string,
+          { predecessorName: string; effectiveAt: string | null; term: string | null }
+        >();
+        if (filteredClasses.some((c: any) => c.isActive && c.teacherId === teacher.id)) {
+          const predecessors = await prisma.classAssignment.findMany({
+            where: {
+              schoolYear: currentSchoolYear,
+              archivedReason: "TEACHER_DEPARTED",
+              successorTeacherId: teacher.id,
+            },
+            select: {
+              subjectId: true,
+              sectionId: true,
+              departureEffectiveAt: true,
+              departureTerm: true,
+              teacher: { select: { user: { select: { firstName: true, lastName: true } } } },
+            },
+          });
+          for (const row of predecessors) {
+            continuingMap.set(`${row.subjectId}:${row.sectionId}`, {
+              predecessorName:
+                `${row.teacher.user.firstName ?? ""} ${row.teacher.user.lastName ?? ""}`.trim() ||
+                "a departed teacher",
+              effectiveAt: row.departureEffectiveAt?.toISOString() ?? null,
+              term: row.departureTerm ?? null,
+            });
+          }
+        }
+
         const classesWithCover = classesWithEffectiveWeights.map((c: any) => {
           // Phase 1B: when the viewer is the substitute, show "covering for" instead of
           // "covered by" — the cover.teacherName would otherwise name the viewer.
@@ -139,6 +171,10 @@ export default function registerClasses(router: Router): void {
                   until: c.coverUntil ?? null,
                 }
               : null,
+            continuingFrom:
+              c.isActive && c.teacherId === teacher.id
+                ? continuingMap.get(`${c.subjectId}:${c.sectionId}`) ?? null
+                : null,
           };
         });
 

@@ -45,6 +45,14 @@ const gradeLevelLabels: Record<string, string> = {
   GRADE_10: "Grade 10",
 };
 
+/** "T1" -> " · Term 1". Unknown or between-terms values add nothing. */
+function termLabelFor(term: string | null | undefined): string {
+  if (term === "T1") return " · Term 1";
+  if (term === "T2") return " · Term 2";
+  if (term === "T3") return " · Term 3";
+  return "";
+}
+
 function getGradeColors(gradeLevel: string) {
   switch (gradeLevel) {
     case "GRADE_7": return { 
@@ -138,6 +146,11 @@ function AssignmentCard({
                 )}
                 {!archived && assignment.cover && <CoverBadge cover={assignment.cover} />}
                 {!archived && assignment.coveringFor && <CoveringBadge covering={assignment.coveringFor} />}
+                {!archived && (assignment as any).continuingFrom && (
+                  <Badge className="bg-muted text-muted-foreground border-border text-[10px] font-bold uppercase tracking-[0.1em] px-3 py-1 rounded-full">
+                    CONTINUING
+                  </Badge>
+                )}
               </div>
               <div className={`${archived ? 'w-9 h-9 rounded-lg' : 'w-11 h-11 rounded-xl'} ${archived ? (isTransferred ? "bg-amber-50 text-amber-500 group-hover:bg-amber-600 group-hover:text-white" : "bg-rose-50 text-rose-500 group-hover:bg-rose-600 group-hover:text-white") : "bg-muted text-muted-foreground group-hover:bg-primary group-hover:text-primary-foreground"} flex items-center justify-center transition-colors shadow-sm`}>
                 <ArrowUpRight className={`${archived ? 'w-4 h-4' : 'w-5 h-5'}`} />
@@ -161,9 +174,27 @@ function AssignmentCard({
             {!archived && assignment.cover && <CoverDetailLine cover={assignment.cover} />}
             {!archived && assignment.coveringFor && <CoveringDetailLine covering={assignment.coveringFor} />}
 
-            {isTransferred && (assignment as any).successorTeacherName && (
-              <p className="mt-3 text-[10px] font-bold text-amber-700 bg-amber-50 rounded-xl px-3 py-2 border border-amber-100 leading-relaxed">
-                {isDeparted ? `Departed${(assignment as any).departureEffectiveAt ? ` · ${new Date((assignment as any).departureEffectiveAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}` : `Transferred to ${(assignment as any).successorTeacherName}`}
+            {!archived && (assignment as any).continuingFrom && (
+              <p className="mt-3 text-[10px] font-semibold text-muted-foreground bg-muted/60 rounded-xl px-3 py-2 border border-border leading-relaxed">
+                Continuing from {(assignment as any).continuingFrom.predecessorName}
+                {termLabelFor((assignment as any).continuingFrom.term)}
+                {(assignment as any).continuingFrom.effectiveAt
+                  ? ` · since ${new Date((assignment as any).continuingFrom.effectiveAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`
+                  : ""}
+              </p>
+            )}
+
+            {(isDeparted || (isTransferred && (assignment as any).successorTeacherName)) && (
+              <p
+                className={`mt-3 text-[10px] font-bold rounded-xl px-3 py-2 border leading-relaxed ${
+                  isDeparted
+                    ? "text-rose-600 bg-rose-50 border-rose-100"
+                    : "text-amber-700 bg-amber-50 border-amber-100"
+                }`}
+              >
+                {isDeparted
+                  ? `Departed${(assignment as any).departureEffectiveAt ? ` · ${new Date((assignment as any).departureEffectiveAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}`
+                  : `Transferred to ${(assignment as any).successorTeacherName}`}
               </p>
             )}
 

@@ -129,6 +129,37 @@ export default function (router: Router) {
           : Promise.resolve(0),
       ]);
 
+      // Departure signals. Computed from archived/active pairs rather than a stored
+      // flag, so a manual hand-over clears the alert by itself.
+      let departedNeedingTeacher = 0;
+      let scheduledDepartures = 0;
+      if (configuredSchoolYear) {
+        const [departedRows, activeRows, scheduled] = await Promise.all([
+          prisma.classAssignment.findMany({
+            where: { schoolYear: configuredSchoolYear, archivedReason: "TEACHER_DEPARTED" },
+            select: { subjectId: true, sectionId: true },
+          }),
+          prisma.classAssignment.findMany({
+            where: { schoolYear: configuredSchoolYear, isActive: true },
+            select: { subjectId: true, sectionId: true },
+          }),
+          prisma.user.count({
+            where: {
+              role: "TEACHER",
+              departureState: "SCHEDULED",
+              departureEffectiveAt: { not: null },
+            },
+          }),
+        ]);
+        const activePairs = new Set(activeRows.map((row) => `${row.subjectId}:${row.sectionId}`));
+        departedNeedingTeacher = new Set(
+          departedRows
+            .filter((row) => !activePairs.has(`${row.subjectId}:${row.sectionId}`))
+            .map((row) => `${row.subjectId}:${row.sectionId}`),
+        ).size;
+        scheduledDepartures = scheduled;
+      }
+
       const years = await prisma.schoolYear.findMany({ orderBy: { label: "desc" } });
       const currentSY = settings?.schoolYear ?? null;
       const previousYear = years.find((y) => y.id !== currentSY?.id && y.status !== "ARCHIVED") ?? null;
@@ -241,6 +272,8 @@ export default function (router: Router) {
           previousYearStatus: previousYear?.status ?? null,
           offlineServices,
           activeClassAssignments,
+          departedNeedingTeacher,
+          scheduledDepartures,
         },
         loginTrend,
         settings: settings
