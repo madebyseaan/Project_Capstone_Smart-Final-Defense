@@ -368,6 +368,15 @@ function startAutoTermScheduler() {
 
   const checkAndAdvanceTerm = async () => {
     try {
+      // Apply departures whose effective date has arrived.
+      try {
+        const { applyDueDepartures } = await import("./lib/departure");
+        const applied = await applyDueDepartures();
+        if (applied > 0) console.log(`[Departure] Applied ${applied} scheduled departure(s).`);
+      } catch (departureError: any) {
+        console.error("[Departure] Scheduled check failed:", departureError?.message ?? departureError);
+      }
+
       const { prisma } = await import("./lib/prisma");
       
       const settings = await prisma.systemSettings.findUnique({ where: { id: "main" } });

@@ -17,6 +17,7 @@ import {
   Archive,
   Tags,
   Layers,
+  UserMinus,
   type LucideIcon,
 } from "lucide-react";
 import { EntityAvatar } from "@/components/EntityAvatar";
@@ -74,6 +75,7 @@ const navigationGroups: { title: string; items: NavItem[] }[] = [
     title: "MANAGEMENT",
     items: [
       { name: "User Management", href: "/admin/users", icon: Users },
+      { name: "Teacher Departures", href: "/admin/departures", icon: UserMinus },
     ]
   },
   {

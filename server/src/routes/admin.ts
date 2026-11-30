@@ -1,4 +1,4 @@
-import { Router } from "express";
+﻿import { Router } from "express";
 
 import dashboard from "./admin-sub/dashboard";
 import system from "./admin-sub/system";
@@ -9,6 +9,7 @@ import classAssignments from "./admin-sub/classAssignments";
 import subjectClassification from "./admin-sub/subjectClassification";
 import gradingProfiles from "./admin-sub/gradingProfiles";
 import teacherArchives from "./admin-sub/teacherArchives";
+import departure from "./admin-sub/departure";
 
 const router = Router();
 
@@ -21,5 +22,7 @@ classAssignments(router);
 subjectClassification(router);
 gradingProfiles(router);
 teacherArchives(router);
+departure(router);
 
 export default router;
+

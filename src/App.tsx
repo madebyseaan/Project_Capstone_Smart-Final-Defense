@@ -1,9 +1,9 @@
-import { lazy, Suspense } from 'react'
+﻿import { lazy, Suspense } from 'react'
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { ThemeProvider } from './contexts/ThemeContext'
 import { TextScaleProvider } from './contexts/TextScaleContext'
 
-// Layouts are small and always needed — keep eager
+// Layouts are small and always needed â€” keep eager
 import TeacherLayout from './layouts/TeacherLayout'
 import RegistrarLayout from './layouts/RegistrarLayout'
 import AdminLayout from './layouts/AdminLayout'
@@ -59,6 +59,7 @@ const GradingProfiles = lazy(() => import('./pages/admin/GradingProfiles'))
 const TransmutationTable = lazy(() => import('./pages/admin/TransmutationTable'))
 const SchoolYears = lazy(() => import('./pages/admin/SchoolYears'))
 const TeacherArchives = lazy(() => import('./pages/admin/TeacherArchives'))
+const TeacherDepartures = lazy(() => import('./pages/admin/TeacherDepartures'))
 const SystemSettings = lazy(() => import('./pages/admin/SystemSettings'))
 const ClassAssignments = lazy(() => import('./pages/admin/ClassAssignments'))
 const EditRequests = lazy(() => import('./pages/admin/EditRequests'))
@@ -173,6 +174,7 @@ function App() {
         <Route path="transmutation" element={<TransmutationTable />} />
         <Route path="school-years" element={<SchoolYears />} />
         <Route path="teacher-archives" element={<TeacherArchives />} />
+        <Route path="departures" element={<TeacherDepartures />} />
         <Route path="settings" element={<SystemSettings />} />
         <Route path="health" element={<SystemHealth />} />
         <Route path="assignments" element={<ClassAssignments />} />
@@ -192,3 +194,4 @@ function App() {
 }
 
 export default App
+

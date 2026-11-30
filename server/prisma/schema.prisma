@@ -22,6 +22,11 @@ model User {
   deactivatedAt      DateTime?
   deactivatedBy      String?
   deactivationReason String?
+  // Teacher departure (resignation/retirement). Explicit event, never inferred.
+  departureEffectiveAt DateTime?
+  departureReason      String?
+  departureRecordedBy  String?
+  departureRecordedAt  DateTime?
   firstName          String?
   lastName           String?
   email              String?
@@ -224,6 +229,9 @@ model ClassAssignment {
   coverUntil         DateTime?
   coverSource        String?         // "ATLAS" | "MANUAL"
   coverSyncedAt      DateTime?
+  // Set when the owner departed (TEACHER_DEPARTED). Term derived from the date.
+  departureEffectiveAt DateTime?
+  departureTerm        String?
   createdAt          DateTime        @default(now())
   updatedAt          DateTime        @updatedAt
   section         Section         @relation(fields: [sectionId], references: [id], onDelete: Cascade)
