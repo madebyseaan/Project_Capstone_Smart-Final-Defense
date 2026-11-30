@@ -33,7 +33,8 @@ function collectCoverKeys(node: unknown, out: Set<string>, depth = 0): void {
 
 async function main() {
   const { atlasGet } = require("../src/lib/sync/httpClient") as typeof import("../src/lib/sync/httpClient");
-  const pathName = `/faculty-assignments/effective?schoolId=${SCHOOL_ID}&schoolYearId=${YEAR_ID}`;
+  const asOf = process.argv[2];
+  const pathName = `/faculty-assignments/effective?schoolId=${SCHOOL_ID}&schoolYearId=${YEAR_ID}${asOf ? `&date=${asOf}` : ""}`;
   console.log(`[probe] GET ${pathName}`);
   const raw = await atlasGet(pathName, 1, 20000);
   if (raw == null) {
@@ -68,7 +69,7 @@ async function main() {
     nonNullCovers: coverValues.filter((entry) => entry.value !== null).length,
     assignmentKeys: assignments.length ? Object.keys(assignments[0]).sort() : [],
     coverKeysAnywhere: [...keys],
-    coverValuesSample: coverValues.slice(0, 5),
+    coverValuesSample: coverValues.filter((entry) => entry.value !== null).slice(0, 5),
     coverValueCount: coverValues.length,
     sample,
   }, null, 2));
