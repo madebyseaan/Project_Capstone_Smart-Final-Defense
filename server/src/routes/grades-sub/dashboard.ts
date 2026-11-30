@@ -1,4 +1,4 @@
-import { Router, Response } from "express";
+﻿import { Router, Response } from "express";
 import { Term, EnrollmentStatus } from "@prisma/client";
 import { prisma } from "../../lib/prisma";
 import { authenticateToken, AuthRequest, authorizeRoles } from "../../middleware/auth";
@@ -111,6 +111,7 @@ export default function registerDashboard(router: Router): void {
 
         // Classify archived rows
         function classifyArchived(reason: string | null): string {
+          if (reason === 'TEACHER_DEPARTED') return 'REMOVED';
           if (reason === 'ATLAS_REASSIGNED') return 'TRANSFERRED';
           if (reason === 'ATLAS_STALE_WITH_GRADES' || reason === 'ATLAS_STALE_NO_GRADES') return 'REMOVED';
           if (reason === 'Teacher removed from EnrollPro') return 'ENROLLPRO_REMOVED';
@@ -147,7 +148,7 @@ export default function registerDashboard(router: Router): void {
           }
         }
 
-          // Add advisory sections — EnrollPro assigns the teacher as class adviser.
+          // Add advisory sections â€” EnrollPro assigns the teacher as class adviser.
           // Only include advisory sections not already covered by a class assignment.
           const advisorySections = await prisma.section.findMany({
             where: {
@@ -384,7 +385,7 @@ export default function registerDashboard(router: Router): void {
           };
         }));
 
-        // Aggregate stats — deduplicate rotational subjects (TLE, Science) by section
+        // Aggregate stats â€” deduplicate rotational subjects (TLE, Science) by section
         // Each rotational component (e.g., SCI_BIO, SCI_CHEM, SCI_ES) shares the same students
         const allStudentsAtRisk = classStats.flatMap((cs: any) => cs.studentsAtRisk);
 
@@ -408,7 +409,7 @@ export default function registerDashboard(router: Router): void {
         }, 0);
 
         // Overall passing rate: share of graded student-subject records at or above passing.
-        // Both sides must use the same raw population — weighting on totalGraded (which is
+        // Both sides must use the same raw population â€” weighting on totalGraded (which is
         // deduplicated per section) while summing every class inflates the rate above 100%
         // whenever a teacher has multiple classes in the same section.
         const totalGradedRecords = classStats.reduce((sum: number, cs: any) => sum + cs.gradedCount, 0);
@@ -431,7 +432,7 @@ export default function registerDashboard(router: Router): void {
           }
         }
         const uniqueSections = Array.from(sectionGradedMap.values());
-        // Sections with 0 enrolled students are not gradeable — exclude from both
+        // Sections with 0 enrolled students are not gradeable â€” exclude from both
         // numerator and denominator, otherwise 0 >= 0 counts them as "submitted".
         const gradeableSections = uniqueSections.filter((s) => s.total > 0);
         const gradeSubmissionRate = gradeableSections.length > 0
@@ -457,6 +458,7 @@ export default function registerDashboard(router: Router): void {
         const successorNameMapStats = new Map(successorTeachersStats.map(t => [t.id, `${t.user.firstName} ${t.user.lastName}`]));
 
         function classifyArchivedStats(reason: string | null): string {
+          if (reason === 'TEACHER_DEPARTED') return 'REMOVED';
           if (reason === 'ATLAS_REASSIGNED') return 'TRANSFERRED';
           if (reason === 'ATLAS_STALE_WITH_GRADES' || reason === 'ATLAS_STALE_NO_GRADES') return 'REMOVED';
           if (reason === 'Teacher removed from EnrollPro') return 'ENROLLPRO_REMOVED';
@@ -774,7 +776,7 @@ export default function registerDashboard(router: Router): void {
     }
   );
 
-  // GET /api/grades/transmutation-table — public read-only endpoint for frontend transmutation
+  // GET /api/grades/transmutation-table â€” public read-only endpoint for frontend transmutation
   router.get("/transmutation-table", async (_req: AuthRequest, res: Response): Promise<void> => {
     try {
       const table = await getTransmutationTable();
@@ -785,3 +787,4 @@ export default function registerDashboard(router: Router): void {
     }
   });
 }
+

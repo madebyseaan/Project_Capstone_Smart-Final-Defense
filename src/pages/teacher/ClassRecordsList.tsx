@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Archive,
@@ -93,6 +93,7 @@ function AssignmentCard({
 }) {
   const navigate = useNavigate();
   const isTransferred = archived && assignment.archivedReason === 'ATLAS_REASSIGNED';
+  const isDeparted = archived && assignment.archivedReason === 'TEACHER_DEPARTED';
   const isOffTerm = !archived && !!assignment.subject.rotationTermRank && `T${assignment.subject.rotationTermRank}` !== currentTerm;
   const titleHover = archived ? (isTransferred ? "group-hover:text-amber-700" : "group-hover:text-rose-600") : "group-hover:text-primary";
   const colors = getGradeColors(assignment.section.gradeLevel);
@@ -128,11 +129,11 @@ function AssignmentCard({
             <div className={`flex items-start justify-between ${archived ? 'mb-4' : 'mb-4 lg:mb-8'}`}>
               <div className="flex items-center gap-2 flex-wrap">
                 <Badge className={`${badgeClass} text-[10px] font-bold uppercase tracking-[0.1em] ${archived ? 'px-3 py-1' : 'px-4 py-1.5'} rounded-full`}>
-                  {archived ? (isTransferred ? "TRANSFERRED" : "ARCHIVED") : gradeLevelLabels[assignment.section.gradeLevel]}
+                  {archived ? (isDeparted ? "DEPARTED" : isTransferred ? "TRANSFERRED" : "ARCHIVED") : gradeLevelLabels[assignment.section.gradeLevel]}
                 </Badge>
                 {!archived && (assignment.subject as any).rotationTermRank && (
-                  <Badge className="bg-amber-50 text-amber-700 border-amber-200 text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full" title={`Rotating subject — taught in one term only. Other terms are separate class records for this section.`}>
-                    Rotating · {["Term 1", "Term 2", "Term 3"][(assignment.subject as any).rotationTermRank - 1] ?? `Term ${(assignment.subject as any).rotationTermRank}`}
+                  <Badge className="bg-amber-50 text-amber-700 border-amber-200 text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full" title={`Rotating subject â€” taught in one term only. Other terms are separate class records for this section.`}>
+                    Rotating Â· {["Term 1", "Term 2", "Term 3"][(assignment.subject as any).rotationTermRank - 1] ?? `Term ${(assignment.subject as any).rotationTermRank}`}
                   </Badge>
                 )}
                 {!archived && assignment.cover && <CoverBadge cover={assignment.cover} />}
@@ -162,7 +163,7 @@ function AssignmentCard({
 
             {isTransferred && (assignment as any).successorTeacherName && (
               <p className="mt-3 text-[10px] font-bold text-amber-700 bg-amber-50 rounded-xl px-3 py-2 border border-amber-100 leading-relaxed">
-                Transferred to {(assignment as any).successorTeacherName}
+                {isDeparted ? `Departed${(assignment as any).departureEffectiveAt ? ` · ${new Date((assignment as any).departureEffectiveAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}` : `Transferred to ${(assignment as any).successorTeacherName}`}
               </p>
             )}
 
@@ -215,7 +216,7 @@ function AssignmentCard({
                 {!archived && !isOffTerm && assignment.aimsCourseId && (
                   <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full bg-[var(--ledger-aims-bg)] text-[var(--ledger-aims)] border border-[var(--ledger-aims)]/20" title="AIMS course connected">
                     <Plug className="w-3 h-3" />
-                    AIMS ✓
+                    AIMS âœ“
                   </span>
                 )}
               </div>
@@ -271,7 +272,7 @@ export default function ClassRecordsList() {
     setSyncMessage(null);
     try {
       await advisoryApi.syncFromEnrollPro();
-      setSyncMessage("Sync complete — class records updated.");
+      setSyncMessage("Sync complete â€” class records updated.");
       // Re-fetch classes
       const classesRes = await gradesApi.getMyClasses();
       setClasses(classesRes.data);
@@ -282,7 +283,7 @@ export default function ClassRecordsList() {
     }
   };
 
-  // Silent background sync on every page load — pulls teaching loads (ATLAS) + rosters (EnrollPro)
+  // Silent background sync on every page load â€” pulls teaching loads (ATLAS) + rosters (EnrollPro)
   useEffect(() => {
     advisoryApi.syncFromEnrollPro().catch(() => {/* silent fallback */});
   }, []);
@@ -589,8 +590,8 @@ export default function ClassRecordsList() {
                             {gradeLevelLabels[assignment.section.gradeLevel]}
                           </Badge>
                           {(assignment.subject as any).rotationTermRank && (
-                            <Badge className={`${isListOffTerm ? "bg-amber-50 text-amber-700 border-amber-200" : "bg-emerald-50 text-emerald-700 border-emerald-200"} text-[10px] font-bold uppercase tracking-widest px-3`} title="Rotating subject — taught in one term only. Other terms are separate class records for this section.">
-                    Rotating · {["Term 1", "Term 2", "Term 3"][(assignment.subject as any).rotationTermRank - 1] ?? `Term ${(assignment.subject as any).rotationTermRank}`}
+                            <Badge className={`${isListOffTerm ? "bg-amber-50 text-amber-700 border-amber-200" : "bg-emerald-50 text-emerald-700 border-emerald-200"} text-[10px] font-bold uppercase tracking-widest px-3`} title="Rotating subject â€” taught in one term only. Other terms are separate class records for this section.">
+                    Rotating Â· {["Term 1", "Term 2", "Term 3"][(assignment.subject as any).rotationTermRank - 1] ?? `Term ${(assignment.subject as any).rotationTermRank}`}
                             </Badge>
                           )}
                         </div>
@@ -631,7 +632,7 @@ export default function ClassRecordsList() {
                         {!isListOffTerm && assignment.aimsCourseId && (
                           <span className="hidden sm:inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest px-3 py-1.5 rounded-full bg-[var(--ledger-aims-bg)] text-[var(--ledger-aims)] border border-[var(--ledger-aims)]/20" title="AIMS course connected">
                             <Plug className="w-3 h-3" />
-                            AIMS ✓
+                            AIMS âœ“
                           </span>
                         )}
 
@@ -697,6 +698,7 @@ export default function ClassRecordsList() {
                   <div className="divide-y divide-rose-50">
                     {archivedClasses.map((assignment) => {
                       const isTransferred = assignment.archivedReason === 'ATLAS_REASSIGNED';
+                      const isDeparted = assignment.archivedReason === 'TEACHER_DEPARTED';
                       return (
                       <Link key={assignment.id} to={`/teacher/records/${assignment.id}`} className="block group">
                         <div className={`flex flex-col gap-3 p-4 transition-all duration-300 group lg:flex-row lg:items-center lg:gap-8 lg:p-6 ${isTransferred ? 'hover:bg-amber-50' : 'hover:bg-rose-50'}`}>
@@ -708,7 +710,7 @@ export default function ClassRecordsList() {
                             <div className="flex flex-wrap items-center gap-3 mb-2">
                               <h3 className={`text-lg font-semibold text-foreground transition-colors lg:text-2xl ${isTransferred ? 'group-hover:text-amber-700' : 'group-hover:text-rose-600'}`}>{assignment.subject.name}</h3>
                               <Badge className={`${isTransferred ? 'bg-amber-100 text-amber-700 border-amber-200' : 'bg-rose-100 text-rose-700 border-rose-200'} text-[10px] font-bold uppercase tracking-widest px-3`}>
-                                {isTransferred ? "TRANSFERRED" : "ARCHIVED"}
+                                {isDeparted ? "DEPARTED" : isTransferred ? "TRANSFERRED" : "ARCHIVED"}
                               </Badge>
                             </div>
                             <p className={`${isTransferred ? 'text-amber-600' : 'text-rose-500'} font-bold text-sm uppercase tracking-widest`}>
@@ -716,7 +718,7 @@ export default function ClassRecordsList() {
                             </p>
                             {isTransferred && (assignment as any).successorTeacherName && (
                               <p className="mt-3 text-sm font-semibold text-amber-700 bg-amber-50 border border-amber-100 rounded-2xl px-4 py-3">
-                                Transferred to {(assignment as any).successorTeacherName}
+                                {isDeparted ? `Departed${(assignment as any).departureEffectiveAt ? ` · ${new Date((assignment as any).departureEffectiveAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}` : `Transferred to ${(assignment as any).successorTeacherName}`}
                               </p>
                             )}
                             {!isTransferred && assignment.archivedReason && (
@@ -907,3 +909,5 @@ export default function ClassRecordsList() {
     </div>
   );
 }
+
+
