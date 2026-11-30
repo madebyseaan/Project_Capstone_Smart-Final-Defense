@@ -1,6 +1,6 @@
 ﻿import { CalendarClock, UserRoundCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import type { ClassCover } from "@/lib/api";
+import type { ClassCover, ClassCovering } from "@/lib/api";
 
 /**
  * Cover copy is deliberately distinct from reassignment copy:
@@ -49,8 +49,38 @@ export function CoverStatusBanner({ cover }: { cover: ClassCover }) {
   );
 }
 
-/** Admin class-assignment row: compact cover cell. */
-export function AdminCoverCell({ cover }: { cover: ClassCover | null | undefined }) {
+/** Substitute card badge + line: `COVERING` / `Covering for Roberto Alcantara / until 15 Dec`. */
+export function CoveringBadge({ covering }: { covering: ClassCovering }) {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2" data-testid="covering-badge">
+      <Badge className="rounded-full border border-border bg-secondary px-3 py-1 text-[10px] font-bold uppercase tracking-[0.1em] text-secondary-foreground">
+        COVERING
+      </Badge>
+      <span className="text-[11px] font-medium text-foreground">
+        Covering for {covering.ownerName} · {coverUntilLabel(covering.until)}
+      </span>
+    </span>
+  );
+}
+
+/** Substitute banner on the class record header. */
+export function CoveringBanner({ covering }: { covering: ClassCovering }) {
+  return (
+    <div
+      role="status"
+      data-testid="covering-banner"
+      className="flex items-start gap-3 border-t border-border bg-muted px-4 py-3 text-sm text-foreground"
+    >
+      <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <p>
+        <span className="font-semibold">You are covering this class.</span>{" "}
+        Grades belong to {covering.ownerName} · {coverUntilLabel(covering.until)}.
+      </p>
+    </div>
+  );
+}
+
+/** Admin class-assignment row: compact cover cell. */export function AdminCoverCell({ cover }: { cover: ClassCover | null | undefined }) {
   if (!cover) return <span className="text-xs text-muted-foreground">—</span>;
   return (
     <span className="inline-flex items-center gap-1.5 text-xs text-foreground" data-testid="admin-cover-cell">

@@ -1,5 +1,5 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { gradesApi, type ClassRecord, type ClassAssignment, type ClassCover, type ScoreItem, type InheritedGrade, type InheritedFromTeacher, type AimsScoresResponse, type RotationSibling, type GradingMode } from "@/lib/api";
+﻿import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { gradesApi, type ClassRecord, type ClassAssignment, type ClassCover, type ClassCovering, type ScoreItem, type InheritedGrade, type InheritedFromTeacher, type AimsScoresResponse, type RotationSibling, type GradingMode } from "@/lib/api";
 import type { TransmutationRow } from "@/lib/gradeMath";
 
 interface ClassRecordResponse {
@@ -35,6 +35,7 @@ interface ClassRecordResponse {
   inheritedFromTeachers?: InheritedFromTeacher[];
   successorTeacherName?: string | null;
   cover?: ClassCover | null;
+  coveringFor?: ClassCovering | null;
   rotationSiblings?: RotationSibling[] | null;
 }
 
@@ -179,3 +180,4 @@ export function useAimsScoresQuery(
     placeholderData: (prev) => prev,
   });
 }
+

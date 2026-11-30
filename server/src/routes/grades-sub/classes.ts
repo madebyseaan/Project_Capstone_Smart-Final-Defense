@@ -52,14 +52,16 @@ export default function registerClasses(router: Router): void {
 
         const classes = await prisma.classAssignment.findMany({
           where: {
-            teacherId: teacher.id,
             schoolYear: currentSchoolYear,
             // RL-8a: operational query — never surface archived assignments
             // (ATLAS reassignment/stale) as current classes.
             isActive: true,
+            // Phase 1B: a substitute sees the classes they are covering, read-only.
+            OR: [{ teacherId: teacher.id }, { coverTeacherId: teacher.id }],
           },
           include: {
             subject: true,
+            teacher: { include: { user: { select: { firstName: true, lastName: true } } } },
             section: {
               include: {
                 enrollments: {
@@ -116,15 +118,29 @@ export default function registerClasses(router: Router): void {
             coverNameMap.set(t.id, `${t.user.firstName} ${t.user.lastName}`);
           }
         }
-        const classesWithCover = classesWithEffectiveWeights.map((c: any) => ({
-          ...c,
-          cover: toCoverPayload(
-            c.coverTeacherId ?? null,
-            c.coverTeacherId ? coverNameMap.get(c.coverTeacherId) ?? null : null,
-            c.coverFrom ?? null,
-            c.coverUntil ?? null,
-          ),
-        }));
+        const classesWithCover = classesWithEffectiveWeights.map((c: any) => {
+          // Phase 1B: when the viewer is the substitute, show "covering for" instead of
+          // "covered by" — the cover.teacherName would otherwise name the viewer.
+          const isViewerCovering = c.coverTeacherId === teacher.id;
+          return {
+            ...c,
+            cover: isViewerCovering
+              ? null
+              : toCoverPayload(
+                  c.coverTeacherId ?? null,
+                  c.coverTeacherId ? coverNameMap.get(c.coverTeacherId) ?? null : null,
+                  c.coverFrom ?? null,
+                  c.coverUntil ?? null,
+                ),
+            coveringFor: isViewerCovering
+              ? {
+                  ownerName: `${c.teacher?.user?.firstName ?? ""} ${c.teacher?.user?.lastName ?? ""}`.trim() || "another teacher",
+                  from: c.coverFrom ?? null,
+                  until: c.coverUntil ?? null,
+                }
+              : null,
+          };
+        });
 
         // Resolve successor teacher names for archived classes
         const archivedWithSuccessor = classesWithCover.filter((c: any) => !c.isActive && c.successorTeacherId);
@@ -172,7 +188,8 @@ export default function registerClasses(router: Router): void {
         const classAssignment = await prisma.classAssignment.findFirst({
           where: {
             id: classAssignmentId,
-            teacherId: teacher.id,
+            // Phase 1B: the owner or the substitute may open the record.
+            OR: [{ teacherId: teacher.id }, { coverTeacherId: teacher.id }],
           },
           include: {
             subject: true,
@@ -208,6 +225,23 @@ export default function registerClasses(router: Router): void {
             (classAssignment as any).coverFrom ?? null,
             (classAssignment as any).coverUntil ?? null,
           );
+          // Phase 1B: the substitute sees "covering for" instead of "covered by".
+          if ((classAssignment as any).coverTeacherId === teacher.id) cover = null;
+        }
+
+        // Phase 1B: is the viewer the substitute rather than the owner?
+        const isCovering = (classAssignment as any).coverTeacherId === teacher.id;
+        let coveringFor: { ownerName: string; from: Date | null; until: Date | null } | null = null;
+        if (isCovering) {
+          const owner = await prisma.teacher.findUnique({
+            where: { id: classAssignment.teacherId },
+            include: { user: { select: { firstName: true, lastName: true } } },
+          });
+          coveringFor = {
+            ownerName: owner ? `${owner.user.firstName} ${owner.user.lastName}` : "the owner",
+            from: (classAssignment as any).coverFrom ?? null,
+            until: (classAssignment as any).coverUntil ?? null,
+          };
         }
 
         const enrollments = await prisma.enrollment.findMany({
@@ -374,6 +408,7 @@ export default function registerClasses(router: Router): void {
           inheritedFromTeachers,
           successorTeacherName,
           cover,
+          coveringFor,
           rotationSiblings,
         });
       } catch (error) {

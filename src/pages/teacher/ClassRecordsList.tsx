@@ -35,7 +35,7 @@ import { GradeStatusBanner } from "@/components/GradeStatusBanner";
 import { useSyncStream } from "@/hooks/useSyncStream";
 import { GradeDeadlineBanner } from "@/components/GradeDeadlineBanner";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { CoverBadge } from "@/components/CoverStatus";
+import { CoverBadge, CoveringBadge } from "@/components/CoverStatus";
 import MobileClassRecordsView from "./components/MobileClassRecordsView";
 
 const gradeLevelLabels: Record<string, string> = {
@@ -136,6 +136,7 @@ function AssignmentCard({
                   </Badge>
                 )}
                 {!archived && assignment.cover && <CoverBadge cover={assignment.cover} />}
+                {!archived && assignment.coveringFor && <CoveringBadge covering={assignment.coveringFor} />}
               </div>
               <div className={`${archived ? 'w-9 h-9 rounded-lg' : 'w-11 h-11 rounded-xl'} ${archived ? (isTransferred ? "bg-amber-50 text-amber-500 group-hover:bg-amber-600 group-hover:text-white" : "bg-rose-50 text-rose-500 group-hover:bg-rose-600 group-hover:text-white") : "bg-muted text-muted-foreground group-hover:bg-primary group-hover:text-primary-foreground"} flex items-center justify-center transition-colors shadow-sm`}>
                 <ArrowUpRight className={`${archived ? 'w-4 h-4' : 'w-5 h-5'}`} />

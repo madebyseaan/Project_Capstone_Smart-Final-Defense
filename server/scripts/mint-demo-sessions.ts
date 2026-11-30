@@ -18,6 +18,8 @@ async function main() {
     { key: "owner", first: "JANELLA MARIE", last: "REYES", role: "TEACHER" },
     { key: "substitute", first: "JANELLA MARIE", last: "FERNANDEZ", role: "TEACHER" },
     { key: "admin", first: null, last: null, role: "ADMIN" },
+    { key: "mendoza", first: "JOSE GABRIEL", last: "MENDOZA", role: "TEACHER" },
+    { key: "ramos", first: "CAMILLE JOY", last: "RAMOS", role: "TEACHER" },
   ];
 
   const out: Record<string, unknown> = {};

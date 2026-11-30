@@ -133,7 +133,14 @@ api.interceptors.response.use(
     const skipRefreshPaths = ["/auth/login", "/auth/refresh"];
     const isSkipPath = skipRefreshPaths.some((path) => originalRequest.url?.includes(path));
 
-    if ((error.response?.status === 401 || error.response?.status === 403) && !originalRequest._retry && !isSkipPath) {
+    // A 403 is only a session problem when it says the token is bad. Other 403s
+    // ("not authorized for this class", archived/locked) are legitimate refusals and
+    // must not trigger a refresh + logout.
+    const isAuthFailure =
+      error.response?.status === 401 ||
+      (error.response?.status === 403 && /invalid or expired token|jwt|unauthorized/i.test(errText));
+
+    if (isAuthFailure && !originalRequest._retry && !isSkipPath) {
       if (isRefreshing) {
         // Queue this request until refresh completes
         return new Promise((resolve, reject) => {
@@ -249,6 +256,13 @@ export interface ClassCover {
   until: string | null;
 }
 
+/** Present when the viewer is the substitute covering someone else's class. */
+export interface ClassCovering {
+  ownerName: string;
+  from: string | null;
+  until: string | null;
+}
+
 export interface ClassAssignment {
   id: string;
   teacherId: string;
@@ -265,6 +279,8 @@ export interface ClassAssignment {
   aimsCourseId?: string | null;
   /** Temporary cover from ATLAS `coveredBy`; null/absent = no cover. */
   cover?: ClassCover | null;
+  /** Present when the viewer is the substitute for this class. */
+  coveringFor?: ClassCovering | null;
   subject: Subject;
   section: Section;
   effectiveWeights?: {
