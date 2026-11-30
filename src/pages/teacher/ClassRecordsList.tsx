@@ -35,7 +35,7 @@ import { GradeStatusBanner } from "@/components/GradeStatusBanner";
 import { useSyncStream } from "@/hooks/useSyncStream";
 import { GradeDeadlineBanner } from "@/components/GradeDeadlineBanner";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { CoverBadge, CoveringBadge } from "@/components/CoverStatus";
+import { CoverBadge, CoveringBadge, CoverDetailLine, CoveringDetailLine } from "@/components/CoverStatus";
 import MobileClassRecordsView from "./components/MobileClassRecordsView";
 
 const gradeLevelLabels: Record<string, string> = {
@@ -156,6 +156,9 @@ function AssignmentCard({
                 Section {assignment.section.name} &bull; {assignment.schoolYear}
               </p>
             </div>
+
+            {!archived && assignment.cover && <CoverDetailLine cover={assignment.cover} />}
+            {!archived && assignment.coveringFor && <CoveringDetailLine covering={assignment.coveringFor} />}
 
             {isTransferred && (assignment as any).successorTeacherName && (
               <p className="mt-3 text-[10px] font-bold text-amber-700 bg-amber-50 rounded-xl px-3 py-2 border border-amber-100 leading-relaxed">

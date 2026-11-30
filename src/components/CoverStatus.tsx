@@ -15,20 +15,27 @@ export function coverUntilLabel(until: string | null | undefined): string {
   return `until ${parsed.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`;
 }
 
-/** Owner card badge + line: `ON LEAVE` / `Covered by Maria Santos / until 15 Dec`. */
+/** Owner card badge: a single inline pill; the detail line lives in the card body. */
 export function CoverBadge({ cover }: { cover: ClassCover }) {
   return (
-    <span className="inline-flex flex-wrap items-center gap-2" data-testid="cover-badge">
-      <Badge
-        className="rounded-full border border-border bg-secondary px-3 py-1 text-[10px] font-bold uppercase tracking-[0.1em] text-secondary-foreground"
-        title="A substitute teacher is covering this class temporarily."
-      >
-        ON LEAVE
-      </Badge>
-      <span className="text-[11px] font-medium text-foreground">
-        Covered by {cover.teacherName} · {coverUntilLabel(cover.until)}
+    <Badge
+      className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.1em] text-amber-700"
+      title={`A substitute is covering this class: ${cover.teacherName} ${coverUntilLabel(cover.until)}.`}
+    >
+      ON LEAVE
+    </Badge>
+  );
+}
+
+/** Owner detail line under the section: `Covered by Maria Santos · until 15 Dec`. */
+export function CoverDetailLine({ cover }: { cover: ClassCover }) {
+  return (
+    <p className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-muted px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground">
+      <UserRoundCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span className="truncate">
+        Covered by <span className="text-foreground">{cover.teacherName}</span> · {coverUntilLabel(cover.until)}
       </span>
-    </span>
+    </p>
   );
 }
 
@@ -38,28 +45,42 @@ export function CoverStatusBanner({ cover }: { cover: ClassCover }) {
     <div
       role="status"
       data-testid="cover-banner"
-      className="flex items-start gap-3 border-t border-border bg-muted px-4 py-3 text-sm text-foreground"
+      className="flex items-start gap-3 border-t border-border bg-muted px-4 py-3.5 text-foreground"
     >
-      <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-      <p>
-        <span className="font-semibold">You are on leave.</span>{" "}
-        {cover.teacherName} is covering this class {coverUntilLabel(cover.until)}.
-      </p>
+      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-background text-muted-foreground">
+        <CalendarClock className="h-4 w-4" aria-hidden="true" />
+      </span>
+      <div className="min-w-0">
+        <p className="text-sm font-semibold leading-tight">You are on leave</p>
+        <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+          {cover.teacherName} is covering this class {coverUntilLabel(cover.until)}.
+        </p>
+      </div>
     </div>
   );
 }
 
-/** Substitute card badge + line: `COVERING` / `Covering for Roberto Alcantara / until 15 Dec`. */
+/** Substitute card badge: a single inline pill. */
 export function CoveringBadge({ covering }: { covering: ClassCovering }) {
   return (
-    <span className="inline-flex flex-wrap items-center gap-2" data-testid="covering-badge">
-      <Badge className="rounded-full border border-border bg-secondary px-3 py-1 text-[10px] font-bold uppercase tracking-[0.1em] text-secondary-foreground">
-        COVERING
-      </Badge>
-      <span className="text-[11px] font-medium text-foreground">
-        Covering for {covering.ownerName} · {coverUntilLabel(covering.until)}
+    <Badge
+      className="rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.1em] text-primary"
+      title={`You are covering this class for ${covering.ownerName} ${coverUntilLabel(covering.until)}.`}
+    >
+      COVERING
+    </Badge>
+  );
+}
+
+/** Substitute detail line under the section. */
+export function CoveringDetailLine({ covering }: { covering: ClassCovering }) {
+  return (
+    <p className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-muted px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground">
+      <UserRoundCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span className="truncate">
+        Covering for <span className="text-foreground">{covering.ownerName}</span> · {coverUntilLabel(covering.until)}
       </span>
-    </span>
+    </p>
   );
 }
 
@@ -69,13 +90,17 @@ export function CoveringBanner({ covering }: { covering: ClassCovering }) {
     <div
       role="status"
       data-testid="covering-banner"
-      className="flex items-start gap-3 border-t border-border bg-muted px-4 py-3 text-sm text-foreground"
+      className="flex items-start gap-3 border-t border-border bg-muted px-4 py-3.5 text-foreground"
     >
-      <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-      <p>
-        <span className="font-semibold">You are covering this class.</span>{" "}
-        Grades belong to {covering.ownerName} · {coverUntilLabel(covering.until)}.
-      </p>
+      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-background text-muted-foreground">
+        <CalendarClock className="h-4 w-4" aria-hidden="true" />
+      </span>
+      <div className="min-w-0">
+        <p className="text-sm font-semibold leading-tight">You are covering this class</p>
+        <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+          Grades belong to {covering.ownerName} · {coverUntilLabel(covering.until)}.
+        </p>
+      </div>
     </div>
   );
 }
