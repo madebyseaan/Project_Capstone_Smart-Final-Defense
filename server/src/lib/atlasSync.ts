@@ -40,6 +40,7 @@ import {
   inferSubjectTypeFromCode,
 } from './atlasUtils';
 import { computeDisplayName } from './subjectDisplay';
+import { applyAtlasCovers, type CoverApplyEntry } from './atlasCover';
 import { validateRotationMetadata } from './rotationMetadata';
 import {
   applyAtlasSubjectClassification,
@@ -502,7 +503,16 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
 
     // 5. Fetch teaching loads via ATLAS Effective Annual Endpoint (ATLAS Contract)
     // Single call replaces per-faculty fetching. EMPTY state = valid, no fallback to prior years.
-    const loads: Array<{ smartTeacherId: string; subjectCode: string; sectionName: string; gradeLevel: GradeLevel }> = [];
+    const loads: Array<{
+      smartTeacherId: string;
+      subjectCode: string;
+      sectionName: string;
+      gradeLevel: GradeLevel;
+      /** Raw ATLAS `coveredBy`; parsed by lib/atlasCover.ts. */
+      coveredBy: unknown;
+      /** Pass-through only (Phase 1A never acts on it). */
+      role: string | null;
+    }> = [];
     const desiredAssignmentPairs = new Set<string>();
     // ALL Atlas-matched teacher IDs (for stale-check scope — not just those with resolved loads)
     const allAtlasMatchedTeacherIds = Array.from(facultyIndex.byAtlasId.values());
@@ -591,7 +601,14 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
           }
           const gradeLevel = mapGradeLevel(epSection.gradeLevel?.name ?? epSection.gradeLevelName ?? epSection.name);
           if (gradeLevel) {
-            loads.push({ smartTeacherId, subjectCode, sectionName: epSection.name, gradeLevel });
+            loads.push({
+              smartTeacherId,
+              subjectCode,
+              sectionName: epSection.name,
+              gradeLevel,
+              coveredBy: assignment.coveredBy ?? null,
+              role: assignment.role ?? null,
+            });
           }
         }
         if (inactiveSubjectLoadRows > 0) {
@@ -672,6 +689,8 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
 
     let hgLoadsSkipped = 0;
     let retiredLoadsSkipped = 0;
+    // Cover state is applied after the ownership upserts, per resolved assignment.
+    const coverEntries: CoverApplyEntry[] = [];
 
     // Idempotency guard: check if this POPULATED version was already applied
     const currentScope = `${ATLAS_SCHOOL_ID}:${atlasSchoolYearId}`;
@@ -723,6 +742,12 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
 
       const desiredKey = `${load.smartTeacherId}:${subject.id}:${section.id}`;
       desiredAssignmentPairs.add(desiredKey);
+      coverEntries.push({
+        teacherId: load.smartTeacherId,
+        subjectId: subject.id,
+        sectionId: section.id,
+        coveredBy: load.coveredBy,
+      });
 
       if (!skipUpserts) {
         try {
@@ -738,6 +763,23 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
         } catch (err: any) {
           logger.warn({ err: err.message, teacherId: load.smartTeacherId, subjectCode: load.subjectCode, sectionName: load.sectionName }, 'Class assignment upsert failed');
         }
+      }
+    }
+
+    // 6.4 Temporary cover from ATLAS `coveredBy` (Phase 1A).
+    // Runs even when the ownership version was already applied: a cover change
+    // may arrive without an ownership change, and the comparison never writes
+    // an identical payload (no updatedAt churn). Never archives, never touches
+    // grades or locks.
+    if (effectiveLoadState === 'POPULATED' && effectiveResult.status === 'ok' && coverEntries.length > 0) {
+      try {
+        await applyAtlasCovers(prisma, {
+          schoolYear: schoolYearLabel,
+          entries: coverEntries,
+          atlasIdToTeacherId: facultyIndex.byAtlasId,
+        });
+      } catch (err: any) {
+        logger.warn(`[AtlasCover] cover sync failed (non-fatal): ${err.message}`);
       }
     }
 
