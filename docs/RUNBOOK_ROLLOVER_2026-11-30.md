@@ -192,23 +192,38 @@ remedial block.
 Impact tomorrow: only if a blocker fires. **Clear all blockers first (§1).**
 Then the archive commits and exactly one year remains `ACTIVE`.
 
-### 5.2 The migration chain cannot build an empty database
+### 5.2 The migration chain could not build an empty database (fixed 2026-11-30)
 
-`prisma migrate deploy` fails at
+`prisma migrate deploy` failed at
 `20260829120000_t2_t3_year_term_locks_promotion`:
-`type "Term" does not exist`. No migration creates the `Term` enum; `smart_db`
-and the previous `smart_test_db` were created with `prisma db push`. This does
-not affect tomorrow's rollover, but it **does** block disaster recovery on a
-fresh database. `smart_test_db` is now built with:
+`type "Term" does not exist`.
+
+The cause was worse than one missing enum. The history was decorative:
+
+- `20260511091431_init_consolidated` creates **14** tables; the schema has **34**.
+  No migration ever creates `SchoolYear`, so the very next migration could not run.
+- No migration creates the `Term` enum or renames `Grade.quarter`. That was done
+  by `quarter_to_term.sql`, which sat next to the migrations but was never one.
+
+The chain is now a single generated baseline, `0_init/`, produced from
+`schema.prisma` with `prisma migrate diff --from-empty --to-schema`. Verified on a
+throwaway database:
+
+- empty DB + `prisma migrate deploy` → applies cleanly
+- `prisma migrate diff --from-schema --to-config-datasource db` → empty (exact match)
+
+**Existing databases need one metadata write before `migrate deploy` will work
+again:**
 
 ```powershell
-$env:DATABASE_URL="postgresql://…/smart_test_db"
 cd server
-pnpm exec prisma db push --force-reset
+pnpm exec prisma migrate resolve --applied 0_init
 ```
 
-Do not run `prisma migrate deploy` against `smart_db` until this is fixed in a
-separate task.
+`smart_db` has **not** been baselined yet. Do not run `migrate deploy` against it
+until that command has been run — it would fail on the first `CREATE TYPE` and
+roll back, leaving data untouched but the command red. Application startup never
+runs migrations, so the running system is unaffected either way.
 
 ### 5.3 The live server rewrites `updatedAt` every sync cycle
 
