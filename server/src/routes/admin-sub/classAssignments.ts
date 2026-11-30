@@ -12,6 +12,7 @@ import { getActiveSchoolYearLabel, invalidateSchoolYearCache } from "../../lib/s
 import { readLiveSnapshot } from "../../lib/schoolSettingsSnapshot";
 import { Prisma } from "@prisma/client";
 import { logger } from "../../lib/logger";
+import { toCoverPayload } from "../../lib/atlasCover";
 import { archiveSchoolYear } from "../../lib/rollover";
 import { validate } from "../../middleware/validate";
 import {
@@ -298,7 +299,33 @@ export default function (router: Router) {
         successorTeacherName: (a as any).successorTeacherId ? successorNameMap.get((a as any).successorTeacherId) ?? null : null,
       }));
 
-      res.json({ assignments: assignmentsWithSuccessor, workloadSummary });
+      // Temporary cover (ATLAS `coveredBy`) — additive `cover` object per row.
+      const coverIds = [...new Set(
+        assignmentsWithSuccessor
+          .map(a => (a as any).coverTeacherId)
+          .filter((id: unknown): id is string => typeof id === "string" && id.length > 0),
+      )];
+      const coverNameMap = new Map<string, string>();
+      if (coverIds.length > 0) {
+        const coverTeachers = await prisma.teacher.findMany({
+          where: { id: { in: coverIds } },
+          include: { user: { select: { firstName: true, lastName: true } } },
+        });
+        for (const t of coverTeachers) {
+          coverNameMap.set(t.id, `${t.user.firstName} ${t.user.lastName}`);
+        }
+      }
+      const assignmentsWithCover = assignmentsWithSuccessor.map(a => ({
+        ...a,
+        cover: toCoverPayload(
+          (a as any).coverTeacherId ?? null,
+          (a as any).coverTeacherId ? coverNameMap.get((a as any).coverTeacherId) ?? null : null,
+          (a as any).coverFrom ?? null,
+          (a as any).coverUntil ?? null,
+        ),
+      }));
+
+      res.json({ assignments: assignmentsWithCover, workloadSummary });
     } catch (err: any) {
       logger.error("Error fetching class assignments:", err);
       res.status(500).json({ message: "Failed to fetch class assignments" });

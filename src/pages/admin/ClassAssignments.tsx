@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { AdminCoverCell } from "@/components/CoverStatus";
 import { StatCard } from "@/components/layout/StatCard";
 import { SearchInput } from "@/components/layout/SearchInput";
 import { FilterTabs } from "@/components/layout/FilterTabs";
@@ -74,6 +75,7 @@ interface ClassAssignmentRow {
   archivedReason?: string | null;
   source?: string;
   successorTeacherName?: string | null;
+  cover?: { teacherName: string; from: string | null; until: string | null } | null;
   teacher?: {
     employeeId?: string;
     user?: { firstName?: string; lastName?: string };
@@ -504,6 +506,9 @@ export default function ClassAssignments() {
                                     <span className="text-sm text-foreground flex-1 truncate">{a.subject?.name ?? "—"}</span>
                                     <span className="text-xs text-muted-foreground">
                                       {a.section?.name ?? "—"} ({gradeLevelLabel(a.section?.gradeLevel)})
+                                    </span>
+                                    <span className="hidden w-44 shrink-0 justify-end md:inline-flex">
+                                      <AdminCoverCell cover={a.cover} />
                                     </span>
                                     <span className="w-16 text-right text-xs text-muted-foreground tabular-nums">
                                       {a.teachingMinutes ? `${a.teachingMinutes} min` : <Dash />}

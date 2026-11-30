@@ -45,6 +45,7 @@ model Teacher {
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
   classAssignments ClassAssignment[]
+  coverAssignments ClassAssignment[] @relation("ClassCoverTeacher")
   workloadEntries  WorkloadEntry[]
   scheduleEntries  ScheduleEntry[]
   advisorySections Section[]         @relation("SectionAdviser")
@@ -214,11 +215,19 @@ model ClassAssignment {
   successorTeacherId String?         // set when Atlas reassigns this class to another teacher (transfer)
   source             String          @default("SYNC") // SYNC | MANUAL — MANUAL survives Atlas stale-check
   aimsCourseId       String?         // linked AIMS course UUID — set via teacher link endpoint
+  // Temporary cover (ATLAS `coveredBy`). Ownership does NOT move: teacherId stays
+  // the owner, isActive stays true, grades/locks are never touched.
+  coverTeacherId     String?         // FK Teacher — the substitute covering the class
+  coverFrom          DateTime?
+  coverUntil         DateTime?
+  coverSource        String?         // "ATLAS" | "MANUAL"
+  coverSyncedAt      DateTime?
   createdAt          DateTime        @default(now())
   updatedAt          DateTime        @updatedAt
   section         Section         @relation(fields: [sectionId], references: [id], onDelete: Cascade)
   subject         Subject         @relation(fields: [subjectId], references: [id], onDelete: Cascade)
   teacher         Teacher         @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  coverTeacher    Teacher?        @relation("ClassCoverTeacher", fields: [coverTeacherId], references: [id], onDelete: SetNull)
     grades          Grade[]
     workloadEntries WorkloadEntry[]
     aimsScores      AimsScore[]
@@ -229,6 +238,7 @@ model ClassAssignment {
   @@index([teacherId])
   @@index([sectionId])
   @@index([subjectId])
+  @@index([coverTeacherId])
 }
 
 model ScheduleEntry {

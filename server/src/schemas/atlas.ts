@@ -33,13 +33,18 @@ const atlasEffectiveSourceSchema = z.object({
   isActiveSchoolYear: z.boolean(),
 });
 
-const atlasEffectiveAssignmentSchema = z.object({
+export const atlasEffectiveAssignmentSchema = z.object({
   subjectId: positiveInt,
   sectionId: positiveInt,
   facultyId: positiveInt,
   facultyName: z.string().optional(),
   specializationCode: z.string().nullable().optional(),
   specializationLabel: z.string().nullable().optional(),
+  // Phase 1A cover visibility: keep the raw object so the tolerant adapter
+  // (lib/atlasCover.ts) decides what it means. Unknown shapes must reach the
+  // log, never the UI. `role` is pass-through only.
+  coveredBy: z.unknown().optional(),
+  role: z.string().nullable().optional(),
 });
 
 const atlasCoverageTotalsSchema = z.object({

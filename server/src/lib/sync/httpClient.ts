@@ -518,6 +518,10 @@ export interface AtlasEffectiveAssignment {
   facultyName: string;
   specializationCode: string | null;
   specializationLabel: string | null;
+  /** Raw ATLAS cover object (currently null everywhere). Parsed by lib/atlasCover.ts. */
+  coveredBy?: unknown;
+  /** "OWNER" today. Pass-through only in Phase 1A. */
+  role?: string | null;
 }
 
 export interface AtlasEffectiveSource {

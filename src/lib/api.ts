@@ -241,6 +241,14 @@ export interface Section {
   };
 }
 
+export interface ClassCover {
+  /** Substitute teacher's display name. */
+  teacherName: string;
+  from: string | null;
+  /** null = no end date ("until further notice"). */
+  until: string | null;
+}
+
 export interface ClassAssignment {
   id: string;
   teacherId: string;
@@ -255,6 +263,8 @@ export interface ClassAssignment {
   source?: string;
   successorTeacherName?: string | null;
   aimsCourseId?: string | null;
+  /** Temporary cover from ATLAS `coveredBy`; null/absent = no cover. */
+  cover?: ClassCover | null;
   subject: Subject;
   section: Section;
   effectiveWeights?: {

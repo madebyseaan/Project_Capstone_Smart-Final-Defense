@@ -31,6 +31,7 @@ import { ClassRecordHeroTools } from "./components/ClassRecordHeroTools";
 import { ClassDescriptorFooter } from "./components/ClassDescriptorFooter";
 import MobileClassDescriptor from "./components/MobileClassDescriptor";
 import { InheritedGradesNotice } from "./components/InheritedGradesNotice";
+import { CoverStatusBanner } from "@/components/CoverStatus";
 import { MobileWarningDialog } from "./components/MobileWarningDialog";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 
@@ -104,6 +105,7 @@ export default function ClassRecordView() {
   const transmutationTable = transmutationQuery.data ?? [];
   const inheritedFromTeachers = classRecordQuery.data?.inheritedFromTeachers ?? [];
   const successorTeacherName = classRecordQuery.data?.successorTeacherName ?? null;
+  const cover = classRecordQuery.data?.cover ?? null;
   const rotationSiblings = classRecordQuery.data?.rotationSiblings ?? null;
 
   const lockedTerm = classAssignment?.subject?.rotationTermRank ? `T${classAssignment.subject.rotationTermRank}` : null;
@@ -495,6 +497,9 @@ export default function ClassRecordView() {
       )}
 
       <GradeStatusBanner currentTerm={currentTerm} selectedTerm={selectedTerm} termEndDate={currentTerm === "T1" ? termDates?.t1EndDate : currentTerm === "T2" ? termDates?.t2EndDate : termDates?.t3EndDate} effectiveNow={classRecordQuery.data?.effectiveNow ?? null} gradeLock={gradeLock} colors={colors} editRequestStatus={editAccess.editRequestStatus} editTimeRemaining={editAccess.editTimeRemaining} onRequestEdit={!isArchivedAssignment && editAccess.canRequestEdit ? editAccess.openEditRequestModal : undefined} onEndWindow={editAccess.windowRequestId ? () => setEndWindowOpen(true) : undefined} termLabels={termLabels} termDatesDerived={termDates?.derived} locks={classRecordQuery.data?.locks ?? null} termFinalized={isTermFinalized} editWindowOpen={editAccess.editRequestStatus === "window_open"} awaitingRefinalize={editAccess.editRequestStatus === "awaiting_refinalize"} variant="flush" />
+
+      {/* Temporary cover banner — distinct from the inherited/reassignment notice */}
+      {cover && <CoverStatusBanner cover={cover} />}
 
       {/* Inherited Grades Notice */}
       {inheritedFromTeachers.length > 0 && (

@@ -32,6 +32,9 @@ function collectCoverKeys(node: unknown, out: Set<string>, depth = 0): void {
 }
 
 async function main() {
+  // Deliberate require: httpClient reads school-scoped env at import time, and
+  // this probe must run it *after* dotenv.config() above.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { atlasGet } = require("../src/lib/sync/httpClient") as typeof import("../src/lib/sync/httpClient");
   const asOf = process.argv[2];
   const pathName = `/faculty-assignments/effective?schoolId=${SCHOOL_ID}&schoolYearId=${YEAR_ID}${asOf ? `&date=${asOf}` : ""}`;
