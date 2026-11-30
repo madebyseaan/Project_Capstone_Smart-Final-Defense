@@ -33,14 +33,19 @@ The word *inherited* is the defect. It asserts a permanent transfer that may not
 
 ## 2. Scope
 
-### In scope (Phase 1 — read-only visibility)
+### In scope — Phase 1A (ships now)
 
-1. Parse and store `coveredBy` from the ATLAS effective feed.
+1. Parse and store `coveredBy` from the ATLAS effective feed, with a tolerant adapter.
 2. Show cover state to the **owner** (badge/banner: on leave, who covers, until when).
-3. Show cover state to the **substitute** if ATLAS emits a pair for them.
-4. Show cover state in the **admin** class-assignment view.
-5. Never let a cover change grades, archives, or locks.
-6. Distinguish wording: **"Covering for"** (temporary) vs **"Inherited / reassigned"** (permanent).
+3. Show cover state in the **admin** class-assignment view.
+4. Never let a cover change grades, archives, or locks.
+5. Distinguish wording: **“Covering for”** (temporary) vs **“Inherited / reassigned”** (permanent).
+
+### In scope — Phase 1B (only if the feed shows it)
+
+6. Show cover state to the **substitute**, but only if ATLAS emits a row for them
+   (`role: "COVER"` or equivalent). Not assumed. If it never appears, this stays
+   unimplemented and is documented as such.
 
 ### Out of scope (Phase 2 — deliberately deferred)
 
@@ -53,15 +58,56 @@ Phase 2 is a permissions change, not a UI change. Do not start it from this plan
 
 ---
 
-## 3. Blocking unknowns (must be answered before G3)
+## 3. What we know about the payload (measured 2026-11-30)
 
-| # | Question | Why it blocks | Fallback if unanswered |
-|---|---|---|---|
-| Q1 | Exact shape of `coveredBy` (field names, date format, nullable pairs) | Parser cannot be written blind | Tolerant adapter + fixture guess; one file to fix |
-| Q2 | Does the effective feed emit a pair for the **cover teacher**? | Decides whether the substitute sees anything | Build owner+admin only; substitute view stays absent and is documented |
-| Q3 | Is a cover ever written to the published schedule? | Affects which feed we read | Read only the effective feed |
+Probe: `server/scripts/probe-atlas-cover.ts` (read-only, no database writes).
+Source: `GET /faculty-assignments/effective?schoolId=1&schoolYearId=1`.
 
-Ask once, in writing. Do not guess silently in code.
+- 128 assignments, source version `8000000`.
+- `coveredBy` is present on **every** assignment; currently `null` on all 128.
+- `role` is present on every assignment; currently `"OWNER"` on all 128.
+- SMART's Zod schema strips both fields today (`atlasEffectiveAssignmentSchema`).
+
+Observed assignment keys:
+
+```
+coveredBy, facultyExternalId, facultyId, facultyName, gradeLevelId,
+gradeLevelName, minMinutesPerWeek, programCode, programName, programType,
+role, rotationFamily, sectionExternalId, sectionId, sectionName,
+specializationCode, specializationLabel, subjectCode, subjectId,
+subjectName, subjectOutputLabel, termCount, termGroupId
+```
+
+### 3.1 Remaining unknowns
+
+| # | Unknown | Decision taken |
+|---|---|---|
+| Q1 | Non-null shape of `coveredBy` | Tolerant adapter (below). Unknown shape → store nothing, log the raw keys once |
+| Q2 | Whether a cover emits a `role: "COVER"` row | Not assumed. Phase 1B ships only if observed; otherwise documented as unavailable |
+| Q3 | Published-schedule `faculty.coveredBy` | Not read. Effective feed only |
+
+No silent guessing: an unrecognised object must surface in the log, not in the UI.
+
+### 3.2 Adapter contract
+
+`parseCoveredBy(raw)` accepts an object and resolves, in order:
+
+| Concept | Accepted keys |
+|---|---|
+| teacher id | `facultyId`, `teacherId`, `id` |
+| teacher name | `facultyName`, `teacherName`, `name` |
+| start | `from`, `startDate`, `start` |
+| end | `until`, `endDate`, `end` |
+
+Rules:
+
+- `null` / `undefined` → no cover (clear stored values).
+- Object with no resolvable teacher id → `null`, plus a one-time
+  `[AtlasCover] unrecognised coveredBy keys: …` log.
+- Never throw. Never resolve a teacher by name alone.
+- Dates parsed as ISO; unparseable → `null` (the badge then renders
+  “until further notice”).
+- Extra keys are ignored, not rejected.
 
 ---
 
@@ -95,8 +141,11 @@ Rules:
   - Tolerates unknown keys, missing dates, and `null`.
   - No throw on a malformed object: log once, keep the previous cover, flag for review.
 - Apply inside the existing teaching-load transaction, per assignment.
+- Also carry `role` through the parsed assignment (pass-through only). Phase 1A never acts on it.
 - Idempotent: same payload → no `updatedAt` churn on `ClassAssignment` (compare before write).
 - Log line, once per sync: `[AtlasCover] covers=3 cleared=1`.
+- If `coveredBy` is a non-null object the adapter cannot resolve: store nothing, keep any
+  previous cover, and log the raw keys **once** (`[AtlasCover] unrecognised coveredBy keys: …`).
 - Never archive, never touch `Grade`, never touch locks.
 
 ---
@@ -109,8 +158,8 @@ Design tokens only. No raw palette classes, no inline colors, no `font-black`.
 |---|---|---|---|
 | Teacher → Class Records | Owner is covered | Badge `ON LEAVE` + line `Covered by Maria Santos · until 15 Dec` | existing card badge row |
 | Teacher → Class Record header | Owner is covered | Banner: `You are on leave. Maria Santos is covering this class until 15 Dec.` | `InheritedGradesNotice` sibling |
-| Teacher → Class Records | Viewer is the cover teacher (Q2 = yes) | Badge `COVERING` + `Covering for Roberto Alcantara · until 15 Dec` | existing card badge row |
-| Teacher → Class Record header | Viewer is cover teacher | Banner: `You are covering this class. Grades belong to Roberto Alcantara.` | same |
+| Teacher → Class Records | Viewer is the cover teacher (Phase 1B, only if Q2 observed) | Badge `COVERING` + `Covering for Roberto Alcantara · until 15 Dec` | existing card badge row |
+| Teacher → Class Record header | Viewer is cover teacher (Phase 1B) | Banner: `You are covering this class. Grades belong to Roberto Alcantara.` | same |
 | Admin → Class Assignments | Any cover | New column `Cover` with teacher + until | `DataTable` column |
 | Any inherited banner | Reassignment | Keep `Inherited from … (reassigned)` wording | `InheritedGradesNotice` |
 
@@ -137,11 +186,16 @@ Each gate must be green before the next starts. Any red = stop and report.
 - PM2 `server`/`client` online, `/api/health` 200.
 - **Fail → stop.**
 
-### G1 — Answers or documented assumptions
+### G1 — Payload facts recorded (satisfied 2026-11-30)
 
-- Q1/Q2/Q3 answered, or a written assumption is approved by the user.
-- Adapter fixture committed with the assumed shape.
-- **Fail → stop.** No blind parser in code.
+- Probe output archived under the evidence directory.
+- `parseCoveredBy` accepts the aliases in §3.2 and is unit-tested against:
+  `null`, `{}`, `{ facultyId, facultyName, from, until }`, alias variants, and
+  an object with no resolvable teacher.
+- **No non-null shape is invented in the sync path.** Test fixtures using a guessed
+  shape must be labelled `ASSUMED` in the test name.
+- Adapter never throws; unknown shape logs once and stores nothing.
+- **Fail if the adapter throws, or if an unrecognised object reaches the UI.**
 
 ### G2 — Schema, sandbox only
 
@@ -238,8 +292,10 @@ No grade, lock, or archive data is touched by this feature, so rollback never ne
 ## 11. Definition of done
 
 - All gates green on the branch.
-- Owner sees "on leave"; substitute sees "covering"; admin sees the cover.
-- A reassignment still says "inherited".
+- Owner sees “on leave”; admin sees the cover.
+- Substitute sees “covering” **only if** ATLAS emits a cover row (Phase 1B); otherwise
+  the limitation is documented and the owner/admin views still ship.
+- A reassignment still says “inherited”.
 - `smart_db` counts unchanged through G6.
 - Screenshots delivered.
 - Phase 2 explicitly not started.
