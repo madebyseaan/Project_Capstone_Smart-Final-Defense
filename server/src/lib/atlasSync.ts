@@ -227,7 +227,7 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
     const assertYearAlignment = (atlasId: number): void => {
       if (atlasId === enrollProSchoolYearId) return;
       const message =
-        `ATLAS active year ${atlasId} â‰  EnrollPro active year ${enrollProSchoolYearId} â€” ` +
+        `ATLAS active year ${atlasId} != EnrollPro active year ${enrollProSchoolYearId} - ` +
         `partial rollover; teaching load not applied`;
       markTeachingLoadFailure('MISMATCH', atlasId, atlasYearSource, message);
       throw new Error(message);
