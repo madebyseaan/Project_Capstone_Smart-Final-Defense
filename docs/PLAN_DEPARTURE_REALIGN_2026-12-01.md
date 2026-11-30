@@ -29,8 +29,10 @@ Rules from ATLAS:
 - Advisers: `/faculty/advisers` mirrors EnrollPro; treat as fallback, never overwrite EnrollPro.
 - EnrollPro will later send `serviceStatus` (`ON_LEAVE`, `RETIRED_RESIGNED`) with the date.
 
-Status: `departures` ships with ATLAS cards **RESIGN-TRAIL** (building) and
-**RESIGN-SCHEDULED** (next). Not live yet.
+Status: **VERIFIED LIVE, 2026-12-01.** ATLAS release `88f5a173` already returns the
+top-level `departures` key on `GET /faculty-assignments/effective` for both school years
+(`schoolId=1`, year `2` and year `1`). The list is `[]` because no departure is recorded yet.
+`source.contractVersion` is `2`. So the only thing missing is a departure entry, not a release.
 
 ## What is already built (main @ fbaedbf)
 
@@ -104,7 +106,8 @@ Tests:
   (`20261201020000_add_departure_intent`, additive/nullable).
 - G4 Playwright: teacher list `DEPARTED`, admin page, successor view — **pending**.
 - G5 anti-regression: `smart_db` counts, PM2 logs — done (sync clean, archived 0).
-- G6 live test **only after ATLAS ships `departures`** and confirms the release SHA — pending.
+- G6 live test **only after a departure entry appears** in the ATLAS feed — pending.
+  The field itself is live (`departures: []`), so no release wait is needed.
 
-Do not run a live resignation before `departures` is live. The manual page is the only
-trigger until then.
+Do not run a live resignation before a real departure entry exists. The manual page is the
+correction path, not the primary trigger.
