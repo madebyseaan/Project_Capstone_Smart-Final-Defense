@@ -57,6 +57,38 @@ Then look at Admin → Class Assignments: the `Cover` column should exist.
 | Teacher cover UI (Phase 1A) | Done on branch, **not merged**, waiting for the rollover |
 | Substitute UI (Phase 1B) | **Not built** — ATLAS never sends a `role: "COVER"` row |
 
+## Dual-read — where it actually stands
+
+**Code: done.** DUAL mode computes shadow weights from the 2026-2027 profiles, logs
+mismatches and missing profiles, and leaves official grades byte-identical. Tested;
+it writes nothing.
+
+**Data: not ready.** Three separate gates, in order:
+
+| Gate | Today | What unblocks it |
+|---|---|---|
+| Real 2026-2027 classes | We are on 2023-2024 | **Three** rollovers: 24-25, 25-26, 26-27. Each needs EnrollPro to advance |
+| ATLAS subject labels | `subjectCatalogVersion (missing)` — ATLAS has not shipped `2026.1` | An ATLAS release |
+| Audit clean | 77 subjects missing a profile in the current year | The two above, then `audit-subject-classification.ts` and the review queue |
+
+So dual-read is not "after the rollover" — it is after **three** rollovers **and** an
+ATLAS release.
+
+When all three are true:
+
+1. `pnpm exec ts-node prisma/audit-subject-classification.ts`
+2. Clear the review queue (Admin → Subject Classification)
+3. Set `SUBJECT_CLASSIFICATION_MODE=DUAL` — **one term only**
+4. Compare the shadow mismatch log against expectations
+5. If clean, switch to `ATLAS`
+
+Runbook: `docs/RUNBOOK_SUBJECT_CLASSIFICATION_DUAL_READ.md`.
+
+Until then, `SUBJECT_CLASSIFICATION_MODE` stays unset (LEGACY). Do not flip it early:
+there is nothing to compare against.
+
+---
+
 ## What is parked (do not start yet)
 
 - **Dual-read** — needs real 2026-2027 data, which needs the rollover.
