@@ -72,6 +72,19 @@ interface DashboardData {
   currentTerm: string;
   currentSchoolYear?: string;
   gradeDeadline?: GradeDeadlineInfo | null;
+  onLeave?: {
+    coveredBy: string | null;
+    from: string | null;
+    until: string | null;
+    classes: number;
+  } | null;
+}
+
+function formatLeaveDate(value: string | null): string {
+  if (!value) return "—";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return "—";
+  return parsed.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
 
 interface ClassStats {
@@ -439,6 +452,18 @@ export default function TeacherDashboard() {
               <p className="text-sm sm:text-base text-white/80 font-normal mt-2 max-w-xl leading-relaxed">
                 Welcome back to your academic workspace. Monitor grading deadlines, track student mastery, and manage your advisory roster.
               </p>
+
+              {data.onLeave && (
+                <div className="mt-3 inline-flex flex-wrap items-center gap-2 rounded-xl border border-amber-200/40 bg-amber-300/15 px-3 py-2 text-xs font-semibold text-amber-50 backdrop-blur-md">
+                  <span className="rounded-full bg-amber-300 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em] text-amber-950">
+                    On leave
+                  </span>
+                  <span>
+                    {formatLeaveDate(data.onLeave.from)} – {formatLeaveDate(data.onLeave.until)}
+                    {data.onLeave.coveredBy ? ` · covered by ${data.onLeave.coveredBy}` : ""}
+                  </span>
+                </div>
+              )}
             </div>
 
             {/* Quick Action Buttons */}

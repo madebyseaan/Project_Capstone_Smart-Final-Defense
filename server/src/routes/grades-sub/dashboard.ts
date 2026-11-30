@@ -51,6 +51,9 @@ export default function registerDashboard(router: Router): void {
           },
           include: {
             subject: true,
+            coverTeacher: {
+              include: { user: { select: { firstName: true, lastName: true } } },
+            },
             section: {
               include: {
                 _count: {
@@ -64,6 +67,23 @@ export default function registerDashboard(router: Router): void {
             },
           },
         });
+
+        // Temporary cover from ATLAS: the owner is on leave, someone else teaches.
+        // Read-only; it never changes ownership or grades.
+        const coveredAssignments = classAssignments.filter((ca: any) => ca.coverTeacherId);
+        const coverFroms = coveredAssignments.map((ca: any) => ca.coverFrom).filter(Boolean) as Date[];
+        const coverUntils = coveredAssignments.map((ca: any) => ca.coverUntil).filter(Boolean) as Date[];
+        const firstCover = coveredAssignments[0] as any;
+        const onLeave = coveredAssignments.length > 0
+          ? {
+              coveredBy: firstCover?.coverTeacher?.user
+                ? `${firstCover.coverTeacher.user.firstName ?? ""} ${firstCover.coverTeacher.user.lastName ?? ""}`.trim()
+                : null,
+              from: coverFroms.length ? new Date(Math.min(...coverFroms.map((d) => d.getTime()))).toISOString() : null,
+              until: coverUntils.length ? new Date(Math.max(...coverUntils.map((d) => d.getTime()))).toISOString() : null,
+              classes: coveredAssignments.length,
+            }
+          : null;
 
         const archivedAssignments = await prisma.classAssignment.findMany({
           where: {
@@ -172,6 +192,7 @@ export default function registerDashboard(router: Router): void {
           removedCount,
           transferredCount,
           archivedClasses,
+          onLeave,
           currentTerm,
           currentSchoolYear,
           gradeDeadline,
