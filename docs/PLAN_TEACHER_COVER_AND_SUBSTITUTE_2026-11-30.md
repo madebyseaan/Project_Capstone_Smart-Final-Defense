@@ -307,3 +307,131 @@ No grade, lock, or archive data is touched by this feature, so rollback never ne
 - Whether EnrollPro should receive cover metadata (separate contract).
 - Whether the cover teacher may enter grades (Phase 2).
 - The incident-report follow-ups (items 1, 3, 4, 5, 7) — separate track.
+
+---
+
+## 13. Autonomous execution brief
+
+Paste this section to the workhorse. It is self-contained: run it top to bottom and
+stop only on a red gate.
+
+```text
+Read AGENTS.md, then this plan (§1–§14). Execute §13 autonomously; do not ask
+questions. Stop only on a red gate or a hard-rule violation.
+
+CONTEXT
+- HEAD 8a49722 (plan). Server baseline: 851 passed / 77 skipped, 0 lint errors.
+- smart_db: 2023-2024 ACTIVE, 3,030 grades, 91 enrollments, 24 sections.
+- ATLAS effective feed already sends `coveredBy` (null on all 128) and
+  `role: "OWNER"` (all 128). SMART's Zod strips both. No ATLAS dev available.
+- Do not wait for a sample payload.
+
+HARD RULES
+- smart_db: SELECT only. No writes, no migrations, no db push, no migrate deploy.
+- All writes go to smart_test_db. URL file:
+  C:\Users\Sean\AppData\Local\Temp\opencode\hardcoded-fixes-2026-11-29\test-db-url.txt
+  (read it; never print it).
+- Branch feat/teacher-cover-visibility. No merge to main.
+- Do not touch server/scripts/tmp-*.ts.
+- No Phase 2 (no grade/attendance writes for cover teachers).
+- No grading math, weight, lock, or archive changes. No new dependency.
+- Files < 1000 lines. UI tokens only (no raw palette, inline colors, font-black,
+  space-y-8 on page roots).
+
+TASKS — commit separately
+T1 Adapter + schema (test DB only)
+   - server/src/lib/atlasCover.ts: parseCoveredBy per §3.2 (aliases, null, no-throw,
+     no resolve by name, one-time log of unrecognised keys).
+   - Five nullable ClassAssignment columns per §4; migration; apply to test DB only.
+T2 Sync
+   - Read coveredBy from the effective feed; keep `role` pass-through.
+   - Compare-before-write (identical payload → no updatedAt change).
+   - Unresolvable object → store nothing, keep previous cover, log once.
+   - Log once per sync: [AtlasCover] covers=N cleared=M.
+   - Cover never archives, never touches Grade, never touches locks.
+T3 API (additive)
+   - Class list + class record gain `cover: { teacherName, from, until } | null`.
+   - Legacy rows byte-identical; assert no key removal.
+T4 UI Phase 1A
+   - Owner badge: ON LEAVE + "Covered by <name> · until <date>".
+   - Owner banner: "You are on leave. <name> is covering this class until <date>."
+   - Admin → Class Assignments: Cover column.
+   - No end date → "until further notice".
+   - Reassignment keeps "Inherited from …"; never mix wording.
+T5 UI Phase 1B (conditional)
+   - Build only if a `role: "COVER"` row is actually observed.
+   - Otherwise write one paragraph in the plan log saying it stays unimplemented.
+T6 Sandbox fixture
+   - Extend server/scripts/simulate-teacher-handoff.ts with a cover variant that
+     sets the five columns directly (no ATLAS needed), keeping the reassignment
+     scenario intact.
+
+GATES — stop at the first red one
+G0 clean branch; verify on test DB == 851/77/0; smart_db snapshot with server stopped.
+G1 adapter unit tests: null, {}, full object, aliases, no-id object, bad dates.
+   Adapter must never throw.
+G2 migration on test DB only; migrate diff → empty; smart_db untouched.
+G3 sync tests + idempotency + cover-never-archives.
+G4 API additive tests.
+G5 Playwright on the sandbox stack:
+     server 5004: DATABASE_URL=smart_test_db,
+       ENROLLPRO_URL=http://127.0.0.1:9/api, ATLAS_URL=http://127.0.0.1:9/api,
+       ALLOW_LOCAL_TEACHER_FALLBACK=true, SYNC_INTERVAL_MINUTES=600
+     client 5174: VITE_PORT=5174, VITE_PROXY_TARGET=http://localhost:5004
+   Pages: /teacher/classes (owner), /teacher/records/:id (owner),
+   /admin/class-assignments. Dark mode, 1366x900 and 375x667.
+   Pass: 0 console errors, scrollWidth === clientWidth, no overlap,
+   tap targets >= 44px, untouched areas unchanged.
+   Capture before (main) and after (branch) per page.
+G6 full verify >= 851 passed, 0 lint errors; smart_db counts identical to G0;
+   pm2 restart + log scan for new errors; banned-pattern scan; no new dependency.
+G7 write REPORT.md (format in §14) and hand the screenshot block to the user.
+
+EVIDENCE
+C:\Users\Sean\AppData\Local\Temp\opencode\cover-ui-2026-11-30\
+
+STOP RULES
+- Any red gate → stop, write the failure into REPORT.md, end the run.
+- Temptation to write to smart_db → stop instead.
+- Adapter cannot be made total (it throws somewhere) → stop at G1.
+- 06:00 local with work unfinished → stop and report partial.
+```
+
+---
+
+## 14. Report format
+
+`REPORT.md` must end with the block below, filled in with absolute paths, so it can be
+pasted into chat and the screenshots render.
+
+```markdown
+## Cover UI — result
+
+Branch: feat/teacher-cover-visibility · HEAD <sha>
+
+| Gate | Result |
+|---|---|
+| G0 baseline | <pass/fail> |
+| G1 adapter | <pass/fail> |
+| G2 migration | <pass/fail> |
+| G3 sync | <pass/fail> |
+| G4 API | <pass/fail> |
+| G5 Playwright | <pass/fail> |
+| G6 anti-regression | <pass/fail> |
+
+Tests: <n> passed / <n> skipped · lint: 0 errors
+smart_db: <counts before> → <counts after>
+
+### Screenshots
+
+![Owner class records](C:/Users/Sean/AppData/Local/Temp/opencode/cover-ui-2026-11-30/after-owner-classes.png)
+![Owner class record banner](C:/Users/Sean/AppData/Local/Temp/opencode/cover-ui-2026-11-30/after-owner-record.png)
+![Admin cover column](C:/Users/Sean/AppData/Local/Temp/opencode/cover-ui-2026-11-30/after-admin-cover.png)
+![Dark mode](C:/Users/Sean/AppData/Local/Temp/opencode/cover-ui-2026-11-30/after-owner-dark.png)
+![Mobile 375px](C:/Users/Sean/AppData/Local/Temp/opencode/cover-ui-2026-11-30/after-owner-375.png)
+
+### Not done
+- <Phase 1B if unobserved, or "none">
+- <anything red or assumed>
+```
+
