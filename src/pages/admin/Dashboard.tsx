@@ -228,6 +228,16 @@ export default function AdminDashboard() {
       tone: "danger",
     });
   }
+  if ((attention.scheduledDepartures ?? 0) > 0) {
+    queue.push({
+      key: "scheduled-departures",
+      icon: <Calendar className="w-4 h-4 text-amber-600" />,
+      text: "Teacher departures scheduled to apply",
+      meta: `${attention.scheduledDepartures} upcoming`,
+      href: "/admin/departures",
+      tone: "warning",
+    });
+  }
   if (attention.offlineServices.length > 0 && integrationsChecked) {
     queue.push({
       key: "offline",

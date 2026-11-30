@@ -41,7 +41,7 @@ Guards that make it safe to run repeatedly:
 | 1 | EnrollPro no longer un-suspends a departed teacher still in its roster | `server/src/lib/enrollproSync.ts` |
 | 2 | EnrollPro/ATLAS no longer re-point advisership at a departed teacher | `enrollproSync.ts`, `atlasSync.ts` |
 | 3 | Skipped ATLAS departures log their raw entry | `server/src/lib/atlasDepartures.ts` |
-| 4 | Admin dashboard alerts when a departed class has no teacher | `server/src/routes/admin-sub/dashboard.ts`, `src/pages/admin/Dashboard.tsx` |
+| 4 | Admin dashboard alerts when a departed class has no teacher, and lists scheduled departures (links to Class Assignments / Teacher Departures) | `server/src/routes/admin-sub/dashboard.ts`, `src/pages/admin/Dashboard.tsx` |
 | 5 | Successor sees "CONTINUING · from <name> · Term N" on the class card | `server/src/routes/grades-sub/classes.ts`, `src/pages/teacher/ClassRecordsList.tsx` |
 | 6 | The "Departed · date" line now renders (its condition tested the wrong flag) | `src/pages/teacher/ClassRecordsList.tsx` |
 
@@ -58,10 +58,22 @@ a new departure; it does not fill a missing successor.
 | Departure tests | adapter + term + DB lifecycle | 31/31 |
 | Full server suite | `pnpm test` on `smart_test_db` | 903 passed, 83 skipped, 1 pre-existing file failure (`grading-profiles-admin.test.ts`, leftover `CORE_2026` row in the test DB — same failure before this work) |
 | Playwright departure UI | `playwright test e2e/departure-ui.spec.ts` | 5/5 |
-| Full Playwright suite | `playwright test` | see report |
+| Full Playwright suite | `playwright test` | 33 passed, 3 failed — all data-dependent, listed below |
 | Lint | `pnpm run lint` | blocked by another session's untracked `server/scripts/tmp-probe-cover-date-live.ts` |
 | Live DB anti-regression | grades / active assignments / departed / scheduled | 3,030 / 125 / 0 / 0 |
-| PM2 logs | no departure or sync errors | pass |
+| PM2 logs | no departure or sync errors | pass (current process: sync cycle #19 clean; two historical FATAL lines come from the window where the admin route file was truncated and repaired) |
+
+## The 3 Playwright failures are data, not code
+
+| Spec | Failure | Evidence |
+|---|---|---|
+| `advisory-printables` E-17 | print center not rendered | teacher account `1000001` has no advisory, so there is nothing to print |
+| `advisory-printables` E-11..14 | `/api/advisory/sf9` returns 404 | live response: `{"message":"No advisory section assigned for this school year"}` |
+| `term-finalization` Science row | `data-draft` is `0`, expected `5` | the live row has 0 draft grades for Science 7 / Aguinaldo |
+
+None of these paths is touched by the departure work, and all three assertions depend on
+data that this school year does not have. Giving the test account an advisory would mean
+writing school records, so the failures are left as-is and documented.
 
 ## Screenshots
 

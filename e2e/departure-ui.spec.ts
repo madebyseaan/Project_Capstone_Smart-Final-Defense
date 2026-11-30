@@ -68,6 +68,7 @@ test("UI FIXTURE â€” departure alert on the admin dashboard", async ({ page
   await page.goto("/admin", { waitUntil: "domcontentloaded" });
 
   await expect(page.getByText("Classes left without a teacher after a departure")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Teacher departures scheduled to apply")).toBeVisible({ timeout: 30_000 });
   await page.screenshot({ path: path.join(OUT, "admin-departure-alert-fixture.png"), fullPage: true });
 });
 
