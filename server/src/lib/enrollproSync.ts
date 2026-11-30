@@ -364,8 +364,9 @@ export async function runEnrollProSync() {
     } // End of epEmpIds.size > 0 check
 
     // 3c. Reactivate teachers who reappeared in EnrollPro (batch)
+    // A recorded departure is never undone by a roster that has not caught up yet.
     const suspendedTeachers = await prisma.teacher.findMany({
-      where: { user: { status: 'SUSPENDED', role: 'TEACHER' } },
+      where: { user: { status: 'SUSPENDED', role: 'TEACHER', departureEffectiveAt: null } },
       select: { id: true, employeeId: true, userId: true },
     });
     const reactivatableUserIds = suspendedTeachers
@@ -406,6 +407,24 @@ export async function runEnrollProSync() {
     const epSections = await getAllIntegrationV1Sections(schoolYearId);
     logger.debug(`[EnrollProSync] Loaded ${epSections.length} sections from EnrollPro`);
 
+    // Advisership is EnrollPro's, but a departure already in effect wins: a roster
+    // that still lists the resigned teacher must not re-install them as adviser.
+    const todayStart = new Date();
+    todayStart.setUTCHours(0, 0, 0, 0);
+    const departedUserRows = await prisma.user.findMany({
+      where: {
+        role: 'TEACHER',
+        OR: [
+          { departureState: 'ACTIVE' },
+          { departureEffectiveAt: { not: null, lte: todayStart } },
+        ],
+      },
+      select: { teacher: { select: { id: true } } },
+    });
+    const departedAdviserTeacherIds = new Set(
+      departedUserRows.map((row) => row.teacher?.id).filter((id): id is string => Boolean(id)),
+    );
+
     // 5. Upsert ALL sections into SMART
     const epSectionKeyToSmartSectionId = new Map<string, string>();
 
@@ -423,6 +442,12 @@ export async function runEnrollProSync() {
         const adviserEmployeeId = epAdviserTeacherId ? epTeacherIdToEmpId.get(Number(epAdviserTeacherId)) : (epSection.adviser?.employeeId ?? epSection.advisingTeacher?.employeeId);
         const teacherId = adviserEmployeeId ? (empIdToSmartTeacherId.get(adviserEmployeeId) ?? null) : null;
         if (teacherId) teachersMatched++;
+        const adviserId = teacherId && departedAdviserTeacherIds.has(teacherId) ? null : teacherId;
+        if (teacherId && !adviserId) {
+          logger.warn(
+            `[EnrollProSync] Section "${epSection.name}": EnrollPro still names a departed teacher as adviser — left unassigned`,
+          );
+        }
 
         const enrollproSectionId = Number(epSection.id);
         const section = await (prisma.section as any).upsert({
@@ -434,7 +459,7 @@ export async function runEnrollProSync() {
             },
           },
           update: {
-            adviserId: teacherId,
+            adviserId,
             program: normalizeProgramCode(epSection.programType),
             ...(Number.isInteger(enrollproSectionId) && enrollproSectionId > 0
               ? { enrollproSectionId }
@@ -444,7 +469,7 @@ export async function runEnrollProSync() {
             name: epSection.name,
             gradeLevel,
             schoolYear: schoolYearLabel,
-            adviserId: teacherId,
+            adviserId,
             program: normalizeProgramCode(epSection.programType),
             ...(Number.isInteger(enrollproSectionId) && enrollproSectionId > 0
               ? { enrollproSectionId }
@@ -452,11 +477,13 @@ export async function runEnrollProSync() {
           },
         });
 
-        await syncAdvisoryWorkloadEntry({
-          teacherId,
-          sectionId: section.id,
-          schoolYear: schoolYearLabel,
-        });
+        if (adviserId) {
+          await syncAdvisoryWorkloadEntry({
+            teacherId: adviserId,
+            sectionId: section.id,
+            schoolYear: schoolYearLabel,
+          });
+        }
 
         const key = `${epSection.name}:${gradeLevel}`;
         epSectionKeyToSmartSectionId.set(key, section.id);

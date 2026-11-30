@@ -1293,7 +1293,7 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
         const sectionName = adviser.advisedSectionName ?? '';
         const tid = emailToTeacherIdForAdviser.get(email);
         const sec = sectionsByName.get(sectionName);
-        if (tid && sec) {
+        if (tid && sec && !departedTeacherIds.has(tid)) {
           if (sec.adviserId !== tid) {
             await prisma.section.update({ where: { id: sec.id }, data: { adviserId: tid } });
           }
