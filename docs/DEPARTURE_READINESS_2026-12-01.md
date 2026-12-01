@@ -43,6 +43,34 @@ TLE9 ORCHID was already archived `ATLAS_REASSIGNED` before this event and is unr
 
 Real screenshots: `successor-live-cruz.png`, `admin-navarro-applied.png`.
 
+### Follow-up: the "only one term" report (checked 2026-12-01)
+
+ATLAS said the departure only applied for one term. Checked against their live published
+schedule (`/schools/1/school-years/2/schedules/published?termIndex=N`):
+
+| Term | TLE 7 / 8 owner in ATLAS's published schedule |
+|---|---|
+| 1 | CRUZ (AGUINALDO) and PANGANIBAN (MAKAKALIKASAN) — updated |
+| 2 | **NAVARRO** — still the old owner |
+| 3 | **NAVARRO** — still the old owner |
+
+So the gap is in ATLAS's published schedule, not in the ownership feed (`departures[]` and
+the effective rows are correct). **ATLAS needs to reassign terms 2 and 3, or remove TLE from
+them if it only runs in term 1.**
+
+SMART also made it look worse: a class that appears in 2 of 3 terms is collapsed to
+`termIndex = null` ("year-long"), and a departed teacher's schedule rows were never removed.
+Fixed on our side:
+
+- `removeDepartedTeacherSchedules()` runs on every schedule sync, even when the published
+  revision is unchanged, and deletes rows for teachers with a departure in effect.
+- The schedule write path refuses to re-add a departed teacher while ATLAS lags.
+- The departure transaction also deletes the departed teacher's schedule rows immediately.
+
+Live result: `Removed 10 schedule row(s) for departed teachers`; the TLE timetable now shows
+only Cruz and Panganiban in term 1, and later syncs did not re-add Navarro. Terms 2 and 3
+have no TLE until ATLAS corrects its published schedule.
+
 ## The automatic flow
 
 ```

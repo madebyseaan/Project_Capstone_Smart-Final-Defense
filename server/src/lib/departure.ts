@@ -231,6 +231,12 @@ async function applyConsequences(tx: Prisma.TransactionClient, input: ApplyInput
     data: { closedAt: new Date() },
   });
 
+  // A departed teacher has no timetable. Their rows must not linger into later
+  // terms while ATLAS catches up.
+  await tx.scheduleEntry.deleteMany({
+    where: { teacherId: input.teacherId, schoolYear: input.schoolYear },
+  });
+
   // Advisory: move to the first chosen successor, else clear it (audited).
   if ((await tx.section.count({ where: { adviserId: input.teacherId, schoolYear: input.schoolYear } })) > 0) {
     const firstSuccessor = [...input.successorByAssignment.values()].find(Boolean) ?? null;

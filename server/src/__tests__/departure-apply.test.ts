@@ -9,6 +9,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { prisma } from "../lib/prisma";
 import { recordDeparture, applyDueDepartures } from "../lib/departure";
+import { removeDepartedTeacherSchedules } from "../lib/atlasScheduleSync";
 import { getActiveSchoolYearLabel } from "../lib/schoolYearResolver";
 
 const SUFFIX = Date.now();
@@ -162,5 +163,57 @@ describe("teacher departure lifecycle", () => {
       },
     });
     expect(inherited?.isActive).toBe(true);
+  });
+
+  it("removes a departed teacher's schedule but keeps a scheduled one", async () => {
+    // The departed teacher (status ACTIVE, suspended) still had rows for later terms.
+    await prisma.scheduleEntry.create({
+      data: {
+        teacherId: departingTeacherId,
+        subjectId,
+        sectionId,
+        schoolYear,
+        termIndex: 2,
+        day: "MONDAY",
+        startTime: "10:00",
+        endTime: "10:45",
+      },
+    });
+
+    // A future-dated departure is still teaching; their schedule must survive.
+    const future = dayFromNow(21);
+    await prisma.user.update({
+      where: { id: successorUserId },
+      data: {
+        departureEffectiveAt: future,
+        departureReason: "LEFT",
+        departureState: "SCHEDULED",
+        departureSource: "ATLAS",
+      },
+    });
+    await prisma.scheduleEntry.create({
+      data: {
+        teacherId: successorTeacherId,
+        subjectId,
+        sectionId,
+        schoolYear,
+        termIndex: 3,
+        day: "TUESDAY",
+        startTime: "10:00",
+        endTime: "10:45",
+      },
+    });
+
+    await removeDepartedTeacherSchedules(schoolYear);
+
+    const departedRows = await prisma.scheduleEntry.count({
+      where: { teacherId: departingTeacherId, schoolYear },
+    });
+    const scheduledRows = await prisma.scheduleEntry.count({
+      where: { teacherId: successorTeacherId, schoolYear },
+    });
+
+    expect(departedRows).toBe(0);
+    expect(scheduledRows).toBe(1);
   });
 });
