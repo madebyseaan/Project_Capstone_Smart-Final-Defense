@@ -222,6 +222,21 @@ export default function (router: Router) {
         logger.warn("[AdminDashboard] Failed to resolve term labels, using defaults.", e.message);
       }
 
+      // Real process uptime, not a fabricated percentage. A duration is honest and
+      // verifiable; a hardcoded 99.9% is not.
+      const uptimeSeconds = process.uptime();
+      const uptimeDays = Math.floor(uptimeSeconds / 86_400);
+      const uptimeHours = Math.floor((uptimeSeconds % 86_400) / 3_600);
+      const uptimeMinutes = Math.floor((uptimeSeconds % 3_600) / 60);
+      const uptimeLabel =
+        uptimeSeconds < 60
+          ? "just started"
+          : uptimeDays > 0
+            ? `${uptimeDays}d ${uptimeHours}h`
+            : uptimeHours > 0
+              ? `${uptimeHours}h ${uptimeMinutes}m`
+              : `${uptimeMinutes}m`;
+
       res.json({
         stats: {
           totalUsers,
@@ -256,8 +271,8 @@ export default function (router: Router) {
         })),
         systemStatus: {
           database: "healthy",
-          lastBackup: "N/A",
-          uptime: "99.9%",
+          lastBackup: "Not configured",
+          uptime: uptimeLabel,
           overall: overallStatus,
           syncStatus,
           lastSyncAt,
