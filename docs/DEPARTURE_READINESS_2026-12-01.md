@@ -14,6 +14,35 @@ One page. What is automatic, what was verified live, what still needs ATLAS.
 
 The field is live and empty. The remaining wait is a departure **entry**, not a release.
 
+## Live incident — 2026-12-01 (real, not a drill)
+
+ATLAS applied its first real resignation: **NAVARRO, FRANCIS MIGUEL** (faculty 25, employee
+1000014), last day `2026-12-01`, state `ACTIVE`. Feed version moved `1887046118 -> 1890046118`.
+
+SMART applied it by itself on the 03:15 UTC sync, no click:
+
+```
+[AtlasDeparture] 1000014 RESIGNED on 2026-12-01 state=ACTIVE mode=applied:
+  archived=2 assigned=2 needsTeacher=0
+```
+
+| Check | Result |
+|---|---|
+| Account | `SUSPENDED`, effective `2026-12-01`, reason `RESIGNED`, source `ATLAS` |
+| TLE7 AGUINALDO | archived `TEACHER_DEPARTED`, successor **CRUZ**, 33 grades kept |
+| TLE8 MAKAKALIKASAN | archived `TEACHER_DEPARTED`, successor **PANGANIBAN**, 30 grades kept |
+| Cruz's class list | `CONTINUING · from Navarro · since 1 Dec` |
+| Cruz's class record | 33 inherited grades, T1–T3, `inheritedFrom` Navarro |
+| Dashboard | 0 classes without a teacher, 0 scheduled |
+| Grades | 3,030 unchanged |
+| Later syncs | `already recorded (RESIGNED) — left untouched` |
+| Audit | `Teacher departure recorded: 1000014 (RESIGNED, ATLAS)` |
+| Term | `BETWEEN_TERMS` — 1 Dec 2026 falls outside the 2023-2024 term ranges |
+
+TLE9 ORCHID was already archived `ATLAS_REASSIGNED` before this event and is unrelated.
+
+Real screenshots: `successor-live-cruz.png`, `admin-navarro-applied.png`.
+
 ## The automatic flow
 
 ```
@@ -44,6 +73,7 @@ Guards that make it safe to run repeatedly:
 | 4 | Admin dashboard alerts when a departed class has no teacher, and lists scheduled departures (links to Class Assignments / Teacher Departures) | `server/src/routes/admin-sub/dashboard.ts`, `src/pages/admin/Dashboard.tsx` |
 | 5 | Successor sees "CONTINUING · from <name> · Term N" on the class card | `server/src/routes/grades-sub/classes.ts`, `src/pages/teacher/ClassRecordsList.tsx` |
 | 6 | The "Departed · date" line now renders (its condition tested the wrong flag) | `src/pages/teacher/ClassRecordsList.tsx` |
+| 7 | An applied departure shows "Departure applied — account suspended" instead of offering a cancel that can only fail | `src/pages/admin/TeacherDepartures.tsx` |
 
 The alert links to **Class Assignments**, because that is the page that actually
 assigns a teacher to an archived class. The hidden `/admin/departures` page records
@@ -57,7 +87,7 @@ a new departure; it does not fill a missing successor.
 | Client build | `pnpm run build` | pass |
 | Departure tests | adapter + term + DB lifecycle | 31/31 |
 | Full server suite | `pnpm test` on `smart_test_db` | 903 passed, 83 skipped, 1 pre-existing file failure (`grading-profiles-admin.test.ts`, leftover `CORE_2026` row in the test DB — same failure before this work) |
-| Playwright departure UI | `playwright test e2e/departure-ui.spec.ts` | 5/5 |
+| Playwright departure UI | `playwright test e2e/departure-ui.spec.ts` | 6/6 |
 | Full Playwright suite | `playwright test` | 33 passed, 3 failed — all data-dependent, listed below |
 | Lint | `pnpm run lint` | blocked by another session's untracked `server/scripts/tmp-probe-cover-date-live.ts` |
 | Live DB anti-regression | grades / active assignments / departed / scheduled | 3,030 / 125 / 0 / 0 |
@@ -86,6 +116,8 @@ Folder: `tests/screenshots/departures/`
 | `teacher-classes-live.png` | real — class list unchanged |
 | `admin-departure-alert-fixture.png` | **fixture** — alert with 2 classes |
 | `teacher-continuing-fixture.png` | **fixture** — CONTINUING badge + note |
+| `successor-live-cruz.png` | **real** — Cruz after Navarro's resignation |
+| `admin-navarro-applied.png` | **real** — Navarro applied, nothing left to cancel |
 
 Fixtures replace one API response in the browser only. No database rows were written.
 

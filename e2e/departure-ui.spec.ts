@@ -6,7 +6,7 @@ import { login, collectProblems } from "./fixtures";
 /**
  * Departure UI gate.
  *
- * The first two tests run against the real app and real data: they prove the
+ * The first three tests run against the real app and real data: they prove the
  * dashboard and class list still render and make no console errors.
  *
  * The fixture tests replace one API response so the new states can be seen
@@ -45,7 +45,7 @@ test("teacher class list renders (live data)", async ({ page }) => {
   expect(fatal(problems)).toEqual([]);
 });
 
-test("admin departures page renders (live data, empty)", async ({ page }) => {
+test("admin departures page renders (live data)", async ({ page }) => {
   const problems = collectProblems(page);
   await login(page, "admin");
   await page.goto("/admin/departures", { waitUntil: "domcontentloaded" });
@@ -56,7 +56,7 @@ test("admin departures page renders (live data, empty)", async ({ page }) => {
   expect(fatal(problems)).toEqual([]);
 });
 
-test("UI FIXTURE â€” departure alert on the admin dashboard", async ({ page }) => {
+test("UI FIXTURE - departure alert on the admin dashboard", async ({ page }) => {
   await page.route("**/api/admin/dashboard", async (route) => {
     const response = await route.fetch();
     const json = await response.json();
@@ -72,7 +72,40 @@ test("UI FIXTURE â€” departure alert on the admin dashboard", async ({ page
   await page.screenshot({ path: path.join(OUT, "admin-departure-alert-fixture.png"), fullPage: true });
 });
 
-test("UI FIXTURE â€” successor sees the continuing note", async ({ page }) => {
+test("UI FIXTURE - an applied departure offers no cancel button", async ({ page }) => {
+  await page.route("**/departure/preview*", async (route) => {
+    await route.fulfill({
+      json: {
+        teacher: {
+          id: "fixture-teacher",
+          userId: "fixture-user",
+          name: "NAVARRO, FRANCIS MIGUEL",
+          employeeId: "1000014",
+          status: "SUSPENDED",
+        },
+        schoolYear: "2023-2024",
+        effectiveDate: "2026-12-01T00:00:00.000Z",
+        term: "BETWEEN_TERMS",
+        classes: [],
+        advisorySections: [],
+        alreadyRecorded: "2026-12-01T00:00:00.000Z",
+      },
+    });
+  });
+
+  await login(page, "admin");
+  await page.goto("/admin/departures", { waitUntil: "domcontentloaded" });
+
+  const teacherSelect = page.locator("select").first();
+  const option = teacherSelect.locator("option", { hasText: "1000014" });
+  await teacherSelect.selectOption((await option.getAttribute("value")) as string);
+  await page.getByRole("button", { name: "Preview" }).click();
+
+  await expect(page.getByText(/Departure applied/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: "Cancel scheduled departure" })).toHaveCount(0);
+});
+
+test("UI FIXTURE - successor sees the continuing note", async ({ page }) => {
   await page.route("**/api/grades/my-classes", async (route) => {
     const response = await route.fetch();
     const json = await response.json();
@@ -92,5 +125,3 @@ test("UI FIXTURE â€” successor sees the continuing note", async ({ page }) 
   await expect(page.getByText(/Continuing from/).first()).toBeVisible({ timeout: 30_000 });
   await page.screenshot({ path: path.join(OUT, "teacher-continuing-fixture.png"), fullPage: true });
 });
-
-

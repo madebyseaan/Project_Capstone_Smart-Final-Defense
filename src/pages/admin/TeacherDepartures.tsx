@@ -115,7 +115,7 @@ export default function TeacherDepartures() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-foreground">Teacher Departures</h1>
         <p className="text-sm text-muted-foreground">
-          Record a resignation or retirement with an effective date. Grades are never changed.
+          Record a resignation or other departure with an effective date. Grades are never changed.
         </p>
       </div>
 
@@ -240,14 +240,22 @@ export default function TeacherDepartures() {
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {preview.alreadyRecorded && (
-              <Button variant="outline" onClick={cancel} disabled={busy}>
-                Cancel scheduled departure
-              </Button>
+            {preview.teacher.status === "SUSPENDED" ? (
+              <p className="text-xs font-medium text-muted-foreground">
+                Departure applied — the account is suspended. Nothing left to cancel.
+              </p>
+            ) : (
+              <>
+                {preview.alreadyRecorded && (
+                  <Button variant="outline" onClick={cancel} disabled={busy}>
+                    Cancel scheduled departure
+                  </Button>
+                )}
+                <Button onClick={confirm} disabled={busy || Boolean(preview.alreadyRecorded)}>
+                  Record departure
+                </Button>
+              </>
             )}
-            <Button onClick={confirm} disabled={busy || Boolean(preview.alreadyRecorded)}>
-              Record departure
-            </Button>
           </div>
         </Card>
       )}
