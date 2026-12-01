@@ -9,7 +9,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { prisma } from "../lib/prisma";
 import { recordDeparture, applyDueDepartures } from "../lib/departure";
-import { removeDepartedTeacherSchedules } from "../lib/atlasScheduleSync";
+import { removeStaleTeacherSchedules } from "../lib/atlasScheduleSync";
 import { getActiveSchoolYearLabel } from "../lib/schoolYearResolver";
 
 const SUFFIX = Date.now();
@@ -204,16 +204,48 @@ describe("teacher departure lifecycle", () => {
       },
     });
 
-    await removeDepartedTeacherSchedules(schoolYear);
+    await removeStaleTeacherSchedules(schoolYear);
 
-    const departedRows = await prisma.scheduleEntry.count({
-      where: { teacherId: departingTeacherId, schoolYear },
+    // A teacher who owns nothing (stale archive, reassignment) must not stay on the
+    // timetable, even if ATLAS still publishes their rows.
+    const noLoadUser = await prisma.user.create({
+      data: { username: `dep-noload-${SUFFIX}`, password: "hashed", role: "TEACHER", status: "ACTIVE" },
     });
-    const scheduledRows = await prisma.scheduleEntry.count({
-      where: { teacherId: successorTeacherId, schoolYear },
+    const noLoadTeacher = await prisma.teacher.create({
+      data: { userId: noLoadUser.id, employeeId: `EMP-NOLOAD-${SUFFIX}` },
     });
+    try {
+      await prisma.scheduleEntry.create({
+        data: {
+          teacherId: noLoadTeacher.id,
+          subjectId,
+          sectionId,
+          schoolYear,
+          termIndex: 1,
+          day: "WEDNESDAY",
+          startTime: "10:00",
+          endTime: "10:45",
+        },
+      });
 
-    expect(departedRows).toBe(0);
-    expect(scheduledRows).toBe(1);
+      await removeStaleTeacherSchedules(schoolYear);
+
+      const departedRows = await prisma.scheduleEntry.count({
+        where: { teacherId: departingTeacherId, schoolYear },
+      });
+      const scheduledRows = await prisma.scheduleEntry.count({
+        where: { teacherId: successorTeacherId, schoolYear },
+      });
+      const noLoadRows = await prisma.scheduleEntry.count({
+        where: { teacherId: noLoadTeacher.id, schoolYear },
+      });
+
+      expect(departedRows).toBe(0);
+      expect(scheduledRows).toBe(1);
+      expect(noLoadRows).toBe(0);
+    } finally {
+      await prisma.teacher.delete({ where: { id: noLoadTeacher.id } }).catch(() => {});
+      await prisma.user.delete({ where: { id: noLoadUser.id } }).catch(() => {});
+    }
   });
 });

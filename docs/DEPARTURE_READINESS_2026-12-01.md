@@ -71,6 +71,10 @@ Live result: `Removed 10 schedule row(s) for departed teachers`; the TLE timetab
 only Cruz and Panganiban in term 1, and later syncs did not re-add Navarro. Terms 2 and 3
 have no TLE until ATLAS corrects its published schedule.
 
+**Resolved 2026-12-01 (ATLAS shipped it).** Re-checked all three terms: term 1, 2 and 3 now
+name CRUZ (AGUINALDO) and PANGANIBAN (MAKAKALIKASAN). SMART collapsed the rows to year-long
+(`termIndex = null`) because TLE now appears in every term. Verified on both sides.
+
 ## The automatic flow
 
 ```

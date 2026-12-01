@@ -274,23 +274,60 @@ async function getDepartedTeacherIds(): Promise<Set<string>> {
 }
 
 /**
- * Remove schedule rows for departed teachers. Runs on every schedule sync, even
- * when the published revision is unchanged: ATLAS may keep publishing the old
- * teacher for later terms, and a stalled revision must not freeze that in SMART.
+ * Teachers allowed to appear in this year's timetable: an active ownership row,
+ * or an active cover assignment. Ownership is the truth; a schedule row for a
+ * teacher who owns nothing is stale (reassigned, archived, or resigned).
  */
-export async function removeDepartedTeacherSchedules(schoolYearLabel: string): Promise<number> {
-  const departedTeacherIds = await getDepartedTeacherIds();
-  if (departedTeacherIds.size === 0) return 0;
+async function getSchedulableTeacherIds(schoolYearLabel: string): Promise<Set<string>> {
+  const [active, covers, departed] = await Promise.all([
+    prisma.classAssignment.findMany({
+      where: { schoolYear: schoolYearLabel, isActive: true },
+      distinct: ['teacherId'],
+      select: { teacherId: true },
+    }),
+    prisma.classAssignment.findMany({
+      where: { schoolYear: schoolYearLabel, isActive: true, coverTeacherId: { not: null } },
+      distinct: ['coverTeacherId'],
+      select: { coverTeacherId: true },
+    }),
+    getDepartedTeacherIds(),
+  ]);
+
+  const keep = new Set<string>();
+  for (const row of active) keep.add(row.teacherId);
+  for (const row of covers) if (row.coverTeacherId) keep.add(row.coverTeacherId);
+  for (const id of departed) keep.delete(id);
+  return keep;
+}
+
+/**
+ * Remove schedule rows for teachers who own nothing this year: departed staff,
+ * and stale owners whose classes were archived or reassigned. Runs on every
+ * schedule sync, even when the published revision is unchanged, because ATLAS
+ * may keep publishing the old teacher for later terms.
+ */
+export async function removeStaleTeacherSchedules(schoolYearLabel: string): Promise<number> {
   try {
+    const keep = await getSchedulableTeacherIds(schoolYearLabel);
+    const withRows = await prisma.scheduleEntry.findMany({
+      where: { schoolYear: schoolYearLabel },
+      distinct: ['teacherId'],
+      select: { teacherId: true },
+    });
+    const stale = withRows.map((row) => row.teacherId).filter((id) => !keep.has(id));
+    if (stale.length === 0) return 0;
+
     const removed = await prisma.scheduleEntry.deleteMany({
-      where: { teacherId: { in: [...departedTeacherIds] }, schoolYear: schoolYearLabel },
+      where: { schoolYear: schoolYearLabel, teacherId: { in: stale } },
     });
     if (removed.count > 0) {
-      logger.info(`[AtlasSync] Removed ${removed.count} schedule row(s) for departed teachers`);
+      logger.info(
+        `[AtlasSync] Removed ${removed.count} schedule row(s) for ${stale.length} teacher(s) without a current load`,
+      );
     }
     return removed.count;
   } catch (err: any) {
-    logger.warn(`[AtlasSync] Departed-teacher schedule cleanup failed: ${err.message}`);
+    logger.warn(`[AtlasSync] Stale-teacher schedule cleanup failed: ${err.message}`);
     return 0;
   }
 }
@@ -354,13 +391,12 @@ export async function persistScheduleEntries(params: PersistParams): Promise<voi
 
   const hgScheduleSkipped = allScheduleEntries.filter(e => e.subjectCode.toUpperCase().startsWith('HG')).length;
 
-  // A departure is explicit: a departed teacher has no schedule, even while ATLAS
-  // still publishes their old rows for later terms. Their rows are removed by
-  // removeDepartedTeacherSchedules() on every sync; here we only refuse to re-add them.
-  const departedTeacherIds = await getDepartedTeacherIds();
+  // A departure or a stale owner has no timetable: only teachers with a current
+  // load (or an active cover) may be written. ATLAS may keep publishing old rows.
+  const schedulableTeacherIds = await getSchedulableTeacherIds(schoolYearLabel);
 
   const filteredScheduleEntries = allScheduleEntries.filter(
-    (e) => !e.subjectCode.toUpperCase().startsWith('HG') && !departedTeacherIds.has(e.teacherId),
+    (e) => !e.subjectCode.toUpperCase().startsWith('HG') && schedulableTeacherIds.has(e.teacherId),
   );
   if (hgScheduleSkipped > 0) logger.info(`[AtlasSync] Skipped ${hgScheduleSkipped} HG schedule entries`);
 
@@ -724,8 +760,8 @@ export async function syncAtlasPublishedSchedule(
   );
 
   // 5. Persist ScheduleEntry rows (skipped when the revision is unchanged).
-  //    Departed teachers are cleaned first and on every sync — see the helper.
-  await removeDepartedTeacherSchedules(schoolYearLabel);
+  //    Stale owners are cleaned first and on every sync — see the helper.
+  await removeStaleTeacherSchedules(schoolYearLabel);
   if (changed && !conflict) {
     await persistScheduleEntries({
       schoolYearLabel,
