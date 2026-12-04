@@ -27,9 +27,9 @@
 | G4 | Facets dedupe | **DONE** | `d5f6360` | 1/1 facets test; live API 8 actors / 0 duplicates; Jose Rizal merged 115 actions; screenshot |
 | G5 | Grade KPI | **DONE** | `f6c252a` | live KPI 13 (matches DB); screenshot |
 | G6 | Server pagination | **DONE** | `db093f8` | page 1/2/last verified; 50 rows; filter resets page; SSE does not shift page 2; e2e spec passed; screenshots |
-| G7 | Audit coverage | NOT STARTED | — | — |
-| G8 | Sync truth/noise | NOT STARTED | — | — |
-| G9 | Security subset | NOT STARTED | — | — |
+| G7 | Audit coverage | **DONE** | `7b00064` | 5/5 coverage tests; route build; manual-only: transmutation add/delete + SF1/SF5 |
+| G8 | Sync truth/noise | **DONE** | `bd36542` | 32 sync tests; 2/2 intercepted dashboard e2e; screenshots |
+| G9 | Security subset | **DONE (subset)** | `83a0269` | CSV 4/4; no token in stream URLs; live SSE by cookie; retention purge log manual |
 | G10 | Migration | **DEFERRED** | — | No `pg_dump`; feed is inert. Do not apply without a backup. |
 
 ## G1 — What changed
@@ -158,6 +158,39 @@
 - SSE test on page 2: first row unchanged after a new audit event; header "1 new live".
 - E2E: `pnpm run test:e2e -- e2e/audit-logs.spec.ts` → **1 passed**.
 - Screenshots: `artifacts/audit-fix/after/g6-pagination-page1.png`, `g6-pagination-page2.png`, `g6-pagination-footer.png`, `g6-pagination-full.png`, plus `artifacts/audit-fix/e2e/*.png`.
+
+## G7 — What changed
+
+- `server/src/routes/admin-sub/classAssignments.ts` — audit CREATE on assignment, DELETE (archive) with teacher/subject/section details.
+- `server/src/routes/admin-sub/grading.ts` — audit transmutation row CREATE/UPDATE/DELETE with before/after + recompute summary; subject weight UPDATE (before/after), clear, bulk (CRITICAL) with recompute summary.
+- `server/src/routes/registrar/main.ts` — audit enrollment status change with previous → new status and school year.
+- `server/src/routes/auth.ts` — audit `logout-all` with the revoked token count.
+- `server/src/routes/registrar/exports.ts` — audit SF1 and SF5 exports.
+- **Correction:** the transmutation **reset** was already audited; it was NOT added again.
+- Test: `server/src/__tests__/audit-coverage.test.ts` (5/5) against the test DB for class assignment, transmutation update, weights update/clear/bulk, enrollment status, logout-all.
+- Manual-only gate (no automated test): transmutation add/delete (full-table coverage makes the fixture multi-step) and SF1/SF5 workbook generation.
+
+## G8 — What changed
+
+- `server/src/lib/syncCoordinator.ts`
+  - `partial`/`partialReason` added to the result, `SYNC_COMPLETE` payload and `SyncHistory.metadata`.
+  - `syncPartialReason()` pure helper.
+  - **`SyncHistory.status` and `getSyncFreshness` are unchanged.**
+- `server/src/routes/admin-sub/dashboard.ts` and `routes/registrar/main.ts` expose `partial`/`partialReason`.
+- Admin and registrar dashboards show "Partial — EnrollPro offline" instead of a false fresh time.
+- `server/src/lib/auditThrottle.ts` + `enrollproSync.ts`/`atlasSync.ts`: the two per-cycle sync audit warnings now write at most once per condition per hour; the per-cycle `logger.warn` remains.
+- Tests: `sync-partial.test.ts` (4), `sync-audit-dedupe.test.ts` (5); existing `sync-outage-guard`/`syncVerification` green.
+- E2E: `e2e/sync-partial.spec.ts` (2/2, intercepted dashboard payloads).
+- Screenshots: `artifacts/audit-fix/e2e/07-admin-partial.png`, `08-registrar-partial.png`.
+
+## G9 — What changed (safe subset only)
+
+- `src/hooks/useSyncStream.ts`, `src/contexts/ThemeContext.tsx`, `src/pages/admin/AuditLogs.tsx`, `src/pages/admin/SystemSettings.tsx`: SSE URLs no longer contain `?token=`; same-origin httpOnly cookies authenticate the stream. Server query-token support is kept for now (backward compatibility).
+- `server/src/lib/auditCsv.ts`: newline flattening, formula-injection guard, quote doubling; the export reports `X-Audit-Export-Count` and `X-Audit-Export-Truncated`.
+- `server/src/index.ts`: retention purge writes a CRITICAL audit row after deleting old rows (the new row survives).
+- Test: `audit-csv.test.ts` (4/4).
+- Live check: after a failed login, the audit page received "1 new live" with no token in the stream URL.
+- **Deferred by decision:** X-Forwarded-For trust (needs topology matrix), audit-of-audit enum (one-way migration), minimum retention guard, wipe post-commit log. See the planning doc §10.
 
 ## Corrections to the planning document (verified during implementation)
 
