@@ -1,0 +1,296 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-03T00:00:00Z",
+  "title": "Design System: SMART",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Ledger Emerald",
+        "canonical": "oklch(0.696 0.17 162.48)",
+        "tonalRamp": ["oklch(0.18 0.06 162)", "oklch(0.28 0.10 162)", "oklch(0.40 0.13 162)", "oklch(0.55 0.16 162)", "oklch(0.696 0.17 162)", "oklch(0.80 0.14 162)", "oklch(0.89 0.09 162)", "oklch(0.95 0.04 162)"]
+      },
+      "primary-foreground": {
+        "role": "primary",
+        "displayName": "Stamp White",
+        "canonical": "oklch(0.985 0 0)",
+        "tonalRamp": ["oklch(0.15 0 0)", "oklch(0.28 0 0)", "oklch(0.42 0 0)", "oklch(0.56 0 0)", "oklch(0.70 0 0)", "oklch(0.82 0 0)", "oklch(0.91 0 0)", "oklch(0.97 0 0)"]
+      },
+      "secondary": {
+        "role": "secondary",
+        "displayName": "Brand Secondary",
+        "canonical": "#34d399",
+        "tonalRamp": ["oklch(0.18 0.05 162)", "oklch(0.28 0.08 162)", "oklch(0.40 0.11 162)", "oklch(0.55 0.14 162)", "oklch(0.70 0.15 162)", "oklch(0.82 0.12 162)", "oklch(0.90 0.08 162)", "oklch(0.96 0.04 162)"]
+      },
+      "accent": {
+        "role": "tertiary",
+        "displayName": "Brand Accent",
+        "canonical": "#6ee7b7",
+        "tonalRamp": ["oklch(0.22 0.04 162)", "oklch(0.33 0.07 162)", "oklch(0.45 0.09 162)", "oklch(0.58 0.11 162)", "oklch(0.72 0.12 162)", "oklch(0.83 0.10 162)", "oklch(0.91 0.06 162)", "oklch(0.97 0.03 162)"]
+      },
+      "background": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "oklch(0.99 0 0)",
+        "tonalRamp": ["oklch(0.15 0 0)", "oklch(0.28 0 0)", "oklch(0.42 0 0)", "oklch(0.56 0 0)", "oklch(0.70 0 0)", "oklch(0.82 0 0)", "oklch(0.91 0 0)", "oklch(0.99 0 0)"]
+      },
+      "foreground": {
+        "role": "neutral",
+        "displayName": "Ledger Ink",
+        "canonical": "oklch(0.145 0 0)",
+        "tonalRamp": ["oklch(0.145 0 0)", "oklch(0.28 0 0)", "oklch(0.42 0 0)", "oklch(0.56 0 0)", "oklch(0.70 0 0)", "oklch(0.82 0 0)", "oklch(0.91 0 0)", "oklch(0.97 0 0)"]
+      },
+      "card": {
+        "role": "neutral",
+        "displayName": "Pure Card",
+        "canonical": "oklch(1 0 0)",
+        "tonalRamp": ["oklch(0.15 0 0)", "oklch(0.28 0 0)", "oklch(0.42 0 0)", "oklch(0.56 0 0)", "oklch(0.70 0 0)", "oklch(0.82 0 0)", "oklch(0.91 0 0)", "oklch(1 0 0)"]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted Fill",
+        "canonical": "oklch(0.97 0 0)",
+        "tonalRamp": ["oklch(0.15 0 0)", "oklch(0.28 0 0)", "oklch(0.42 0 0)", "oklch(0.56 0 0)", "oklch(0.70 0 0)", "oklch(0.82 0 0)", "oklch(0.91 0 0)", "oklch(0.97 0 0)"]
+      },
+      "muted-foreground": {
+        "role": "neutral",
+        "displayName": "Quiet Ink",
+        "canonical": "oklch(0.48 0 0)",
+        "tonalRamp": ["oklch(0.15 0 0)", "oklch(0.28 0 0)", "oklch(0.42 0 0)", "oklch(0.48 0 0)", "oklch(0.60 0 0)", "oklch(0.75 0 0)", "oklch(0.88 0 0)", "oklch(0.96 0 0)"]
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "Rule Line",
+        "canonical": "oklch(0.922 0 0 / 65%)",
+        "tonalRamp": ["oklch(0.20 0 0 / 65%)", "oklch(0.32 0 0 / 65%)", "oklch(0.45 0 0 / 65%)", "oklch(0.58 0 0 / 65%)", "oklch(0.70 0 0 / 65%)", "oklch(0.82 0 0 / 65%)", "oklch(0.90 0 0 / 65%)", "oklch(0.95 0 0 / 65%)"]
+      },
+      "input": {
+        "role": "neutral",
+        "displayName": "Field Rule",
+        "canonical": "oklch(0.93 0 0)",
+        "tonalRamp": ["oklch(0.20 0 0)", "oklch(0.32 0 0)", "oklch(0.45 0 0)", "oklch(0.58 0 0)", "oklch(0.70 0 0)", "oklch(0.82 0 0)", "oklch(0.90 0 0)", "oklch(0.96 0 0)"]
+      },
+      "ring": {
+        "role": "primary",
+        "displayName": "Focus Emerald",
+        "canonical": "oklch(0.696 0.17 162.48)",
+        "tonalRamp": ["oklch(0.18 0.06 162)", "oklch(0.28 0.10 162)", "oklch(0.40 0.13 162)", "oklch(0.55 0.16 162)", "oklch(0.696 0.17 162)", "oklch(0.80 0.14 162)", "oklch(0.89 0.09 162)", "oklch(0.95 0.04 162)"]
+      },
+      "destructive": {
+        "role": "neutral",
+        "displayName": "Correction Red",
+        "canonical": "oklch(0.577 0.245 27.325)",
+        "tonalRamp": ["oklch(0.20 0.09 27)", "oklch(0.31 0.15 27)", "oklch(0.44 0.21 27)", "oklch(0.577 0.245 27)", "oklch(0.70 0.19 27)", "oklch(0.82 0.12 27)", "oklch(0.90 0.07 27)", "oklch(0.96 0.03 27)"]
+      },
+      "sidebar": {
+        "role": "neutral",
+        "displayName": "Sidebar Paper",
+        "canonical": "oklch(0.99 0 0)",
+        "tonalRamp": ["oklch(0.15 0 0)", "oklch(0.28 0 0)", "oklch(0.42 0 0)", "oklch(0.56 0 0)", "oklch(0.70 0 0)", "oklch(0.82 0 0)", "oklch(0.91 0 0)", "oklch(0.99 0 0)"]
+      },
+      "ledger-written-work": {
+        "role": "neutral",
+        "displayName": "Written Work Indigo",
+        "canonical": "oklch(0.51 0.24 275)",
+        "tonalRamp": ["oklch(0.20 0.09 275)", "oklch(0.30 0.15 275)", "oklch(0.40 0.20 275)", "oklch(0.51 0.24 275)", "oklch(0.62 0.20 275)", "oklch(0.74 0.14 275)", "oklch(0.85 0.08 275)", "oklch(0.93 0.04 275)"]
+      },
+      "ledger-performance-task": {
+        "role": "neutral",
+        "displayName": "Performance Task Violet",
+        "canonical": "oklch(0.60 0.24 305)",
+        "tonalRamp": ["oklch(0.22 0.10 305)", "oklch(0.33 0.16 305)", "oklch(0.46 0.22 305)", "oklch(0.60 0.24 305)", "oklch(0.71 0.19 305)", "oklch(0.81 0.13 305)", "oklch(0.89 0.08 305)", "oklch(0.95 0.04 305)"]
+      },
+      "ledger-term-assessment": {
+        "role": "neutral",
+        "displayName": "Term Assessment Amber",
+        "canonical": "oklch(0.70 0.17 65)",
+        "tonalRamp": ["oklch(0.25 0.07 65)", "oklch(0.38 0.11 65)", "oklch(0.52 0.15 65)", "oklch(0.70 0.17 65)", "oklch(0.80 0.14 65)", "oklch(0.88 0.10 65)", "oklch(0.93 0.06 65)", "oklch(0.97 0.03 65)"]
+      },
+      "ledger-grade": {
+        "role": "neutral",
+        "displayName": "Grade Emerald",
+        "canonical": "oklch(0.60 0.14 163)",
+        "tonalRamp": ["oklch(0.22 0.05 163)", "oklch(0.33 0.09 163)", "oklch(0.46 0.12 163)", "oklch(0.60 0.14 163)", "oklch(0.72 0.12 163)", "oklch(0.83 0.08 163)", "oklch(0.91 0.05 163)", "oklch(0.96 0.02 163)"]
+      },
+      "ledger-aims": {
+        "role": "neutral",
+        "displayName": "AIMS Cyan",
+        "canonical": "oklch(0.52 0.09 218)",
+        "tonalRamp": ["oklch(0.20 0.04 218)", "oklch(0.30 0.06 218)", "oklch(0.41 0.08 218)", "oklch(0.52 0.09 218)", "oklch(0.65 0.08 218)", "oklch(0.78 0.06 218)", "oklch(0.88 0.04 218)", "oklch(0.95 0.02 218)"]
+      },
+      "dark-background": {
+        "role": "neutral",
+        "displayName": "Night Paper",
+        "canonical": "oklch(0.145 0 0)",
+        "tonalRamp": ["oklch(0.145 0 0)", "oklch(0.25 0 0)", "oklch(0.35 0 0)", "oklch(0.48 0 0)", "oklch(0.60 0 0)", "oklch(0.72 0 0)", "oklch(0.84 0 0)", "oklch(0.95 0 0)"]
+      },
+      "dark-card": {
+        "role": "neutral",
+        "displayName": "Night Card",
+        "canonical": "oklch(0.205 0 0)",
+        "tonalRamp": ["oklch(0.205 0 0)", "oklch(0.28 0 0)", "oklch(0.38 0 0)", "oklch(0.50 0 0)", "oklch(0.62 0 0)", "oklch(0.74 0 0)", "oklch(0.86 0 0)", "oklch(0.96 0 0)"]
+      },
+      "dark-muted-foreground": {
+        "role": "neutral",
+        "displayName": "Night Quiet Ink",
+        "canonical": "oklch(0.708 0 0)",
+        "tonalRamp": ["oklch(0.145 0 0)", "oklch(0.25 0 0)", "oklch(0.38 0 0)", "oklch(0.52 0 0)", "oklch(0.708 0 0)", "oklch(0.82 0 0)", "oklch(0.90 0 0)", "oklch(0.97 0 0)"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Auth screens and genuine page heroes only; in-app page titles override to 24px." },
+      "headline": { "displayName": "Headline", "purpose": "Section headings and dialog titles." },
+      "title": { "displayName": "Card Title", "purpose": "Card titles and table group headers." },
+      "body": { "displayName": "Body", "purpose": "Reading text and form values; fluid and text-scale aware." },
+      "ui": { "displayName": "UI Text", "purpose": "Buttons, nav items, table cells, input values." },
+      "compact": { "displayName": "Compact", "purpose": "The mobile body step: card metadata, list rows, secondary detail on small screens." },
+      "micro": { "displayName": "Micro", "purpose": "Dense ledger cells, mobile stat labels, tightest table chrome only. Never prose." },
+      "micro-plus": { "displayName": "Micro Plus", "purpose": "The ledger's standard cell and column-header step." },
+      "label": { "displayName": "Label", "purpose": "Uppercase table headers, stat labels, card descriptions." },
+      "mono": { "displayName": "Mono", "purpose": "Student IDs, section codes, counters, ledger indices." }
+    },
+    "shadows": [
+      { "name": "hairline", "value": "0 1px 2px rgba(0,0,0,0.04)", "purpose": "Inputs, chips, inline controls at rest." },
+      { "name": "resting-card", "value": "0 2px 8px -3px rgba(0,0,0,0.06), 0 10px 22px -6px rgba(0,0,0,0.04)", "purpose": "The canonical card shadow; always paired with a 1px border." },
+      { "name": "lifted", "value": "0 10px 15px -3px rgba(0,0,0,0.06), 0 4px 6px -2px rgba(0,0,0,0.04)", "purpose": "Popovers, dropdowns, sticky headers." },
+      { "name": "floating", "value": "0 20px 25px -5px rgba(0,0,0,0.06), 0 10px 10px -5px rgba(0,0,0,0.03)", "purpose": "Dialogs, drawers, command palettes." },
+      { "name": "overlay", "value": "0 25px 50px -12px rgba(0,0,0,0.15)", "purpose": "Full-screen modals and the mobile sheet." },
+      { "name": "emphasis-glow", "value": "0 0 40px color-mix(in oklab, var(--theme-primary) 15%, transparent)", "purpose": "One surface per view, at most, and only where the brand accent already appears. Derived from the live brand, never a fixed emerald." }
+    ],
+    "motion": [
+      { "name": "ease-standard", "value": "cubic-bezier(0.4, 0, 0.2, 1)", "purpose": "Default easing for state and colour transitions." },
+      { "name": "ease-enter", "value": "cubic-bezier(0.22, 0.61, 0.36, 1)", "purpose": "Entrances: page fade, staggered rise, nav pop." },
+      { "name": "duration-fast", "value": "140ms", "purpose": "Page fade, backdrop, hover colour." },
+      { "name": "duration-base", "value": "200ms", "purpose": "Card shadow transitions and staggered list items." },
+      { "name": "duration-slow", "value": "300ms", "purpose": "Hover lift and larger surface transitions." },
+      { "name": "duration-ring", "value": "450ms", "purpose": "Progress ring dash offset." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" },
+      { "name": "2xl", "value": "1536px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one action the page exists for. Use once per view.",
+      "html": "<button class=\"ds-btn-primary\">Save Grades</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--radius-lg, 12px); background: var(--primary, oklch(0.696 0.17 162.48)); color: var(--primary-foreground, #fafafa); font-family: 'DM Sans', system-ui, sans-serif; font-size: 0.875rem; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer; transition: background-color 200ms cubic-bezier(0.4,0,0.2,1), transform 120ms ease, box-shadow 200ms ease; } .ds-btn-primary:hover { background: color-mix(in oklab, var(--primary, oklch(0.696 0.17 162.48)) 80%, transparent); } .ds-btn-primary:focus-visible { outline: none; border-color: var(--ring, oklch(0.696 0.17 162.48)); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring, oklch(0.696 0.17 162.48)) 50%, transparent); } .ds-btn-primary:active { transform: translateY(1px); } .ds-btn-primary:disabled { opacity: 0.5; pointer-events: none; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "The second action in a pair; muted fill, no border.",
+      "html": "<button class=\"ds-btn-secondary\">Cancel</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--radius-lg, 12px); background: var(--secondary, oklch(0.97 0.005 240)); color: var(--secondary-foreground, oklch(0.205 0 0)); font-family: 'DM Sans', system-ui, sans-serif; font-size: 0.875rem; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color 200ms cubic-bezier(0.4,0,0.2,1); } .ds-btn-secondary:hover { background: color-mix(in oklab, var(--secondary, oklch(0.97 0.005 240)) 80%, transparent); } .ds-btn-secondary:focus-visible { outline: none; border-color: var(--ring, oklch(0.696 0.17 162.48)); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring, oklch(0.696 0.17 162.48)) 50%, transparent); }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Toolbar and filter action. Border only, no fill at rest.",
+      "html": "<button class=\"ds-btn-outline\">Filter</button>",
+      "css": ".ds-btn-outline { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid var(--border, rgba(0,0,0,0.12)); border-radius: var(--radius-lg, 12px); background: var(--background, #fcfcfc); color: var(--foreground, oklch(0.145 0 0)); font-family: 'DM Sans', system-ui, sans-serif; font-size: 0.875rem; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color 200ms cubic-bezier(0.4,0,0.2,1); } .ds-btn-outline:hover { background: var(--muted, oklch(0.97 0 0)); } .ds-btn-outline:focus-visible { outline: none; border-color: var(--ring, oklch(0.696 0.17 162.48)); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring, oklch(0.696 0.17 162.48)) 50%, transparent); }"
+    },
+    {
+      "name": "Destructive Button",
+      "kind": "button",
+      "refersTo": "button-destructive",
+      "description": "Destructive action in a confirm flow. Tinted fill, never solid red.",
+      "html": "<button class=\"ds-btn-destructive\">Delete Record</button>",
+      "css": ".ds-btn-destructive { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--radius-lg, 12px); background: color-mix(in oklab, var(--destructive, oklch(0.577 0.245 27.325)) 10%, transparent); color: var(--destructive, oklch(0.577 0.245 27.325)); font-family: 'DM Sans', system-ui, sans-serif; font-size: 0.875rem; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color 200ms cubic-bezier(0.4,0,0.2,1); } .ds-btn-destructive:hover { background: color-mix(in oklab, var(--destructive, oklch(0.577 0.245 27.325)) 20%, transparent); } .ds-btn-destructive:focus-visible { outline: none; border-color: color-mix(in oklab, var(--destructive, oklch(0.577 0.245 27.325)) 40%, transparent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--destructive, oklch(0.577 0.245 27.325)) 20%, transparent); }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Standard field. 32px tall, 12px radius, 3px emerald focus ring.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Learner Reference Number</span><input class=\"ds-input\" placeholder=\"12-digit LRN\" /></label>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 6px; } .ds-field-label { font-family: 'DM Sans', system-ui, sans-serif; font-size: 0.75rem; font-weight: 500; letter-spacing: 0.025em; text-transform: uppercase; color: var(--muted-foreground, oklch(0.48 0 0)); } .ds-input { height: 32px; width: 100%; padding: 0 10px; border: 1px solid var(--input, oklch(0.93 0 0)); border-radius: var(--radius-lg, 12px); background: transparent; color: var(--foreground, oklch(0.145 0 0)); font-family: 'DM Sans', system-ui, sans-serif; font-size: 0.875rem; transition: border-color 150ms ease, box-shadow 150ms ease; } .ds-input::placeholder { color: var(--muted-foreground, oklch(0.48 0 0)); } .ds-input:focus-visible { outline: none; border-color: var(--ring, oklch(0.696 0.17 162.48)); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring, oklch(0.696 0.17 162.48)) 50%, transparent); } .ds-input:disabled { opacity: 0.5; background: var(--input, oklch(0.93 0 0)); }"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Canonical surface. 17px radius, 1px rule, ambient shadow — always both.",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-header\"><div class=\"ds-card-title\">Grade 8 — Rizal</div><div class=\"ds-card-desc\">Class Record · Quarter 2</div></div><div class=\"ds-card-body\">Mathematics · 42 learners</div></div>",
+      "css": ".ds-card { overflow: hidden; border: 1px solid var(--border, rgba(0,0,0,0.12)); border-radius: var(--radius-xl, 17px); background: var(--card, #fff); color: var(--card-foreground, oklch(0.145 0 0)); box-shadow: 0 2px 8px -3px rgba(0,0,0,0.06), 0 10px 22px -6px rgba(0,0,0,0.04); font-family: 'DM Sans', system-ui, sans-serif; } .ds-card-header { display: grid; gap: 4px; padding: 16px 24px; border-bottom: 1px solid var(--border, rgba(0,0,0,0.12)); background: color-mix(in oklab, var(--muted, oklch(0.97 0 0)) 50%, transparent); } .ds-card-title { font-size: 1rem; font-weight: 600; line-height: 1.375; letter-spacing: -0.025em; color: var(--foreground, oklch(0.145 0 0)); } .ds-card-desc { font-size: 0.75rem; font-weight: 500; letter-spacing: 0.025em; text-transform: uppercase; color: var(--muted-foreground, oklch(0.48 0 0)); } .ds-card-body { padding: 20px 24px; font-size: 0.875rem; }"
+    },
+    {
+      "name": "Status Badge",
+      "kind": "chip",
+      "refersTo": "badge",
+      "description": "20px full-round pill for status and program tags.",
+      "html": "<span class=\"ds-badge\">Finalized</span>",
+      "css": ".ds-badge { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 20px; padding: 0 8px; border: 1px solid transparent; border-radius: var(--radius-4xl, 31px); background: var(--muted, oklch(0.97 0 0)); color: var(--muted-foreground, oklch(0.48 0 0)); font-family: 'DM Sans', system-ui, sans-serif; font-size: 0.75rem; font-weight: 500; line-height: 1; white-space: nowrap; }"
+    },
+    {
+      "name": "Ledger Cell",
+      "kind": "custom",
+      "description": "The signature data surface: category ink on the header, 15% tint on the column, tabular figures in every cell.",
+      "html": "<table class=\"ds-ledger\"><thead><tr><th class=\"ds-ledger-head ds-ledger-ww\">Written Work</th><th class=\"ds-ledger-head ds-ledger-pt\">Performance Task</th><th class=\"ds-ledger-head ds-ledger-grade\">Grade</th></tr></thead><tbody><tr><td class=\"ds-ledger-cell ds-ledger-ww-cell\">92</td><td class=\"ds-ledger-cell ds-ledger-pt-cell\">88</td><td class=\"ds-ledger-cell ds-ledger-grade-cell\">90</td></tr></tbody></table>",
+      "css": ".ds-ledger { border-collapse: collapse; width: 100%; font-family: 'DM Sans', system-ui, sans-serif; font-variant-numeric: tabular-nums; } .ds-ledger-head { padding: 8px 12px; border: 1px solid var(--border, rgba(0,0,0,0.12)); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.025em; text-transform: uppercase; text-align: center; } .ds-ledger-cell { padding: 6px 12px; border: 1px solid var(--border, rgba(0,0,0,0.12)); font-size: 0.875rem; text-align: center; color: var(--foreground, oklch(0.145 0 0)); } .ds-ledger-ww { color: var(--ledger-ww, #4f46e5); } .ds-ledger-ww-cell { background: color-mix(in oklab, var(--ledger-ww, #4f46e5) 12%, transparent); } .ds-ledger-pt { color: var(--ledger-pt, #9333ea); } .ds-ledger-pt-cell { background: color-mix(in oklab, var(--ledger-pt, #9333ea) 12%, transparent); } .ds-ledger-grade { color: var(--ledger-grade, #059669); } .ds-ledger-grade-cell { background: color-mix(in oklab, var(--ledger-grade, #059669) 12%, transparent); font-weight: 600; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Green Ledger",
+    "overview": "SMART is a record book that happens to run in a browser. The metaphor is a well-kept school ledger: ruled columns, tabular figures, category inks that never bleed outside their column, and one authoritative accent — the school's own brand colour, emerald by default, synced from EnrollPro — used the way a registrar uses a stamp. It is not a dashboard product. It is an instrument for people who enter the same data every day and are answerable for it.\n\nThe system is institutionally understated. Chrome recedes; data holds the contrast. Where a consumer app would add a second accent, a gradient, or an illustration, SMART adds a rule, a tabular column, or a status tint that carries meaning. Density is deliberate: a teacher should see a full section roster without scrolling, and an admin should scan a year's worth of rows without learning a new layout each screen.\n\nColour is functional before it is decorative. The brand accent marks the primary action, the active navigation item, and positive status — nothing else. The five ledger category inks (Written Work, Performance Task, Term Assessment, Grade, AIMS) are the one sanctioned place where a broader palette appears, because those columns are read positionally, not decoratively. Dark mode is a neutral inversion, not a second brand.",
+    "keyCharacteristics": [
+      "Compact, confident controls: 32px default height, 12px control radius, 1px borders.",
+      "Soft ambient depth: 2–10% black shadows at rest, one emerald glow reserved for a single emphasis surface per view.",
+      "DM Sans throughout, with a fluid base size that scales up on large displays and respects an in-app text-scale preference.",
+      "Category colour confined to the ledger; everything else is emerald, neutral, or status.",
+      "Dense tabular layouts, semantic tokens only, no raw palette classes."
+    ],
+    "rules": [
+      { "name": "The One Ink Rule", "body": "The brand accent covers at most ~10% of any screen. Primary action, active nav, positive status, focus ring. Its rarity is what makes it read as authority.", "section": "colors" },
+      { "name": "The Ledger Tint Rule", "body": "Category colour never escapes its column. WW/PT/TA/Grade/AIMS tints appear only inside ledger tables and their totals — never as a page accent, badge, or card background.", "section": "colors" },
+      { "name": "The Runtime Brand Rule", "body": "EnrollPro owns exactly three brand colours — primaryColor, secondaryColor, accentColor, picked from its colorScheme.palette. ThemeContext writes them onto :root as --theme-primary, --primary, --color-primary, --primary-foreground, --ring, --chart-1 and the --theme-*-rgb triplets, then pushes updates over SSE. Every emerald value in this document is the fallback used before that fetch lands.", "section": "colors" },
+      { "name": "The Three-Token Ceiling", "body": "EnrollPro supplies three colours, not a palette. Do not invent a fourth brand colour, and do not derive a whole tint scale from one — derive opacity steps with color-mix against --theme-primary instead of new hues.", "section": "colors" },
+      { "name": "The Derived Chrome Rule", "body": "Any tint, wash, or glow is derived from the live brand: color-mix(in oklab, var(--theme-primary) N%, transparent). The fixed emerald tokens that used to exist (--shadow-emerald, --shadow-glow, --accent-bg, --accent-border, --sidebar-*) were removed in favor of this — do not reintroduce them.", "section": "colors" },
+      { "name": "The Status Is Not Brand Rule", "body": "Success, warning, and error states use their own tokens, never the brand accent. A green button must not double as a passed indicator.", "section": "colors" },
+      { "name": "The Two-Size Rule", "body": "Body text renders at the fluid --base-font-size multiplied by --text-scale. Never hardcode a body px size; the accessibility text-scale control must remain effective.", "section": "typography" },
+      { "name": "The Micro Type Rule", "body": "10px and 11px exist for one job: fitting many columns of tabular data on screen. They are permitted in the class-record ledger, mobile list rows, and stat chrome — never in prose, never in a dialog body, never for a label a user must read cold. Below 10px is a defect, not a step.", "section": "typography" },
+      { "name": "The Tabular Column Rule", "body": "Every number that sits in a column — grades, totals, counts, ledger cells — uses font-variant-numeric: tabular-nums. Proportional figures are a defect in a grade book.", "section": "typography" },
+      { "name": "The Three-Weight Rule", "body": "400, 500, 600, 700 only. Never font-black, never font-light. Emphasis in dense UI comes from weight 600 plus colour, not from size jumps.", "section": "typography" },
+      { "name": "The 6/4 Rule", "body": "Page roots use space-y-6 (24px). Everything inside a card uses 4px steps (4/8/12/16/20/24). space-y-8 on a page root is a defect.", "section": "layout" },
+      { "name": "The Compact-by-Default Rule", "body": "A control is 32px tall. A 40px control must earn its height from a touch-only context. Density is a feature, not an oversight.", "section": "layout" },
+      { "name": "The One Scroll Rule", "body": "Long data lives in the table body or the drawer, never in a second nested scroll container.", "section": "layout" },
+      { "name": "The Soft Lift Rule", "body": "Shadows are ambient, never structural. If a surface needs a shadow to be understood, it needs a border instead.", "section": "elevation" },
+      { "name": "The One Glow Rule", "body": "The emerald glow may appear exactly once per view. Two glows means neither is an emphasis.", "section": "elevation" },
+      { "name": "The Ruled-Not-Boxed Rule", "body": "Data grids are ruled by borders and alignment, not by wrapping each cell in its own rounded card.", "section": "shapes" },
+      { "name": "The No-Side-Tab Rule", "body": "A card never carries a thick accent border on one edge. Emphasis comes from the accent inside the card, not a stripe on its perimeter.", "section": "shapes" }
+    ],
+    "dos": [
+      "Do colour with semantic tokens: bg-primary, text-muted-foreground, border-border, bg-card.",
+      "Do use var(--ledger-*) for the class-record ledger and nowhere else.",
+      "Do use tabular-nums on every column of figures.",
+      "Do keep page roots at space-y-6 and card interiors on 4px steps.",
+      "Do fill every state: loading, empty, error, disabled, focus, and read-only.",
+      "Do use PageHeader for every page, and DataTable for every standard list.",
+      "Do let the accent appear once per view.",
+      "Do treat the brand accent as runtime data (--theme-primary), never a literal hex in a component."
+    ],
+    "donts": [
+      "Don't use raw palette classes for chrome — text-gray-*, text-slate-*, text-zinc-*, bg-blue-600.",
+      "Don't put a thick accent border on one edge of a rounded card (border-l-4) or a 2px accent underline on a rounded header (border-b-2).",
+      "Don't use gradient text, gradient borders, or neon glows.",
+      "Don't introduce purple or violet as a UI accent. Violet exists only as the PT ledger ink.",
+      "Don't hardcode emerald for brand chrome. bg-emerald-500 is correct for a success status and wrong for a primary action, an active tab, or a selected row.",
+      "Don't add a fixed emerald token. Derive tints and glows from var(--theme-primary) so a rebrand reaches them.",
+      "Don't use font-black or font-light; use 600/700 for emphasis.",
+      "Don't apply tracking-wider to body copy — uppercase table headers only.",
+      "Don't use inline colour styles (style={{ color }}), except inside ThemeContext where dynamic brand colours require them.",
+      "Don't use emoji as interface icons, or decorative icons that carry no state.",
+      "Don't nest cards, nest scroll containers, or place a card inside a card inside a dialog.",
+      "Don't apply space-y-8 to page roots.",
+      "Don't ship an AI-slop dashboard: no purple gradients, no side-tab accent borders, no generic serif eyebrow, no oversized rounded everything."
+    ]
+  }
+}
