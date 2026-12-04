@@ -300,6 +300,12 @@ export default function AuditLogs() {
     try {
       setExporting(true);
       const response = await adminApi.exportLogs(buildFilterQuery(filters));
+      if (response.headers["x-audit-export-truncated"] === "true") {
+        const exported = response.headers["x-audit-export-count"] ?? "5,000";
+        toast.warning(
+          `Exported the most recent ${exported} events. Narrow the filters to export the rest.`,
+        );
+      }
       const blob = new Blob([response.data as BlobPart], { type: "text/csv" });
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
