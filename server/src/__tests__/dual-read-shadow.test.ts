@@ -17,6 +17,7 @@ import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
 import { GradingMode, type Grade, type GradeLevel } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { resolveEffectiveWeightsForClassAssignment } from "../lib/gradingWeights";
+import { ensureGradingConfigs } from "../lib/gradingConfig";
 import { calculateGrades } from "../routes/grades-sub/helpers";
 
 const YEAR = "2026-2027";
@@ -88,6 +89,9 @@ async function runPath(mode: "LEGACY" | "DUAL") {
 }
 
 beforeAll(async () => {
+  // The full suite can run after a test that removes the default configs.
+  // Restore the app's startup guarantee so this file is order-independent.
+  await ensureGradingConfigs(prisma);
   const user = await prisma.user.create({
     data: { username: `dual-read-${SUFFIX}`, password: "hashed", role: "TEACHER", status: "ACTIVE" },
   });
