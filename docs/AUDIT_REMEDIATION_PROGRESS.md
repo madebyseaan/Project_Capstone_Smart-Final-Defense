@@ -1,7 +1,7 @@
 # Audit Remediation — Live Progress Log
 
-**Status:** IN PROGRESS — local commits only. **Nothing merged to `main`. Nothing pushed after G1.**
-**Branch:** `fix/audit-remediation`
+**Status:** READY FOR OWNER REVIEW — G1–G9 complete (G9 safe subset); G10 deferred. **Nothing merged. Nothing pushed after G1.**
+**Branch:** `fix/audit-remediation` (13 local commits ahead of the pushed G1)
 **Base:** `main` @ `49ad364` (planning doc)
 **Started:** 2026-12-04 (Asia/Manila)
 
@@ -29,7 +29,7 @@
 | G6 | Server pagination | **DONE** | `db093f8` | page 1/2/last verified; 50 rows; filter resets page; SSE does not shift page 2; e2e spec passed; screenshots |
 | G7 | Audit coverage | **DONE** | `7b00064` | 5/5 coverage tests; route build; manual-only: transmutation add/delete + SF1/SF5 |
 | G8 | Sync truth/noise | **DONE** | `bd36542` | 32 sync tests; 2/2 intercepted dashboard e2e; screenshots |
-| G9 | Security subset | **DONE (subset)** | `83a0269` | CSV 4/4; no token in stream URLs; live SSE by cookie; retention purge log manual |
+| G9 | Security subset | **DONE (subset)** | `83a0269` + `7723101` + `1ce69a2` + `443b770` | CSV 4/4; no token in stream URLs; live SSE by cookie; 0 pre-auth 401s; retention purge log manual |
 | G10 | Migration | **DEFERRED** | — | No `pg_dump`; feed is inert. Do not apply without a backup. |
 
 ## G1 — What changed
@@ -192,6 +192,26 @@
 - Live check: after a failed login, the audit page received "1 new live" with no token in the stream URL.
 - **Deferred by decision:** X-Forwarded-For trust (needs topology matrix), audit-of-audit enum (one-way migration), minimum retention guard, wipe post-commit log. See the planning doc §10.
 
+## Final gate (2026-12-04, after all phases)
+
+| Check | Result | Evidence |
+|---|---|---|
+| `pnpm run typecheck` | PASS | 0 errors |
+| `pnpm run build` (client + PWA) | PASS | built |
+| `pnpm run check:pwa` | PASS | `check-pwa-build` + `check-pwa-scope` OK |
+| `cd server && pnpm run build` | PASS | tsc 0 |
+| `pnpm run lint` | PASS | 0 errors (1343 pre-existing warnings) |
+| `pnpm --prefix server test` | **1043 passed, 2 failed, 77 skipped** | The 2 failures are `atlas-c3-filters.test.ts`; **the same 2 fail on main** (verified in a main worktree). No branch-specific failures. Log: `artifacts/audit-fix/server-test-final2.log`. |
+| `pnpm run test:e2e -- e2e/audit-logs.spec.ts e2e/sync-partial.spec.ts` | **3/3 passed** | audit pagination/filters/staff/dashboard + admin/registrar partial badges |
+| pm2 server error log after final restart | **0 new error-level lines** | historical errors only; 0 in the last 10 minutes |
+| Live admin audit page | PASS | 1,076 rows, 10/page, 0 401s, 0 duplicate keys, only the known media 502 |
+| Live registrar dashboard | PASS | loads, no 401, correct offline state |
+| SSE by cookie | PASS | failed login produced "1 new live"; no `token=` in any stream URL |
+| Test DB | updated | stale `User` columns fixed with `db push`; Prisma client regenerated; **test DB only** |
+| Temp probe | removed | `server/scripts/tmp-probe-cover-date-live.ts` (the only repo-wide lint error) |
+
+**No push, no merge. The branch is local. The owner must review the diff and screenshots.**
+
 ## Corrections to the planning document (verified during implementation)
 
 - **F09 "transmutation reset unaudited" is wrong.** `POST /transmutation-table/reset` **is** audited (`server/src/routes/admin-sub/grading.ts` around line 756). Do not add a duplicate. The confirmed gaps are: per-row add/update/delete, subject-weight update/delete/bulk, class-assignment create/archive, enrollment status, logout-all, SF1/SF5 exports.
@@ -201,12 +221,13 @@
 ## Known issues / environment notes
 
 - **No `pg_dump` installed.** No full DB backup was taken. No destructive dev-DB change has been made. Do not run G10 (migration) without a restorable backup.
-- `smart_db_test` was stale (missing newer `User` columns). It was synced with `prisma db push --accept-data-loss` **against the test DB only**. This is a test-environment change, not the dev DB.
-- Repo-wide `pnpm run lint` still fails on a **pre-existing** error: `server/scripts/tmp-probe-cover-date-live.ts:15` (`require()` import). Changed-files ESLint is clean. Do not weaken the lint rule; fix/remove that temp script separately.
+- `smart_db_test` was stale (missing newer `User` columns). It was synced with `prisma db push --accept-data-loss` **against the test DB only**. The Prisma client was also stale (missing `GradingProfile`); `prisma generate` regenerated it. These are test-environment changes, not the dev DB.
+- The full backend suite has **2 pre-existing failures** in `atlas-c3-filters.test.ts`. Verified identical on `main` in a separate worktree. No branch-specific failures.
 - Teacher portal is untestable while EnrollPro is offline.
 - Every page logs one `media/photo-urls` 502 while EnrollPro is down; known, not caused by these changes.
-- The audit page still shows the 100-row cap until G6.
+- The audit page is now server-paged; no 100-row cap.
+- The real dashboards show "Not synced" while **both** dependencies are offline (the coordinator returns SKIPPED, not partial). The partial badge is proven deterministically by the intercepted e2e tests.
 
 ## Next
 
-G4 (facets dedupe) → G5 (KPI) → G6 (pagination) → G7 (coverage) → G8 (sync/noise) → G9 (safe security subset, if time) → final gate. Update this file after each phase.
+G1–G9 are done. Await owner review. Remaining decisions (planning doc §10): X-Forwarded-For topology (F13), audit-of-audit enum (F12), minimum retention guard, post-wipe log, migration G10. Do not merge or push until the owner inspects the branch and screenshots.
