@@ -126,9 +126,8 @@ export function useSyncStream(options?: UseSyncStreamOptions): UseSyncStreamRetu
       abortRef.current = controller;
 
       try {
-        // Pass token as query param (SSE can't set headers) + cookies as fallback
-        const url = token ? `${SSE_URL}?token=${encodeURIComponent(token)}` : SSE_URL;
-        const response = await fetch(url, {
+        // Same-origin cookies authenticate the stream; no token in the URL.
+        const response = await fetch(SSE_URL, {
           credentials: 'include',
           signal: controller.signal,
         });

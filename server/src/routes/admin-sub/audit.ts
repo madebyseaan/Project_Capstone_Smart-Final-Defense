@@ -8,6 +8,7 @@ import { requireAdmin } from "./helpers";
 import { validate } from "../../middleware/validate";
 import { auditLogQuerySchema } from "../../schemas/audit";
 import { buildAuditLogWhere, GRADE_MUTATION_WHERE } from "../../lib/auditQuery";
+import { escapeCsvCell } from "../../lib/auditCsv";
 
 export default function (router: Router) {
   // Get audit logs with filtering
@@ -251,15 +252,17 @@ export default function (router: Router) {
       const logs = await prisma.auditLog.findMany({
         where,
         orderBy: { createdAt: "desc" },
-        take: 5000,
+        take: 5001,
         include: { user: { select: { username: true } } },
       });
+      const truncated = logs.length > 5000;
+      const rows = truncated ? logs.slice(0, 5000) : logs;
 
-      const escape = (value: unknown) => String(value ?? "").replace(/"/g, '""');
+      const escape = escapeCsvCell;
 
       const csv = [
         "ID,User ID,Employee ID,Action,User,Role,Target Type,Target ID,Target,Details,IP Address,Network,Device Type,Browser,OS,Outcome,Method,Path,Severity,Date/Time",
-        ...logs.map(
+        ...rows.map(
           (log) =>
             `"${escape(log.id)}","${escape(log.userId)}","${escape(log.user?.username)}","${escape(log.action)}","${escape(log.userName)}","${escape(log.userRole)}","${escape(log.targetType)}","${escape(log.targetId)}","${escape(log.target)}","${escape(log.details)}","${escape(log.ipAddress)}","${escape(log.network)}","${escape(log.deviceType)}","${escape(log.browser)}","${escape(log.os)}","${escape(log.outcome)}","${escape(log.requestMethod)}","${escape(log.requestPath)}","${escape(log.severity)}","${escape(log.createdAt.toISOString())}"`
         ),
@@ -267,6 +270,8 @@ export default function (router: Router) {
 
       res.setHeader("Content-Type", "text/csv; charset=utf-8");
       res.setHeader("Content-Disposition", `attachment; filename="audit-logs-${Date.now()}.csv"`);
+      res.setHeader("X-Audit-Export-Count", String(rows.length));
+      if (truncated) res.setHeader("X-Audit-Export-Truncated", "true");
       res.send(`\uFEFF${csv}`);
     } catch (error) {
       logger.error("Error exporting audit logs:", error);

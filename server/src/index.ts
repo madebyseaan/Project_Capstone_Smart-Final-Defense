@@ -609,7 +609,27 @@ function startRetentionCleanupScheduler() {
       if (settings.auditLogRetentionDays > 0) {
         const cutoff = new Date(now.getTime() - settings.auditLogRetentionDays * 86400000);
         const { count } = await prisma.auditLog.deleteMany({ where: { createdAt: { lt: cutoff } } });
-        if (count > 0) console.log(`[Retention] Deleted ${count} audit log(s) older than ${settings.auditLogRetentionDays} days`);
+        if (count > 0) {
+          console.log(`[Retention] Deleted ${count} audit log(s) older than ${settings.auditLogRetentionDays} days`);
+          // Record the purge after the delete so the new row is newer than the
+          // cutoff and survives. This makes the deletion of audit evidence
+          // itself auditable.
+          const [{ createAuditLog }, { AuditAction, AuditSeverity }] = await Promise.all([
+            import("./lib/audit"),
+            import("@prisma/client"),
+          ]);
+          await createAuditLog(
+            AuditAction.CONFIG,
+            { id: null, role: "SYSTEM", firstName: "Audit", lastName: "Retention" },
+            `Audit retention purge: ${count} row(s)`,
+            "Config",
+            `Deleted ${count} audit log(s) older than ${settings.auditLogRetentionDays} days`,
+            undefined,
+            AuditSeverity.CRITICAL,
+            undefined,
+            { deleted: count, retentionDays: settings.auditLogRetentionDays },
+          );
+        }
       }
 
       if (settings.syncHistoryRetentionDays > 0) {
