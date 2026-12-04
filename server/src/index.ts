@@ -40,6 +40,7 @@ import templateRoutes from "./routes/templates";
 import syncRoutes from "./routes/sync";
 import integrationRoutes from "./routes/integration";
 import { startUnifiedSyncScheduler, stopUnifiedSyncScheduler } from "./lib/syncCoordinator";
+import { startAtlasScheduleFeedPoller, stopAtlasScheduleFeedPoller } from "./lib/atlasScheduleFeed";
 import { resumePendingTeacherArchives } from "./lib/teacherYearArchive";
 import { prisma } from "./lib/prisma";
 import { globalLimiter } from "./middleware/rateLimiter";
@@ -305,6 +306,8 @@ const server = app.listen(PORT, async () => {
   await loadSecurityPolicy();
   // Start unified sync scheduler to periodically sync EnrollPro and ATLAS
   startUnifiedSyncScheduler();
+  // Start the signed ATLAS schedule-event feed (inert unless the secret is set)
+  startAtlasScheduleFeedPoller();
   // Start auto-term advancement scheduler
   startAutoTermScheduler();
   // Start retention cleanup scheduler
@@ -336,6 +339,12 @@ async function gracefulShutdown(signal: string) {
   try {
     stopUnifiedSyncScheduler();
     console.log("[Shutdown] Sync scheduler stopped.");
+  } catch {
+    // Ignore — may not be initialized
+  }
+
+  try {
+    stopAtlasScheduleFeedPoller();
   } catch {
     // Ignore — may not be initialized
   }
