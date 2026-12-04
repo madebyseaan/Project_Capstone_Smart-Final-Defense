@@ -218,6 +218,15 @@
 - **F01 "19 REGISTRAR with no userId"** is 18 seed rows + 1 real EOSY row with a userId. The 18 seed rows are expected to remain role-named in history.
 - The live audit query contract now includes `category=other` (the server previously ignored it).
 
+## Accepted gaps at merge (owner-approved, 2026-12-05)
+
+These four items are recorded as known limitations of this merge. They are not regressions from G1–G9.
+
+1. **Audit views/exports are still not logged.** `/admin/logs`, `/admin/logs/facets`, and `/admin/logs/export` write no audit row (0 rows). Follow-up: add `VIEW`/`EXPORT` to `AuditAction` (one-way enum migration) or reuse `CONFIG` with an `AuditLog` target type. Decision deferred.
+2. **`X-Forwarded-For` is still trusted from any peer.** `buildAuditContext` prefers the first XFF hop, so a direct client can spoof the recorded IP/network. Fix requires the trusted-proxy topology matrix (planning doc D1).
+3. **The ATLAS feed migration is still pending.** `20261203090000_add_atlas_schedule_feed_cursor` is not applied and `AtlasScheduleFeedCursor` does not exist. The feed is inert because `SMART_SCHEDULE_FEED_SECRET` is unset. Do not enable the feed or apply the migration without a restorable DB backup (`pg_dump` is not installed on this machine).
+4. **The server still accepts `?token=` on every route.** The client no longer appends the JWT to SSE URLs, but `authenticateToken` keeps the query-token fallback for backward compatibility. Follow-up: restrict it to stream routes, then remove it.
+
 ## Re-audit after the fixes (2026-12-05)
 
 A fresh read-only audit was run against the live DB and API after all phases.
