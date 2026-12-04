@@ -1317,7 +1317,10 @@ router.put("/enrollment/:enrollmentId/status", authenticateToken, validate(enrol
       return;
     }
 
-    const enrollment = await prisma.enrollment.findUnique({ where: { id: enrollmentId } });
+    const enrollment = await prisma.enrollment.findUnique({
+      where: { id: enrollmentId },
+      include: { student: { select: { firstName: true, lastName: true, lrn: true } } },
+    });
     if (!enrollment) {
       res.status(404).json({ message: "Enrollment not found" });
       return;
@@ -1327,6 +1330,21 @@ router.put("/enrollment/:enrollmentId/status", authenticateToken, validate(enrol
       where: { id: enrollmentId },
       data: { status },
     });
+
+    const studentName =
+      [enrollment.student.firstName, enrollment.student.lastName].filter(Boolean).join(" ") ||
+      enrollment.student.lrn;
+    await createAuditLog(
+      AuditAction.UPDATE,
+      user,
+      `Enrollment status: ${studentName}`,
+      "Enrollment",
+      `Changed enrollment status for ${studentName} (${enrollment.schoolYear}) from ${enrollment.status} to ${status}`,
+      (req.ip as string) || req.socket?.remoteAddress,
+      AuditSeverity.WARNING,
+      enrollmentId,
+      { previousStatus: enrollment.status, newStatus: status, schoolYear: enrollment.schoolYear },
+    );
 
     res.json({ enrollment: updated });
   } catch (error) {

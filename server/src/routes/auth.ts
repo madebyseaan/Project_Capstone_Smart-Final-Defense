@@ -715,9 +715,27 @@ router.post("/logout", authenticateToken, async (req: AuthRequest, res: Response
 router.post("/logout-all", authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     if (req.user) {
-      await prisma.refreshToken.deleteMany({
+      const revoked = await prisma.refreshToken.deleteMany({
         where: { userId: req.user.id },
       });
+
+      await createAuditLog(
+        AuditAction.LOGOUT,
+        {
+          id: req.user.id,
+          username: req.user.username,
+          firstName: req.user.firstName,
+          lastName: req.user.lastName,
+          role: req.user.role,
+        },
+        `Logout all: ${req.user.username}`,
+        "Auth",
+        `Revoked ${revoked.count} refresh token(s) on every device`,
+        (req.ip as string) || req.socket?.remoteAddress,
+        AuditSeverity.WARNING,
+        undefined,
+        { allDevices: true, revokedTokens: revoked.count },
+      );
     }
 
     res.clearCookie("refreshToken", {

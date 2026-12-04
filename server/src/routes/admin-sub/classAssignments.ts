@@ -374,6 +374,23 @@ export default function (router: Router) {
           section: true,
         },
       });
+
+      const teacherName =
+        [assignment.teacher.user.firstName, assignment.teacher.user.lastName]
+          .filter(Boolean)
+          .join(" ") || assignment.teacher.employeeId;
+      await createAuditLog(
+        AuditAction.CREATE,
+        req.user!,
+        `Class assignment: ${assignment.subject.name} (${assignment.section.name})`,
+        "ClassAssignment",
+        `Assigned ${teacherName} to ${assignment.subject.name} in ${assignment.section.name} (${assignment.schoolYear})`,
+        (req.ip as string) || req.socket?.remoteAddress,
+        AuditSeverity.INFO,
+        assignment.id,
+        { teacherId, subjectId, sectionId, schoolYear },
+      );
+
       res.status(201).json(assignment);
     } catch (err: any) {
       if (err.code === "P2002") {
@@ -393,14 +410,36 @@ export default function (router: Router) {
         return;
       }
 
-      await prisma.classAssignment.update({
+      const archived = await prisma.classAssignment.update({
         where: { id: assignmentId },
         data: {
           isActive: false,
           archivedAt: new Date(),
           archivedReason: 'Manually removed in SMART',
         },
+        include: {
+          teacher: { include: { user: { select: { firstName: true, lastName: true } } } },
+          subject: { select: { name: true } },
+          section: { select: { name: true } },
+        },
       });
+
+      const teacherName =
+        [archived.teacher.user.firstName, archived.teacher.user.lastName]
+          .filter(Boolean)
+          .join(" ") || archived.teacher.employeeId;
+      await createAuditLog(
+        AuditAction.DELETE,
+        req.user!,
+        `Class assignment archived: ${archived.subject.name} (${archived.section.name})`,
+        "ClassAssignment",
+        `Archived ${teacherName} — ${archived.subject.name} in ${archived.section.name} (${archived.schoolYear})`,
+        (req.ip as string) || req.socket?.remoteAddress,
+        AuditSeverity.WARNING,
+        assignmentId,
+        { teacherId: archived.teacherId, subjectId: archived.subjectId, sectionId: archived.sectionId },
+      );
+
       res.json({ message: "Archived" });
     } catch (err: any) {
       if (err.code === "P2025") {

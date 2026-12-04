@@ -372,6 +372,15 @@ router.get("/export/sf5/:sectionId", authenticateToken, async (req: AuthRequest,
 
     // Send file
     const filename = `SF5_${section.name.replace(/\s+/g, "_")}_${section.schoolYear}.xlsx`;
+    await createAuditLog(
+      AuditAction.CONFIG,
+      user,
+      `SF5 Export: ${section.name}`,
+      "Export",
+      `Exported SF5 for ${section.name} (${section.schoolYear})`,
+      (req.ip as string) || req.socket?.remoteAddress,
+      AuditSeverity.INFO,
+    );
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
 
@@ -532,6 +541,16 @@ router.get("/export/sf1/:sectionId", authenticateToken, async (req: AuthRequest,
 
     // === WRITE BUFFER ===
     const buffer = await workbook.xlsx.writeBuffer() as unknown as Buffer;
+
+    await createAuditLog(
+      AuditAction.CONFIG,
+      user,
+      `SF1 Export: ${section.name}`,
+      "Export",
+      `Exported SF1 for ${section.name} (${schoolYear}); ${sortedStudents.length} learner(s)`,
+      (req.ip as string) || req.socket?.remoteAddress,
+      AuditSeverity.INFO,
+    );
 
     res.setHeader("Content-Disposition", `attachment; filename="SF1_${section.name}_${schoolYear}.xlsx"`);
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
