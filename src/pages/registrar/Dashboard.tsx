@@ -395,7 +395,7 @@ export default function RegistrarDashboardPage() {
       label: "SECTIONS",
       value: stats.totalSections,
       icon: LayoutGrid,
-      color: "#10b981",
+      color: "#3b82f6",
       subtitle: "Across Grade 7 to Grade 10",
       chart: { kind: "bars" as const, items: sectionsByGrade },
     },
@@ -643,7 +643,7 @@ export default function RegistrarDashboardPage() {
               <p
                 className="text-6xl font-bold stat-number leading-none"
                 style={{
-                  color: gradePerformance.overallPassingRate === 100 ? "var(--color-emerald-500, #10b981)"
+                  color: gradePerformance.overallPassingRate === 100 ? "#10b981"
                     : gradePerformance.overallPassingRate >= 75 ? "var(--color-lime-500, #84cc16)"
                     : gradePerformance.overallPassingRate >= 50 ? "var(--color-amber-500, #f59e0b)"
                     : "var(--color-red-500, #ef4444)",

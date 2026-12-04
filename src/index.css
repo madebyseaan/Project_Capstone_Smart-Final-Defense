@@ -14,8 +14,6 @@
   --border: oklch(0.922 0 0 / 65%);
   --code-bg: #f1f5f9;
   --accent: oklch(0.97 0 0);
-  --accent-bg: rgba(16, 185, 129, 0.08);
-  --accent-border: rgba(16, 185, 129, 0.4);
   --social-bg: rgba(241, 245, 249, 0.8);
   
   /* Premium shadow system */
@@ -25,11 +23,6 @@
   --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.06), 0 4px 6px -2px rgba(0, 0, 0, 0.04);
   --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.06), 0 10px 10px -5px rgba(0, 0, 0, 0.03);
   --shadow-2xl: 0 25px 50px -12px rgba(0, 0, 0, 0.15);
-  --shadow-glow: 0 0 40px rgba(16, 185, 129, 0.15);
-  
-  /* Emerald accent shadows */
-  --shadow-emerald: 0 10px 30px -5px rgba(16, 185, 129, 0.25);
-  --shadow-emerald-sm: 0 4px 14px -3px rgba(16, 185, 129, 0.2);
 
   /* Ledger category tokens (sanctioned exception for class record ledger) */
   --ledger-ww: #4f46e5;
@@ -124,22 +117,6 @@
   --chart-5: oklch(0.55 0.2 200);
 
   --radius: 0.75rem;
-
-  --sidebar: oklch(0.99 0 0);
-
-  --sidebar-foreground: oklch(0.145 0 0);
-
-  --sidebar-primary: oklch(0.696 0.17 162.48);
-
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-
-  --sidebar-accent: oklch(0.97 0.01 165);
-
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-
-  --sidebar-border: oklch(0.935 0 0);
-
-  --sidebar-ring: oklch(0.696 0.17 162.48)
 }
 
 /* Reset and base styles */
@@ -611,14 +588,6 @@ code {
 
 @theme inline {
   --font-sans: 'DM Sans', sans-serif;
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
   --color-chart-3: var(--chart-3);
@@ -675,14 +644,6 @@ code {
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
 
   /* Custom palette for dark mode */
   --text: #94a3b8;
@@ -690,15 +651,12 @@ code {
   --bg: #0f172a;
   --code-bg: #1e293b;
   --accent: #34d399;
-  --accent-bg: rgba(52, 211, 153, 0.12);
-  --accent-border: rgba(52, 211, 153, 0.4);
   --social-bg: rgba(30, 41, 59, 0.8);
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.2);
   --shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.2);
   --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.25);
   --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.3);
   --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.35);
-  --shadow-emerald: 0 10px 30px -5px rgba(16, 185, 129, 0.35);
 
   /* Ledger category tokens — dark mode */
   --ledger-ww: #818cf8;

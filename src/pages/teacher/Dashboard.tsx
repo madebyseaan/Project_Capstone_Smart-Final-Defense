@@ -564,7 +564,7 @@ export default function TeacherDashboard() {
             label: "Handled Classes",
             value: data.stats.totalClasses,
             icon: BookOpen,
-            color: "#10b981",
+            color: "#3b82f6",
             desc: "Teaching assignments"
           },
           {
@@ -747,7 +747,7 @@ export default function TeacherDashboard() {
                       const percentage = !isOffTerm && classStat.totalStudents > 0
                         ? Math.round((classStat.gradedCount / classStat.totalStudents) * 100)
                         : 0;
-                      const barColorList = [colors.primary, '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4'];
+                      const barColorList = [colors.primary, '#3b82f6', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4'];
                       const barColor = barColorList[idx % barColorList.length];
                       return (
                         <div key={classStat.id} className={`p-6 rounded-3xl border transition-all ${isOffTerm ? 'bg-amber-50/50 border-amber-200' : 'bg-muted/40 border-border hover:border-border'}`}>
