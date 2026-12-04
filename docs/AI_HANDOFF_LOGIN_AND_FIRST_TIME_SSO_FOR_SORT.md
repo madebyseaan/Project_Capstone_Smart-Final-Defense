@@ -101,10 +101,11 @@ The refresh token is also set as an `httpOnly` cookie scoped to `/api/auth`; the
 | Status | When | Body |
 |---:|---|---|
 | 400 | Missing identifier/password | `{ "message": "Email and password are required" }` |
-| 401 | Invalid credentials | `{ "message": "Invalid username or password" }` — never reveals which field was wrong |
+| 401 | Invalid credentials | `{ "message": "Invalid employee ID or password. If you recently changed your password, use the new one. Contact the school administrator if you need help." }` — never reveals which field was wrong, whether the account exists, or whether it is closed |
 | 401 | Teacher authenticated locally but not in EnrollPro faculty | `{ "message": "Account is not enrolled in EnrollPro for the current school year" }` |
 | 401 | EnrollPro-authenticated teacher not a current faculty member | `{ "message": "Authenticated on EnrollPro but not a current faculty member. Contact your school administrator." }` |
 | 403 | Suspended/deactivated account | Plain status message + audit log |
+| 403 | Closed teacher account, password proven | `{ "code": "ACCOUNT_DEPARTED", "message": "...", "effectiveDate": "YYYY-MM-DD", "reason": "RESIGNED" }` + audit log; no tokens |
 | 403 | Teacher during school-year transition | `{ "code": "TRANSITION_LOCKED", "message": "..." }` |
 | 403 | Wrong portal for role | `{ "code": "WRONG_PORTAL", "role": "...", "message": "..." }` |
 | 429 | Too many failed attempts | `{ "message": "Too many login attempts. Please try again in 15 minutes." }` |
@@ -114,7 +115,7 @@ The refresh token is also set as an `httpOnly` cookie scoped to `/api/auth`; the
 
 - **Local-first.** Existing local accounts still work when EnrollPro is down. EnrollPro is consulted only when local authentication fails.
 - **Status is owned by the local system.** The live EnrollPro authentication path may update names, role, and password hash, but never `User.status`. Status changes come from the Sync/Prune engine or an admin.
-- **Generic credential errors.** “Invalid username or password” is used for all credential failures. Do not introduce enumeration via different messages.
+- **Generic credential errors.** A single neutral message (“Invalid employee ID or password…”) is used for all credential failures. Do not name a resignation based on an employee ID alone; `ACCOUNT_DEPARTED` is returned only after the password is verified. The message deliberately does not claim the account is inactive — account status is a separate fact.
 - **Status is checked on every request**, not only at login (`server/src/middleware/auth.ts:39-48`).
 - **The portal gate is authorization, not authentication.** It runs after credentials succeed, before tokens are issued.
 - **Audit every outcome** with IP, actor, action, severity, and result. Never log passwords, tokens, codes, or identity payloads (`server/src/routes/auth.ts:89-100`, `server/src/routes/auth.ts:324-332`).
