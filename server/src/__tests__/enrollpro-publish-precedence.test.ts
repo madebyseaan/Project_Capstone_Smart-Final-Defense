@@ -195,6 +195,56 @@ describe("buildStudentSubjectRows", () => {
       finalRating: null,
     });
   });
+
+  it("omits an archived subject that never had a grade row for the learner", () => {
+    const rows = buildStudentSubjectRows({
+      assignments: [archived],
+      grades: [],
+      studentId: STUDENT,
+    });
+
+    expect(rows).toHaveLength(0);
+  });
+
+  it("keeps an archived subject that has grade rows, even before finalization", () => {
+    // Presence is status-agnostic: a real subject awaiting finalization must
+    // still publish as NG so EnrollPro can gate EOSY on it.
+    const rows = buildStudentSubjectRows({
+      assignments: [archived],
+      grades: [],
+      studentId: STUDENT,
+      gradedAssignmentIds: new Set(["ca-old"]),
+    });
+
+    expect(finalizeSubjectRows(rows)).toHaveLength(1);
+    expect(finalizeSubjectRows(rows)[0]).toMatchObject({
+      status: "NG",
+      finalRating: null,
+    });
+  });
+
+  it("does not keep an archived subject on another learner's grades", () => {
+    const rows = buildStudentSubjectRows({
+      assignments: [archived],
+      grades: [
+        grade({ id: "other-t1", studentId: "student-2", classAssignmentId: "ca-old" }),
+      ],
+      studentId: STUDENT,
+    });
+
+    expect(rows).toHaveLength(0);
+  });
+
+  it("keeps an archived subject when an active successor exists", () => {
+    const rows = buildStudentSubjectRows({
+      assignments: [archived, active],
+      grades: [],
+      studentId: STUDENT,
+    });
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ teacher: "New Teacher" });
+  });
 });
 
 describe("findDuplicateActiveAssignments", () => {

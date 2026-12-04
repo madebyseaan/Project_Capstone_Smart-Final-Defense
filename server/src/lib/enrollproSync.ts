@@ -34,6 +34,7 @@ import bcrypt from 'bcryptjs';
 import { type GradeLevel, AuditAction, AuditSeverity, type Prisma } from '@prisma/client';
 import { broadcastSyncStatus } from './sseManager';
 import { syncAdvisoryWorkloadEntry } from './workload';
+import { resolveAdviserInheritance } from './adviserInheritance';
 import { snapshotForDb } from './studentSnapshot';
 import { createAuditLog } from './audit';
 import { isConfidentData, exceedsRatio, MAX_DEACTIVATION_RATIO } from './syncGuard';
@@ -428,6 +429,29 @@ export async function runEnrollProSync() {
     // 5. Upsert ALL sections into SMART
     const epSectionKeyToSmartSectionId = new Map<string, string>();
 
+    // Previous advisory state, so a hand-over can be recorded in the same write.
+    const existingSections = await prisma.section.findMany({
+      where: { schoolYear: schoolYearLabel },
+      select: {
+        id: true,
+        name: true,
+        gradeLevel: true,
+        adviserId: true,
+        adviserInheritedFromName: true,
+        adviserInheritedFromEmployeeId: true,
+        adviserInheritedAt: true,
+        adviser: {
+          select: {
+            employeeId: true,
+            user: { select: { firstName: true, lastName: true } },
+          },
+        },
+      },
+    });
+    const existingSectionByKey = new Map(
+      existingSections.map((row) => [`${row.name}:${row.gradeLevel}`, row]),
+    );
+
     for (const epSection of epSections) {
       try {
         const gradeLevelName: string = epSection.gradeLevel?.name ?? '';
@@ -450,6 +474,32 @@ export async function runEnrollProSync() {
         }
 
         const enrollproSectionId = Number(epSection.id);
+        const existingSection = existingSectionByKey.get(`${epSection.name}:${gradeLevel}`);
+        const inheritance = resolveAdviserInheritance({
+          previous: existingSection
+            ? {
+                adviserId: existingSection.adviserId,
+                adviserInheritedFromName: existingSection.adviserInheritedFromName,
+                adviserInheritedFromEmployeeId: existingSection.adviserInheritedFromEmployeeId,
+                adviserInheritedAt: existingSection.adviserInheritedAt,
+              }
+            : {
+                adviserId: null,
+                adviserInheritedFromName: null,
+                adviserInheritedFromEmployeeId: null,
+                adviserInheritedAt: null,
+              },
+          nextAdviserId: adviserId,
+          previousAdviser: existingSection?.adviser
+            ? {
+                employeeId: existingSection.adviser.employeeId,
+                firstName: existingSection.adviser.user.firstName,
+                lastName: existingSection.adviser.user.lastName,
+              }
+            : null,
+          now: new Date(),
+        });
+
         const section = await (prisma.section as any).upsert({
           where: {
             name_gradeLevel_schoolYear: {
@@ -460,6 +510,7 @@ export async function runEnrollProSync() {
           },
           update: {
             adviserId,
+            ...(inheritance ?? {}),
             program: normalizeProgramCode(epSection.programType),
             ...(Number.isInteger(enrollproSectionId) && enrollproSectionId > 0
               ? { enrollproSectionId }
@@ -477,13 +528,13 @@ export async function runEnrollProSync() {
           },
         });
 
-        if (adviserId) {
-          await syncAdvisoryWorkloadEntry({
-            teacherId: adviserId,
-            sectionId: section.id,
-            schoolYear: schoolYearLabel,
-          });
-        }
+        // Always reconcile: one advisory row per section, including the null case
+        // where EnrollPro cleared the adviser or still names a departed teacher.
+        await syncAdvisoryWorkloadEntry({
+          teacherId: adviserId,
+          sectionId: section.id,
+          schoolYear: schoolYearLabel,
+        });
 
         const key = `${epSection.name}:${gradeLevel}`;
         epSectionKeyToSmartSectionId.set(key, section.id);

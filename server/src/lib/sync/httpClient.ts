@@ -193,6 +193,61 @@ export async function httpGetRaw(
   return request(url, { method: 'GET', headers, timeoutMs, retries, reject404: true });
 }
 
+export interface RawTextResponse {
+  status: number;
+  headers: http.IncomingHttpHeaders;
+  /** Exact response text — required for HMAC verification. Never re-serialize. */
+  body: string;
+}
+
+/**
+ * GET that returns the raw status/headers/body text and never parses JSON.
+ *
+ * Used by the signed ATLAS schedule-event feed: the response signature covers
+ * the exact body bytes, so the shared `request()` helper cannot be used (it
+ * JSON-parses before returning). No automatic retries — the feed poller has
+ * its own interval and must not amplify a 5xx or a 401.
+ */
+export function httpGetRawText(
+  url: string,
+  headers?: Record<string, string>,
+  timeoutMs: number = DEFAULT_TIMEOUT_MS,
+): Promise<RawTextResponse> {
+  return new Promise((resolve, reject) => {
+    const parsed = new URL(url);
+    const lib = parsed.protocol === 'https:' ? https : http;
+
+    const req = (lib as any).request(
+      {
+        hostname: parsed.hostname,
+        port: parsed.port ? Number(parsed.port) : parsed.protocol === 'https:' ? 443 : 80,
+        path: parsed.pathname + parsed.search,
+        method: 'GET',
+        rejectUnauthorized: false, // Allow Tailscale .ts.net certs
+        headers: { ...(headers ?? {}) },
+      },
+      (res: any) => {
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk: string) => (body += chunk));
+        res.on('end', () => {
+          resolve({
+            status: res.statusCode ?? 0,
+            headers: (res.headers ?? {}) as http.IncomingHttpHeaders,
+            body,
+          });
+        });
+      },
+    );
+
+    req.on('error', (err: NodeJS.ErrnoException) => reject(err));
+    req.setTimeout(timeoutMs, () => {
+      req.destroy(new Error(`Timeout: ${url}`));
+    });
+    req.end();
+  });
+}
+
 /**
  * Generic POST request. Returns parsed JSON.
  */

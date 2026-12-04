@@ -40,6 +40,9 @@ export interface SubjectTermInput {
   componentOf?: string | null;
   displayOrder?: number | null;
   displayName?: string | null;
+  /** EnrollPro sync-grades classification flags (optional for other callers). */
+  isCore?: boolean;
+  isProgramCore?: boolean;
 }
 
 export interface SubjectFinalRow {
@@ -53,6 +56,9 @@ export interface SubjectFinalRow {
   remarks: string | null;
   status: "GRADED" | "PARTIAL" | "NG";
   displayName?: string | null;
+  /** EnrollPro sync-grades classification flags. */
+  isCore?: boolean;
+  isProgramCore?: boolean;
 }
 
 export interface PromotionDecision {
@@ -120,6 +126,10 @@ export function mergeRotationSubjects(inputs: SubjectTermInput[]): SubjectTermIn
       displayName: representative.rotationOutputLabel
         ? DEPED_AREA_NAMES[representative.rotationOutputLabel.toUpperCase()] ?? null
         : representative.displayName ?? null,
+      // A rotation group is one learning area: if any component is core or
+      // program-core, the merged row is too.
+      isCore: subs.some((sub) => sub.isCore === true),
+      isProgramCore: subs.some((sub) => sub.isProgramCore === true),
     });
   }
 
@@ -145,6 +155,8 @@ export function finalizeSubjectRows(inputs: SubjectTermInput[]): SubjectFinalRow
       remarks: finalRating !== null ? (finalRating >= PASSING_GRADE ? "Passed" : "Failed") : null,
       status,
       displayName: row.displayName,
+      isCore: row.isCore ?? false,
+      isProgramCore: row.isProgramCore ?? false,
     };
   });
 

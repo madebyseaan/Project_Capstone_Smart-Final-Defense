@@ -10,7 +10,11 @@
  *  - the active assignment supplies the subject identity and the teacher name;
  *  - per term, the active assignment's grade wins;
  *  - an archived assignment only fills a term the active record does not have;
- *  - among several archived candidates, the most recently finalized grade wins.
+ *  - among several archived candidates, the most recently finalized grade wins;
+ *  - a subject whose assignments are ALL archived and that has no grade row at
+ *    all for the learner is a stale offering and is not published. This is the
+ *    same rule SF9/SF10 use (`docs/GRADE_PIPELINE_RULES.md` §3), so EnrollPro
+ *    is never sent NG rows for subjects SMART itself hides.
  *
  * `finalizeSubjectRows` still runs afterwards for rotation merging and NG
  * status. This module never mutates a Grade row and never reads the database.
@@ -18,6 +22,7 @@
 
 import type { Term } from "@prisma/client";
 import { canonicalSubjectKey, type SubjectTermInput } from "./promotion";
+import { isCoreSubject, isProgramCoreSubject } from "./subjectClassificationRules";
 
 const TERM_KEYS = ["T1", "T2", "T3"] as const;
 
@@ -33,6 +38,10 @@ export interface PublishAssignment {
     rotationTermGroupId: string | null;
     rotationTermRank: number | null;
     rotationOutputLabel: string | null;
+    /** ATLAS classification; null on legacy rows (code fallback applies). */
+    isCoreCurriculum?: boolean | null;
+    /** ATLAS program scopes; [] = all programs. */
+    programCodes?: readonly string[] | null;
   };
 }
 
@@ -72,13 +81,29 @@ function byGradeRecency(a: PublishGrade, b: PublishGrade): number {
 /**
  * Build one subject row per canonical subject for a single learner.
  * Input order is irrelevant: the result is a pure function of the rows.
+ *
+ * `gradedAssignmentIds` carries every assignment with at least one grade row
+ * for this learner (any status). The integration route passes it from a
+ * status-agnostic query so a real subject with unfinalized grades still
+ * publishes as NG; callers that omit it fall back to the supplied `grades`.
  */
 export function buildStudentSubjectRows(params: {
   assignments: PublishAssignment[];
   grades: PublishGrade[];
   studentId: string;
+  gradedAssignmentIds?: ReadonlySet<string>;
+  /** Section program used for `isProgramCore` (defaults to REGULAR). */
+  sectionProgram?: string | null;
 }): PublishSubjectRow[] {
   const { assignments, grades, studentId } = params;
+
+  const gradedAssignmentIds =
+    params.gradedAssignmentIds ??
+    new Set(
+      grades
+        .filter((grade) => grade.studentId === studentId)
+        .map((grade) => grade.classAssignmentId),
+    );
 
   const groups = new Map<string, PublishAssignment[]>();
   for (const assignment of assignments) {
@@ -97,6 +122,13 @@ export function buildStudentSubjectRows(params: {
     const primary = sorted[0];
     const memberIds = new Set(group.map((assignment) => assignment.id));
 
+    // Stale offering: the subject is no longer active and this learner never
+    // had a single grade row for it. SF10 omits it, so the EnrollPro payload
+    // must omit it too — otherwise EnrollPro blocks EOSY on a phantom subject.
+    const hasActiveMember = group.some((assignment) => assignment.isActive);
+    const hasGradedMember = group.some((assignment) => gradedAssignmentIds.has(assignment.id));
+    if (!hasActiveMember && !hasGradedMember) continue;
+
     const studentGrades = grades.filter(
       (grade) => grade.studentId === studentId && memberIds.has(grade.classAssignmentId),
     );
@@ -112,6 +144,12 @@ export function buildStudentSubjectRows(params: {
       rotationTermGroupId: primary.subject.rotationTermGroupId,
       rotationTermRank: primary.subject.rotationTermRank,
       rotationOutputLabel: primary.subject.rotationOutputLabel,
+      // Classification is a property of the subject, not of one assignment.
+      // OR across the group so a handoff cannot change the flags.
+      isCore: group.some((assignment) => isCoreSubject(assignment.subject)),
+      isProgramCore: group.some((assignment) =>
+        isProgramCoreSubject(assignment.subject, params.sectionProgram),
+      ),
     };
 
     for (const term of TERM_KEYS) {

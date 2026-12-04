@@ -203,6 +203,21 @@ const handleSmartSectionSyncGrades = async (req: any, res: any) => {
       },
     });
 
+    // Status-agnostic presence: a subject this learner has ever had a grade row
+    // for is real, even if the row is not finalized yet (it publishes as NG).
+    // Archived assignments with no presence are stale offerings and are omitted,
+    // matching SF9/SF10 (GRADE_PIPELINE_RULES §3).
+    const gradePresence = await prisma.grade.findMany({
+      where: { classAssignment: { sectionId: section.id, schoolYear } },
+      select: { studentId: true, classAssignmentId: true },
+    });
+    const gradedAssignmentIdsByStudent = new Map<string, Set<string>>();
+    for (const row of gradePresence) {
+      const set = gradedAssignmentIdsByStudent.get(row.studentId) ?? new Set<string>();
+      set.add(row.classAssignmentId);
+      gradedAssignmentIdsByStudent.set(row.studentId, set);
+    }
+
     const { finalizeSubjectRows, evaluatePromotion, promotionStatusLabel } = await import('../lib/promotion');
     const { buildStudentSubjectRows } = await import('../lib/enrollproPublish');
 
@@ -223,6 +238,8 @@ const handleSmartSectionSyncGrades = async (req: any, res: any) => {
         rotationTermGroupId: ca.subject.rotationTermGroupId,
         rotationTermRank: ca.subject.rotationTermRank,
         rotationOutputLabel: ca.subject.rotationOutputLabel,
+        isCoreCurriculum: ca.subject.isCoreCurriculum,
+        programCodes: ca.subject.programCodes,
       },
     }));
 
@@ -245,6 +262,8 @@ const handleSmartSectionSyncGrades = async (req: any, res: any) => {
           assignments: publishAssignments,
           grades: publishGrades,
           studentId: enr.student.id,
+          gradedAssignmentIds: gradedAssignmentIdsByStudent.get(enr.student.id) ?? new Set(),
+          sectionProgram: section.program,
         }),
       );
       const decision = evaluatePromotion(section.gradeLevel, subjectRows);

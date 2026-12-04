@@ -32,6 +32,7 @@ Quarterly = computeTermGrade(Initial, school-year mode, transmutation table)
 
 - Advisory and Class Record show the active assignment; grades missing there are inherited from the most recent archived predecessor.
 - SF9/SF10 include archived assignments only when they still carry grades (no blank stale rows).
+- The EnrollPro `sync-grades` payload applies the same rule (`buildStudentSubjectRows`): a subject whose assignments are all archived and that has no grade row for the learner is omitted. An active subject with no grades still publishes as `NG`.
 - Teacher labels come from the assignment that holds the grades (active first), deduplicated for rotation groups.
 
 ## 4. Operational commands

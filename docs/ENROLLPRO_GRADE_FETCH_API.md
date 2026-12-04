@@ -127,21 +127,56 @@ This endpoint requires a service-level API key passed via the `x-enrollpro-api-k
   "T3": 90,
   "finalRating": 88,
   "remarks": "Passed",
-  "status": "GRADED"
+  "status": "GRADED",
+  "isCore": true,
+  "isProgramCore": false
 }
 ```
 
-| Field         | Type           | Description                                                             |
-|---------------|----------------|-------------------------------------------------------------------------|
-| `subjectCode` | string         | Subject code (e.g. `"ENG"`, `"MATH"`, `"SCI"`).                       |
-| `subjectName` | string         | Full subject name.                                                      |
-| `teacher`     | string         | Assigned teacher's full name.                                           |
-| `T1`          | number \| null | Quarter 1 grade (0–100). `null` if not finalized.                     |
-| `T2`          | number \| null | Quarter 2 grade.                                                       |
-| `T3`          | number \| null | Quarter 3 grade.                                                       |
-| `finalRating` | number \| null | Average of available terms (rounded to nearest integer).               |
-| `remarks`     | string \| null | `"Passed"` (≥75) or `"Failed"` (<75).                                |
-| `status`      | string         | `"GRADED"` (3 terms), `"PARTIAL"` (1–2 terms), `"NG"` (no grades).   |
+| Field           | Type           | Description                                                             |
+|-----------------|----------------|-------------------------------------------------------------------------|
+| `subjectCode`   | string         | Subject code (e.g. `"ENG"`, `"MATH"`, `"SCI"`).                       |
+| `subjectName`   | string         | Full subject name.                                                      |
+| `teacher`       | string         | Assigned teacher's full name.                                           |
+| `T1`            | number \| null | Quarter 1 grade (0–100). `null` if not finalized.                     |
+| `T2`            | number \| null | Quarter 2 grade.                                                       |
+| `T3`            | number \| null | Quarter 3 grade.                                                       |
+| `finalRating`   | number \| null | Average of available terms (rounded to nearest integer).               |
+| `remarks`       | string \| null | `"Passed"` (≥75) or `"Failed"` (<75).                                |
+| `status`        | string         | `"GRADED"` (3 terms), `"PARTIAL"` (1–2 terms), `"NG"` (no grades).   |
+| `isCore`        | boolean        | `true` for a DepEd JHS core learning area (FIL, ENG, MATH, SCI, AP, ESP, TLE, MAPEH). Independent of the section program. |
+| `isProgramCore` | boolean        | `true` when the subject is retention-critical for the section's SCP program. `false` for regular sections and unrelated electives. |
+
+### Subject classification flags
+
+`isCore` and `isProgramCore` are emitted on **every** `subjectGrades[]` row —
+`GRADED`, `PARTIAL`, and `NG` — so EnrollPro can classify a subject before a
+final rating exists. The fields are additive and optional on the EnrollPro side.
+
+**`isCore`** follows ATLAS `isCoreCurriculum` when the subject has been
+classified. Legacy rows (`isCoreCurriculum = null`) fall back to the documented
+DepEd JHS list above. Homeroom Guidance, Developmental Reading, SPA/SPS
+specializations, and STE specialized subjects are not core.
+
+**`isProgramCore`** is resolved from the section's `program`:
+
+| Section program | Program-core subjects |
+|---|---|
+| `REGULAR` | none — always `false` |
+| `STE` | STE-scoped subjects + Science, Mathematics, English |
+| `SPA` | SPA-scoped subjects (e.g. `SPA_SPEC`) |
+| `SPS` | SPS-scoped subjects (e.g. `SPS_SPEC`) |
+| other non-regular SCP | program-scoped subjects + Science, Mathematics |
+
+ATLAS `programCodes` is authoritative. A **non-empty** list is an explicit
+allow-list and overrides the program rules above. `[]` means "available to all
+programs", not "program-core". Legacy `SPA_*`, `SPS_*`, and `STE_*` codes use
+the prefix fallback that SMART already uses; other programs are never inferred
+from a code prefix. `SPFL_*` / `SPJ_*` / `SPR_*` specialization subjects
+remain `false` until ATLAS declares their `programCodes`.
+
+This endpoint does not emit a `learningAreas[]` array today, so there is no
+second representation to mirror the flags onto.
 
 ---
 
@@ -220,8 +255,10 @@ Applies at both subject and student level.
 
 - Only `FINALIZED` grades. `DRAFT` grades are invisible to this endpoint.
 - Homeroom Guidance subjects (code starts with `"HG"`) are excluded.
+- Archived assignments are included only when this learner has a grade row on them. A subject whose assignments are all archived and that has no grade row for the learner is omitted (same rule as SF9/SF10), so EnrollPro is never sent `NG` rows for subjects SMART hides. An active subject with no grades still appears with `status: "NG"`.
 - Duplicate subjects (same code + name across multiple teachers) are merged into a single row.
 - `program` is included from the local section record (originally synced from EnrollPro).
+- Every subject row includes `isCore` and `isProgramCore`; see **Subject classification flags** above for the exact rules.
 
 ### What Does NOT Get Returned
 
@@ -294,7 +331,9 @@ curl -X POST \
           "T3": 90,
           "finalRating": 88,
           "remarks": "Passed",
-          "status": "GRADED"
+          "status": "GRADED",
+          "isCore": true,
+          "isProgramCore": false
         },
         {
           "subjectCode": "MATH",
@@ -305,7 +344,9 @@ curl -X POST \
           "T3": 74,
           "finalRating": 72,
           "remarks": "Failed",
-          "status": "GRADED"
+          "status": "GRADED",
+          "isCore": true,
+          "isProgramCore": false
         }
       ],
       "generalAverage": 80,
