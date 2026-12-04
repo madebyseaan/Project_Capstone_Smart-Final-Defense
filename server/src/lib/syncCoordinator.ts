@@ -109,6 +109,20 @@ export interface UnifiedSyncResult {
   branding: boolean;
   aims?: AimsSyncResult | null;
   error?: string;
+  /** One dependency was offline; the cycle ran the healthy subset only. */
+  partial?: boolean;
+  partialReason?: string | null;
+}
+
+/**
+ * Human-readable reason for a partial cycle, or null when both dependencies
+ * are online. Kept pure so the dashboards/tests can rely on one definition.
+ */
+export function syncPartialReason(epOffline: boolean, atlasOffline: boolean): string | null {
+  if (epOffline && atlasOffline) return "EnrollPro and ATLAS offline";
+  if (epOffline) return "EnrollPro offline";
+  if (atlasOffline) return "ATLAS offline";
+  return null;
 }
 
 export interface DependencyHealth {
@@ -195,6 +209,8 @@ export async function runUnifiedSync(options?: {
   const epOffline = !dependencySnapshot.enrollpro.online;
   const atlasOffline = !dependencySnapshot.atlas.online;
   const bothOffline = epOffline && atlasOffline;
+  const partialReason = syncPartialReason(epOffline, atlasOffline);
+  const partial = partialReason !== null;
 
   // Both offline → skip entire cycle (critical failure)
   if (bothOffline) {
@@ -496,6 +512,8 @@ export async function runUnifiedSync(options?: {
     transferees: transfereeResult,
     branding: brandingSynced,
     aims: aimsResult,
+    partial,
+    partialReason,
     ...(error ? { error } : {}),
   };
 
@@ -513,6 +531,8 @@ export async function runUnifiedSync(options?: {
     timestamp: lastFullSyncAt.toISOString(),
     durationMs,
     dependencies: dependencySnapshot,
+    partial,
+    partialReason,
     ...(options?.metadata ? { metadata: options.metadata } : {}),
     ...(error ? { error } : {}),
     result: {
@@ -544,12 +564,16 @@ export async function runUnifiedSync(options?: {
     startedAt,
     completedAt: lastFullSyncAt,
     result: lastSyncResult,
-    metadata: buildSyncHistoryMetadata({
-      optionsMetadata: options?.metadata,
-      cycle: syncCycleCount,
-      dependencySnapshot,
-      atlas: atlasResult,
-    }),
+    metadata: {
+      ...buildSyncHistoryMetadata({
+        optionsMetadata: options?.metadata,
+        cycle: syncCycleCount,
+        dependencySnapshot,
+        atlas: atlasResult,
+      }),
+      partial,
+      partialReason,
+    },
   });
 
   return lastSyncResult;

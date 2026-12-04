@@ -278,6 +278,8 @@ export default function (router: Router) {
           syncStatus,
           lastSyncAt,
           minutesSinceLastSync,
+          partial: syncState.lastResult?.partial ?? false,
+          partialReason: syncState.lastResult?.partialReason ?? null,
           integrationsChecked,
         },
         attention: {

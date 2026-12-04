@@ -1060,6 +1060,8 @@ export interface RegistrarDashboard {
     minutesSinceLastSync: number | null;
     isStale: boolean;
     status: "fresh" | "stale" | "never";
+    partial?: boolean;
+    partialReason?: string | null;
   };
   dataCompleteness: {
     missingBirthDate: number;
@@ -2375,6 +2377,8 @@ export interface AdminDashboard {
     syncStatus?: "fresh" | "stale" | "never";
     lastSyncAt?: string | null;
     minutesSinceLastSync?: number | null;
+    partial?: boolean;
+    partialReason?: string | null;
     integrationsChecked?: boolean;
   };
   attention?: {

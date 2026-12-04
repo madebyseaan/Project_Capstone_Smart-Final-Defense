@@ -472,11 +472,16 @@ export default function AdminDashboard() {
             </div>
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                <RefreshCw className={`w-3.5 h-3.5 ${systemStatus.syncStatus === "fresh" ? "text-emerald-500" : "text-amber-500"}`} />
+                <RefreshCw className={`w-3.5 h-3.5 ${!systemStatus.partial && systemStatus.syncStatus === "fresh" ? "text-emerald-500" : "text-amber-500"}`} />
                 Last sync
               </span>
-              <span className={`text-xs font-semibold ${systemStatus.syncStatus === "fresh" ? "text-emerald-600" : "text-amber-600"}`}>
-                {relativeMinutes(systemStatus.minutesSinceLastSync)}
+              <span
+                className={`text-xs font-semibold ${!systemStatus.partial && systemStatus.syncStatus === "fresh" ? "text-emerald-600" : "text-amber-600"}`}
+                title={systemStatus.partial ? (systemStatus.partialReason ?? "A dependency is offline") : undefined}
+              >
+                {systemStatus.partial
+                  ? `Partial — ${systemStatus.partialReason ?? "dependency offline"}`
+                  : relativeMinutes(systemStatus.minutesSinceLastSync)}
               </span>
             </div>
             <div className="flex items-center justify-between">

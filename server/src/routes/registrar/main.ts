@@ -476,6 +476,8 @@ router.get("/dashboard", authenticateToken, async (req: AuthRequest, res: Respon
       sync: {
         running: syncStatus.running,
         ...syncFreshness,
+        partial: syncStatus.lastResult?.partial ?? false,
+        partialReason: syncStatus.lastResult?.partialReason ?? null,
       },
       dataCompleteness: {
         missingBirthDate,
