@@ -1,7 +1,7 @@
 import { Router, Request, Response } from "express";
 import { AuditAction, AuditSeverity, Term } from "@prisma/client";
 import type { SystemSettings as SystemSettingsModel } from "@prisma/client";
-import { authenticateToken, AuthRequest } from "../../middleware/auth";
+import { authenticateToken, authenticateSseToken, AuthRequest } from "../../middleware/auth";
 import path from "path";
 import fs from "fs";
 import { spawn } from "child_process";
@@ -1255,7 +1255,7 @@ export default function (router: Router) {
     }
   });
 
-  router.get("/settings/stream", authenticateToken, (req: AuthRequest, res: Response): void => {
+  router.get("/settings/stream", authenticateSseToken, (req: AuthRequest, res: Response): void => {
     res.setHeader("Content-Type", "text/event-stream");
     res.setHeader("Cache-Control", "no-cache");
     res.setHeader("Connection", "keep-alive");

@@ -148,6 +148,13 @@ describe("GET /admin/logs validation", () => {
     expect(res.status).toBe(400);
   });
 
+  it("rejects a query-param token on a non-stream route", async () => {
+    const res = await request(app).get(
+      `/admin/logs?token=${encodeURIComponent(token)}`
+    );
+    expect(res.status).toBe(401);
+  });
+
   it("clamps an oversized limit to 200", async () => {
     const res = await request(app).get("/admin/logs?limit=9999").set(auth());
     expect(res.status).toBe(200);

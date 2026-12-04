@@ -10,7 +10,7 @@
 import { Router, Response } from 'express';
 import { prisma } from '../lib/prisma';
 import { logger } from '../lib/logger';
-import { authenticateToken, AuthRequest, authorizeRoles } from '../middleware/auth';
+import { authenticateToken, authenticateSseToken, AuthRequest, authorizeRoles } from '../middleware/auth';
 import {
   getEnrollProTeachers,
   getEnrollProSections,
@@ -55,7 +55,7 @@ const router = Router();
  * Real-time SSE stream for sync status updates.
  * Frontend listens here to auto-refresh data when background sync finishes.
  */
-router.get('/sync/stream', authenticateToken, (req: AuthRequest, res: Response): void => {
+router.get('/sync/stream', authenticateSseToken, (req: AuthRequest, res: Response): void => {
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');

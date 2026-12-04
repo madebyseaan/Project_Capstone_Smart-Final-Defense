@@ -1,6 +1,6 @@
 import { Router, Response } from "express";
 import { AuditSeverity } from "@prisma/client";
-import { authenticateToken, AuthRequest } from "../../middleware/auth";
+import { authenticateToken, authenticateSseToken, AuthRequest } from "../../middleware/auth";
 import { prisma } from "../../lib/prisma";
 import { addSseClient, removeSseClient } from "../../lib/sseManager";
 import { logger } from "../../lib/logger";
@@ -221,7 +221,7 @@ export default function (router: Router) {
   });
 
   // Real-time SSE stream for audit logs
-  router.get("/logs/stream", authenticateToken, requireAdmin, (req: AuthRequest, res: Response): void => {
+  router.get("/logs/stream", authenticateSseToken, requireAdmin, (req: AuthRequest, res: Response): void => {
     res.setHeader("Content-Type", "text/event-stream");
     res.setHeader("Cache-Control", "no-cache");
     res.setHeader("Connection", "keep-alive");
