@@ -125,7 +125,11 @@ export default function (router: Router) {
     try {
       const [actorGroups, gradeGroups, criticalGroups, targetTypeGroups] = await Promise.all([
         prisma.auditLog.groupBy({
-          by: ["userId", "userName", "userRole"],
+          // One actor = one user. Grouping by name/role as well split the same
+          // person whenever a stored name differed (e.g. "Jose Rizal" vs
+          // "ADMIN"), which produced duplicate staff rows and duplicate React
+          // keys. Names are resolved from User below.
+          by: ["userId"],
           where: { userId: { not: null } },
           _count: true,
           _max: { createdAt: true },
@@ -158,6 +162,22 @@ export default function (router: Router) {
         },
       });
       const userMap = new Map(users.map((user) => [user.id, user]));
+
+      // Deleted/pruned users keep their audit history but no User row. Use the
+      // latest stored identity for the staff list so they do not disappear.
+      const missingUserIds = userIds.filter((id) => !userMap.has(id));
+      const fallbackRows = missingUserIds.length
+        ? await prisma.auditLog.findMany({
+            where: { userId: { in: missingUserIds } },
+            orderBy: { createdAt: "desc" },
+            distinct: ["userId"],
+            select: { userId: true, userName: true, userRole: true },
+          })
+        : [];
+      const fallbackMap = new Map(
+        fallbackRows.map((row) => [row.userId as string, row]),
+      );
+
       const gradeMap = new Map(gradeGroups.map((group) => [group.userId, group._count]));
       const criticalMap = new Map(criticalGroups.map((group) => [group.userId, group._count]));
 
@@ -165,18 +185,20 @@ export default function (router: Router) {
 
       const actors = actorGroups
         .map((group) => {
-          const user = group.userId ? userMap.get(group.userId) : undefined;
+          const userId = group.userId as string;
+          const user = userMap.get(userId);
+          const fallback = fallbackMap.get(userId);
           const fullName = user
             ? `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim()
             : "";
           return {
-            userId: group.userId as string,
-            name: fullName || group.userName,
-            role: user?.role ?? group.userRole,
+            userId,
+            name: fullName || fallback?.userName || "Unknown user",
+            role: user?.role ?? fallback?.userRole ?? "UNKNOWN",
             employeeId: user?.username ?? null,
             total: group._count,
-            gradeChanges: gradeMap.get(group.userId as string) ?? 0,
-            critical: criticalMap.get(group.userId as string) ?? 0,
+            gradeChanges: gradeMap.get(userId) ?? 0,
+            critical: criticalMap.get(userId) ?? 0,
             lastActiveAt: group._max.createdAt,
           };
         })
