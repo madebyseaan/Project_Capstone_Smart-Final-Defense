@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, useRef, type ReactNode } from "react";
 import axios from "axios";
+import { getPortalToken } from "@/lib/api";
 
 const SETTINGS_URL = "/api/admin/settings/public";
 
@@ -313,6 +314,12 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
 
     function connect() {
       if (cancelled) return;
+      // Do not open an unauthenticated stream on the login page. The session
+      // cookie authenticates the request; the token here is only a guard.
+      if (!getPortalToken()) {
+        reconnectTimeout = setTimeout(connect, backoffMs);
+        return;
+      }
       const url = '/api/admin/settings/stream';
       es = new EventSource(url);
 
