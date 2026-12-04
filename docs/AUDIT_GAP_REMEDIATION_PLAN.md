@@ -1,6 +1,6 @@
 # Audit Gap Remediation Plan — G1–G4
 
-**Status:** planning only. No code or database changes have been made.
+**Status:** implemented and verified 2026-12-05. See `docs/AUDIT_REMEDIATION_PROGRESS.md` §“Gap closure” for evidence.
 **Baseline:** `main` @ `5b83dc9`, clean working tree, 2026-12-05.
 **Scope:** the four owner-accepted gaps in `docs/AUDIT_REMEDIATION_PROGRESS.md` §“Accepted gaps at merge”.
 **Rule for this plan:** no guesses. Every change below is tied to a verified file, a live query, or a documented framework behavior. Each phase has a rollback and a gate.
@@ -606,6 +606,8 @@ Expected: 3/3. Inspect the network log for `/stream?token=`; there must be none.
 ---
 
 ## 8. Open decisions (owner input)
+
+> **Resolved:** D1–D7 were approved as recommended and implemented. D1 = `VIEW`/`EXPORT` enum; D2 = 5-minute view throttle; D3 = `WARNING` export; D4 = exclude audit views only; D5 = backup + scratch restore approved; D6 = keep the SSE query fallback for one release; D7 = treat direct peers as untrusted (no additional proxy found). See the closure section in `docs/AUDIT_REMEDIATION_PROGRESS.md`.
 
 | ID | Decision | Recommended | Impact if different |
 |---|---|---|---|
