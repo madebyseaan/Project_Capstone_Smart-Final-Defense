@@ -48,7 +48,10 @@ import {
 import type { AuditFilters } from "./components/AuditFilterBar";
 import { AuditStaffActivity } from "./components/AuditStaffActivity";
 
-const GRADE_TARGET_TYPES = new Set(["Grade", "Grades"]);
+// Only real grade-data writes use targetType "Grades". "Grade" is used by
+// term finalization, EOSY and the daily Grade Completeness report, which must
+// not inflate the live grade-change counter.
+const GRADE_MUTATION_TARGET_TYPES = new Set(["Grades"]);
 const NON_GRADE_MUTATION_PREFIXES = [
   "E-Class-Record Export",
   "AIMS Course Link",
@@ -56,7 +59,7 @@ const NON_GRADE_MUTATION_PREFIXES = [
 ];
 
 function isGradeMutation(log: AdminAuditLog): boolean {
-  if (!GRADE_TARGET_TYPES.has(log.targetType ?? "")) return false;
+  if (!GRADE_MUTATION_TARGET_TYPES.has(log.targetType ?? "")) return false;
   return !NON_GRADE_MUTATION_PREFIXES.some((prefix) => (log.target ?? "").startsWith(prefix));
 }
 
