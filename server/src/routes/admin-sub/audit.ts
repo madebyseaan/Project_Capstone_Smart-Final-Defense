@@ -1,5 +1,5 @@
 import { Router, Response } from "express";
-import { AuditSeverity } from "@prisma/client";
+import { AuditAction, AuditSeverity } from "@prisma/client";
 import { authenticateToken, authenticateSseToken, AuthRequest } from "../../middleware/auth";
 import { prisma } from "../../lib/prisma";
 import { addSseClient, removeSseClient } from "../../lib/sseManager";
@@ -9,6 +9,10 @@ import { validate } from "../../middleware/validate";
 import { auditLogQuerySchema } from "../../schemas/audit";
 import { buildAuditLogWhere, GRADE_MUTATION_WHERE } from "../../lib/auditQuery";
 import { escapeCsvCell } from "../../lib/auditCsv";
+import { createAuditLog } from "../../lib/audit";
+import { shouldLogCondition } from "../../lib/auditThrottle";
+
+const AUDIT_VIEW_THROTTLE_MS = 5 * 60 * 1000;
 
 export default function (router: Router) {
   // Get audit logs with filtering
@@ -62,7 +66,7 @@ export default function (router: Router) {
         }),
       ]);
 
-      res.json({
+      const payload = {
         logs: logs.map((log) => ({
           id: log.id,
           action: log.action.toLowerCase(),
@@ -113,7 +117,29 @@ export default function (router: Router) {
           gradeChanges: gradeChangeCount,
           activeStaff: activeStaffGroups.length,
         },
-      });
+      };
+
+      const page = Math.floor(offset / limit) + 1;
+      if (
+        req.user &&
+        shouldLogCondition(`audit-view:${req.user.id}`, AUDIT_VIEW_THROTTLE_MS)
+      ) {
+        await createAuditLog(
+          AuditAction.VIEW,
+          req.user,
+          "Audit Log",
+          "AuditLog",
+          `Viewed audit logs (page ${page}, ${limit} events per page)`,
+          req.ip,
+          AuditSeverity.INFO,
+          undefined,
+          { page, limit },
+          "success",
+          { broadcast: false }
+        );
+      }
+
+      res.json(payload);
     } catch (error) {
       logger.error("Error fetching audit logs:", error);
       res.status(500).json({ message: "Failed to fetch audit logs" });
@@ -272,6 +298,24 @@ export default function (router: Router) {
       res.setHeader("Content-Disposition", `attachment; filename="audit-logs-${Date.now()}.csv"`);
       res.setHeader("X-Audit-Export-Count", String(rows.length));
       if (truncated) res.setHeader("X-Audit-Export-Truncated", "true");
+
+      // Record the egress before the file leaves the server. The export query
+      // already ran, so this row is not inside its own CSV.
+      if (req.user) {
+        await createAuditLog(
+          AuditAction.EXPORT,
+          req.user,
+          "Audit Log Export",
+          "AuditLog",
+          `Exported ${rows.length} audit event(s) to CSV${truncated ? " (truncated to 5,000)" : ""}`,
+          req.ip,
+          AuditSeverity.WARNING,
+          undefined,
+          { exported: rows.length, truncated },
+          "success"
+        );
+      }
+
       res.send(`\uFEFF${csv}`);
     } catch (error) {
       logger.error("Error exporting audit logs:", error);

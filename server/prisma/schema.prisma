@@ -866,6 +866,8 @@ enum AuditAction {
   LOGIN
   LOGOUT
   CONFIG
+  VIEW
+  EXPORT
 }
 
 enum AuditSeverity {

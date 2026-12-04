@@ -1,10 +1,18 @@
 import { AuditAction, AuditSeverity, Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { broadcastLog } from "./sseManager";
-import { getAuditContext } from "./requestContext";
+import { getAuditContext, normalizeIp } from "./requestContext";
 import { logger } from "./logger";
 
 export type AuditOutcome = "success" | "failure";
+
+export interface AuditLogOptions {
+  /**
+   * Default true. Set false for meta events (for example an audit-log view)
+   * that must be recorded without racing an in-flight list fetch.
+   */
+  broadcast?: boolean;
+}
 
 export async function createAuditLog(
   action: AuditAction,
@@ -24,7 +32,8 @@ export async function createAuditLog(
   severity: AuditSeverity = AuditSeverity.INFO,
   targetId?: string,
   metadata?: object,
-  outcome: AuditOutcome = "success"
+  outcome: AuditOutcome = "success",
+  options?: AuditLogOptions
 ) {
   // Request-scoped context (IP / device / network / route) captured by
   // auditContextMiddleware. Existing call sites get this for free.
@@ -39,6 +48,10 @@ export async function createAuditLog(
   const composedName = `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim();
   const suppliedName = typeof user.name === "string" ? user.name.trim() : "";
   const displayName = composedName || suppliedName || user.role;
+  // Some direct-IPv4 connections report req.ip as ::ffff:a.b.c.d. Normalize
+  // here so every audit row stores the same readable address as its network
+  // classification, regardless of whether the caller passed req.ip explicitly.
+  const resolvedIp = ipAddress || ctx?.ip;
   const data = {
     action,
     userId,
@@ -48,7 +61,7 @@ export async function createAuditLog(
     targetType,
     targetId,
     details,
-    ipAddress: ipAddress || ctx?.ip,
+    ipAddress: resolvedIp ? normalizeIp(resolvedIp) : undefined,
     severity,
     metadata: metadata || undefined,
     userAgent: ctx?.userAgent ?? undefined,
@@ -86,39 +99,42 @@ export async function createAuditLog(
     return;
   }
 
-  // Push to all connected SSE admin clients
-  try {
-    broadcastLog({
-      id: log.id,
-      action: log.action.toLowerCase(),
-      user: log.userName,
-      userRole: log.userRole,
-      userId: log.userId,
-      username,
-      target: log.target,
-      targetType: log.targetType,
-      details: log.details,
-      ipAddress: log.ipAddress,
-      browser: log.browser,
-      os: log.os,
-      deviceType: log.deviceType,
-      network: log.network,
-      outcome: log.outcome,
-      requestPath: log.requestPath,
-      severity: log.severity.toLowerCase(),
-      timestamp: log.createdAt.toLocaleTimeString("en-US", {
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: true,
-      }),
-      date: log.createdAt.toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      }),
-      createdAt: log.createdAt,
-    });
-  } catch (error) {
-    logger.error("[audit] Failed to broadcast audit log:", error);
+  // Push to all connected SSE admin clients. Meta events (audit views) are
+  // written silently so they cannot race an in-flight list fetch.
+  if (options?.broadcast !== false) {
+    try {
+      broadcastLog({
+        id: log.id,
+        action: log.action.toLowerCase(),
+        user: log.userName,
+        userRole: log.userRole,
+        userId: log.userId,
+        username,
+        target: log.target,
+        targetType: log.targetType,
+        details: log.details,
+        ipAddress: log.ipAddress,
+        browser: log.browser,
+        os: log.os,
+        deviceType: log.deviceType,
+        network: log.network,
+        outcome: log.outcome,
+        requestPath: log.requestPath,
+        severity: log.severity.toLowerCase(),
+        timestamp: log.createdAt.toLocaleTimeString("en-US", {
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: true,
+        }),
+        date: log.createdAt.toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+        }),
+        createdAt: log.createdAt,
+      });
+    } catch (error) {
+      logger.error("[audit] Failed to broadcast audit log:", error);
+    }
   }
 }

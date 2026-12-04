@@ -100,6 +100,7 @@ const BASE_CATEGORY_FILTERS: Record<
       contains("label"),
       contains("logo"),
       contains("color scheme"),
+      contains("audit"),
       contains("dev"),
     ],
   },

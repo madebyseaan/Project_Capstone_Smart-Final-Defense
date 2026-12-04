@@ -15,7 +15,7 @@ const uppercase = (value: unknown): unknown =>
 
 const actionSchema = z.preprocess(
   uppercase,
-  z.enum(["CREATE", "UPDATE", "DELETE", "LOGIN", "LOGOUT", "CONFIG", "ALL"]).optional(),
+  z.enum(["CREATE", "UPDATE", "DELETE", "LOGIN", "LOGOUT", "CONFIG", "VIEW", "EXPORT", "ALL"]).optional(),
 );
 
 const severitySchema = z.preprocess(
