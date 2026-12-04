@@ -26,6 +26,8 @@ function actorFrom(req: AuthRequest): ReviewActor {
   return {
     id: req.user!.id,
     username: req.user!.username,
+    firstName: req.user!.firstName,
+    lastName: req.user!.lastName,
     role: req.user!.role,
   };
 }

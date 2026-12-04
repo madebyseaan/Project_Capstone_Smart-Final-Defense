@@ -61,7 +61,10 @@ export default function registerDeparture(router: Router): void {
         : [];
 
       try {
-        const actorName = req.user?.username ?? "Admin";
+        const actorName =
+          [req.user?.firstName, req.user?.lastName].filter(Boolean).join(" ") ||
+          req.user?.username ||
+          "Admin";
         const result = await recordDeparture({
           teacherId: req.params.id as string,
           effectiveDate,
@@ -87,7 +90,10 @@ export default function registerDeparture(router: Router): void {
     authorizeRoles("ADMIN"),
     async (req: AuthRequest, res: Response): Promise<void> => {
       try {
-        const actorName = req.user?.username ?? "Admin";
+        const actorName =
+          [req.user?.firstName, req.user?.lastName].filter(Boolean).join(" ") ||
+          req.user?.username ||
+          "Admin";
         await cancelDeparture(req.params.id as string, { id: req.user?.id as string, name: actorName });
         res.json({ ok: true });
       } catch (error: any) {

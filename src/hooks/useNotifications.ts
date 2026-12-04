@@ -86,7 +86,7 @@ export function useNotifications({
   // ── Admin: pending grade edit requests (ADMIN-only, DB-only) ───────────────
   const editRequestsQuery = useQuery({
     queryKey: ["notifications", "admin-edit-requests", userId],
-    queryFn: async () => (await gradesApi.getAdminEditRequests("PENDING")).data.requests,
+    queryFn: async () => (await gradesApi.getAdminEditRequests("PENDING")).data.requests ?? [],
     enabled: enabled && portal === "admin",
     retry: 0,
     staleTime: POLL_MS,

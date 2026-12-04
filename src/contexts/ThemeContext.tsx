@@ -314,12 +314,13 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
 
     function connect() {
       if (cancelled) return;
-      const streamToken = getPortalToken();
-      if (!streamToken) {
+      // Do not open an unauthenticated stream on the login page. The session
+      // cookie authenticates the request; the token here is only a guard.
+      if (!getPortalToken()) {
         reconnectTimeout = setTimeout(connect, backoffMs);
         return;
       }
-      const url = `/api/admin/settings/stream?token=${encodeURIComponent(streamToken)}`;
+      const url = '/api/admin/settings/stream';
       es = new EventSource(url);
 
       es.onmessage = (event) => {

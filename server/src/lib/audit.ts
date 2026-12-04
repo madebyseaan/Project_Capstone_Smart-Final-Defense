@@ -13,6 +13,8 @@ export async function createAuditLog(
     username?: string | null;
     firstName?: string | null;
     lastName?: string | null;
+    /** Display name for lib callers that only carry `{ id, name, role }`. */
+    name?: string | null;
     role: string;
   },
   target: string,
@@ -31,10 +33,16 @@ export async function createAuditLog(
   const userId = user.id && user.id !== "unknown" ? user.id : undefined;
   // Employee ID — req.user carries username; constructed user objects may not.
   const username = (user as { username?: string | null }).username ?? null;
+  // Prefer the structured first/last name. Some lib callers only pass a
+  // display `name`; never fall straight from a missing name to the role, or
+  // every lib/service action is recorded as "ADMIN"/"REGISTRAR".
+  const composedName = `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim();
+  const suppliedName = typeof user.name === "string" ? user.name.trim() : "";
+  const displayName = composedName || suppliedName || user.role;
   const data = {
     action,
     userId,
-    userName: `${user.firstName || ""} ${user.lastName || ""}`.trim() || user.role,
+    userName: displayName,
     userRole: user.role,
     target,
     targetType,

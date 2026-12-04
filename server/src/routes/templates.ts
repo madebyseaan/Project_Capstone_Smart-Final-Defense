@@ -245,8 +245,9 @@ function buildAuditUser(req: AuthRequest) {
 
   return {
     id: req.user.id,
-    firstName: req.user.username,
-    lastName: '',
+    username: req.user.username,
+    firstName: req.user.firstName,
+    lastName: req.user.lastName,
     role: req.user.role
   };
 }

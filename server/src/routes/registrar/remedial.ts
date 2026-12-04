@@ -231,7 +231,7 @@ router.post("/remedial/sync-from-enrollpro", authenticateToken, validate(remedia
 
     const result = await syncBackSubjectsFromEnrollPro(
       effectiveSY,
-      { id: user.id, name: user.username, role: user.role },
+      { id: user.id, name: [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username, role: user.role },
     );
 
     res.json({
@@ -255,7 +255,7 @@ router.post("/remedial/reconcile", authenticateToken, validate(remedialSyncSchem
     const { schoolYear } = req.body as { schoolYear?: string };
     const result = await reconcileRemedialRows({
       schoolYear,
-      actor: { id: user.id, name: user.username, role: user.role },
+      actor: { id: user.id, name: [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username, role: user.role },
     });
     res.json({
       message: `Reconciled: ${result.rowsDeleted} orphaned remedial row(s) removed, ${result.needsAttention.length} enrollment(s) need attention`,
@@ -331,7 +331,7 @@ router.post("/remedial/:enrollmentId/complete", authenticateToken, validate(reme
 
     const result = await completeRemedial(
       enrollmentId,
-      { id: user.id, name: user.username, role: user.role },
+      { id: user.id, name: [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username, role: user.role },
       { retentionOverride, conductedFrom, conductedTo }
     );
 

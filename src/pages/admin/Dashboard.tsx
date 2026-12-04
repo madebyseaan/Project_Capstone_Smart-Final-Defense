@@ -67,6 +67,37 @@ const getActionIcon = (action: AdminAuditLog["action"]) => {
   }
 };
 
+/**
+ * Past-tense labels for the Recent Activity line. Do not append "d" to the
+ * raw action ("login" -> "logind"). Auth rows also strip the redundant
+ * "Login:" prefix from the target so the line reads "Signed in <id>".
+ */
+const ACTION_PAST_TENSE: Record<AdminAuditLog["action"], string> = {
+  create: "Created",
+  update: "Updated",
+  delete: "Deleted",
+  login: "Signed in",
+  logout: "Signed out",
+  config: "Configured",
+};
+
+const AUTH_TARGET_PREFIX = /^Login(?: attempt)?:\s*/i;
+
+function getActionLabel(log: AdminAuditLog): string {
+  if (log.action === "login") {
+    return log.outcome === "failure" ? "Failed sign-in" : "Signed in";
+  }
+  if (log.action === "logout") return "Signed out";
+  return ACTION_PAST_TENSE[log.action] ?? log.action;
+}
+
+function getActionTarget(log: AdminAuditLog): string {
+  if (log.action === "login" || log.action === "logout") {
+    return log.target.replace(AUTH_TARGET_PREFIX, "");
+  }
+  return log.target;
+}
+
 const getSeverityBadge = (severity: AdminAuditLog["severity"]) => {
   switch (severity) {
     case "info": return <Badge className="bg-muted text-muted-foreground border-0 text-xs">Info</Badge>;
@@ -441,11 +472,16 @@ export default function AdminDashboard() {
             </div>
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                <RefreshCw className={`w-3.5 h-3.5 ${systemStatus.syncStatus === "fresh" ? "text-emerald-500" : "text-amber-500"}`} />
+                <RefreshCw className={`w-3.5 h-3.5 ${!systemStatus.partial && systemStatus.syncStatus === "fresh" ? "text-emerald-500" : "text-amber-500"}`} />
                 Last sync
               </span>
-              <span className={`text-xs font-semibold ${systemStatus.syncStatus === "fresh" ? "text-emerald-600" : "text-amber-600"}`}>
-                {relativeMinutes(systemStatus.minutesSinceLastSync)}
+              <span
+                className={`text-xs font-semibold ${!systemStatus.partial && systemStatus.syncStatus === "fresh" ? "text-emerald-600" : "text-amber-600"}`}
+                title={systemStatus.partial ? (systemStatus.partialReason ?? "A dependency is offline") : undefined}
+              >
+                {systemStatus.partial
+                  ? `Partial — ${systemStatus.partialReason ?? "dependency offline"}`
+                  : relativeMinutes(systemStatus.minutesSinceLastSync)}
               </span>
             </div>
             <div className="flex items-center justify-between">
@@ -503,7 +539,7 @@ export default function AdminDashboard() {
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-semibold text-sm text-foreground">{log.user}</span>
                           <span className="text-muted-foreground">•</span>
-                          <span className="text-sm text-muted-foreground capitalize">{log.action}d {log.target}</span>
+                          <span className="text-sm text-muted-foreground">{getActionLabel(log)} {getActionTarget(log)}</span>
                           {getSeverityBadge(log.severity)}
                         </div>
                         <p className="text-sm text-muted-foreground mt-0.5">{log.details}</p>

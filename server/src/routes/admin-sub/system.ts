@@ -938,7 +938,9 @@ export default function (router: Router) {
       const result = await archiveSchoolYear({
         schoolYearId: targetId,
         yearLabel: year.label,
-        actor: { id: req.user!.id, name: req.user!.username },
+        actor: { id: req.user!.id, name:
+        [req.user!.firstName, req.user!.lastName].filter(Boolean).join(" ") ||
+        req.user!.username },
         reason: `Manual archive by ${req.user!.username}`,
       });
 
@@ -1005,7 +1007,9 @@ export default function (router: Router) {
         return;
       }
 
-      const actor = { id: req.user!.id, name: req.user!.username };
+      const actor = { id: req.user!.id, name:
+        [req.user!.firstName, req.user!.lastName].filter(Boolean).join(" ") ||
+        req.user!.username };
       await setYearLock(schoolYearId, locked, actor);
 
       await createAuditLog(
@@ -1036,7 +1040,9 @@ export default function (router: Router) {
         return;
       }
 
-      const actor = { id: req.user!.id, name: req.user!.username };
+      const actor = { id: req.user!.id, name:
+        [req.user!.firstName, req.user!.lastName].filter(Boolean).join(" ") ||
+        req.user!.username };
       await setTermLock(syId, term as Term, locked, actor);
 
       await createAuditLog(

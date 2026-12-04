@@ -312,8 +312,8 @@ export default function (router: Router) {
           ? {
               id: req.user.id,
               username: req.user.username,
-              firstName: req.user.username,
-              lastName: "",
+              firstName: req.user.firstName,
+              lastName: req.user.lastName,
               role: req.user.role,
             }
           : undefined,
@@ -483,8 +483,8 @@ export default function (router: Router) {
             AuditAction.UPDATE,
             {
               id: req.user?.id,
-              firstName: req.user?.username,
-              lastName: "",
+              firstName: req.user?.firstName,
+              lastName: req.user?.lastName,
               role: req.user?.role ?? "ADMIN",
             },
             "GradingMode",
@@ -507,8 +507,8 @@ export default function (router: Router) {
           AuditAction.UPDATE,
           {
             id: req.user?.id,
-            firstName: req.user?.username,
-            lastName: "",
+            firstName: req.user?.firstName,
+            lastName: req.user?.lastName,
             role: req.user?.role ?? "ADMIN",
           },
           "GradingMode",
@@ -587,7 +587,7 @@ export default function (router: Router) {
 
       await createAuditLog(
         AuditAction.UPDATE,
-        { id: req.user?.id, firstName: req.user?.username, lastName: "", role: req.user?.role ?? "ADMIN" },
+        { id: req.user?.id, firstName: req.user?.firstName, lastName: req.user?.lastName, role: req.user?.role ?? "ADMIN" },
         "TransmutationTable",
         "CONFIG",
         `Replaced transmutation table with ${entries.length} entries`,
@@ -623,7 +623,24 @@ export default function (router: Router) {
       });
 
       invalidateTransmutationCache();
-      await realignStoredGrades("transmutation row add");
+      const recompute = await realignStoredGrades("transmutation row add");
+      await createAuditLog(
+        AuditAction.CREATE,
+        req.user!,
+        `Transmutation row: ${row.minGrade}–${row.maxGrade} → ${row.transmutedGrade}`,
+        "Config",
+        `Added transmutation row ${row.minGrade}–${row.maxGrade} → ${row.transmutedGrade}; ` +
+          `${recompute?.updated ?? 0}/${recompute?.scanned ?? 0} stored grades realigned`,
+        (req.ip as string) || req.socket?.remoteAddress,
+        AuditSeverity.WARNING,
+        row.id,
+        {
+          minGrade: row.minGrade,
+          maxGrade: row.maxGrade,
+          transmutedGrade: row.transmutedGrade,
+          recompute,
+        },
+      );
       res.status(201).json(row);
     } catch (err: any) {
       logger.error("Error adding transmutation row:", err);
@@ -652,13 +669,29 @@ export default function (router: Router) {
         return;
       }
 
+      const previous = existing.find((entry) => entry.id === id);
       const row = await prisma.transmutationEntry.update({
         where: { id },
         data: { minGrade, maxGrade, transmutedGrade },
       });
 
       invalidateTransmutationCache();
-      await realignStoredGrades("transmutation row update");
+      const recompute = await realignStoredGrades("transmutation row update");
+      await createAuditLog(
+        AuditAction.UPDATE,
+        req.user!,
+        `Transmutation row: ${row.minGrade}–${row.maxGrade} → ${row.transmutedGrade}`,
+        "Config",
+        previous
+          ? `Updated transmutation row ${previous.minGrade}–${previous.maxGrade} → ${previous.transmutedGrade} ` +
+            `to ${row.minGrade}–${row.maxGrade} → ${row.transmutedGrade}; ` +
+            `${recompute?.updated ?? 0}/${recompute?.scanned ?? 0} stored grades realigned`
+          : `Updated transmutation row ${row.id}; ${recompute?.updated ?? 0}/${recompute?.scanned ?? 0} stored grades realigned`,
+        (req.ip as string) || req.socket?.remoteAddress,
+        AuditSeverity.WARNING,
+        id,
+        { before: previous ?? null, after: row, recompute },
+      );
       res.json(row);
     } catch (err: any) {
       if (err.code === "P2025") {
@@ -681,9 +714,24 @@ export default function (router: Router) {
         return;
       }
 
+      const previous = existing.find((entry) => entry.id === id);
       await prisma.transmutationEntry.delete({ where: { id } });
       invalidateTransmutationCache();
-      await realignStoredGrades("transmutation row delete");
+      const recompute = await realignStoredGrades("transmutation row delete");
+      await createAuditLog(
+        AuditAction.DELETE,
+        req.user!,
+        previous
+          ? `Transmutation row: ${previous.minGrade}–${previous.maxGrade} → ${previous.transmutedGrade}`
+          : `Transmutation row: ${id}`,
+        "Config",
+        `${previous ? `Deleted transmutation row ${previous.minGrade}–${previous.maxGrade} → ${previous.transmutedGrade}` : `Deleted transmutation row ${id}`}; ` +
+          `${recompute?.updated ?? 0}/${recompute?.scanned ?? 0} stored grades realigned`,
+        (req.ip as string) || req.socket?.remoteAddress,
+        AuditSeverity.WARNING,
+        id,
+        { before: previous ?? null, recompute },
+      );
       res.json({ message: "Deleted" });
     } catch (err: any) {
       if (err.code === "P2025") {
@@ -753,7 +801,7 @@ export default function (router: Router) {
 
       await createAuditLog(
         AuditAction.UPDATE,
-        { id: req.user?.id, firstName: req.user?.username, lastName: "", role: req.user?.role ?? "ADMIN" },
+        { id: req.user?.id, firstName: req.user?.firstName, lastName: req.user?.lastName, role: req.user?.role ?? "ADMIN" },
         "TransmutationTable",
         "CONFIG",
         "Reset transmutation table to DepEd defaults (41 entries)",
@@ -838,6 +886,16 @@ export default function (router: Router) {
         return;
       }
 
+      const before = await prisma.subject.findUnique({
+        where: { id: subjectId },
+        select: {
+          code: true,
+          writtenWorkWeight: true,
+          perfTaskWeight: true,
+          quarterlyAssessWeight: true,
+        },
+      });
+
       const subject = await prisma.subject.update({
         where: { id: subjectId },
         data: {
@@ -847,7 +905,30 @@ export default function (router: Router) {
         },
       });
 
-      await realignStoredGrades(`subject weight override (${subject.code})`);
+      const recompute = await realignStoredGrades(`subject weight override (${subject.code})`);
+
+      await createAuditLog(
+        AuditAction.UPDATE,
+        req.user!,
+        `Subject weights: ${subject.code}`,
+        "Config",
+        `Updated subject weights for ${subject.code}: WW ${before?.writtenWorkWeight ?? "—"} → ${subject.writtenWorkWeight}, ` +
+          `PT ${before?.perfTaskWeight ?? "—"} → ${subject.perfTaskWeight}, ` +
+          `TA ${before?.quarterlyAssessWeight ?? "—"} → ${subject.quarterlyAssessWeight}; ` +
+          `${recompute?.updated ?? 0}/${recompute?.scanned ?? 0} stored grades realigned`,
+        (req.ip as string) || req.socket?.remoteAddress,
+        AuditSeverity.WARNING,
+        subjectId,
+        {
+          before,
+          after: {
+            writtenWorkWeight: subject.writtenWorkWeight,
+            perfTaskWeight: subject.perfTaskWeight,
+            quarterlyAssessWeight: subject.quarterlyAssessWeight,
+          },
+          recompute,
+        },
+      );
 
       res.json(subject);
     } catch (err: any) {
@@ -864,6 +945,16 @@ export default function (router: Router) {
     try {
       const subjectId = req.params.subjectId as string;
 
+      const before = await prisma.subject.findUnique({
+        where: { id: subjectId },
+        select: {
+          code: true,
+          writtenWorkWeight: true,
+          perfTaskWeight: true,
+          quarterlyAssessWeight: true,
+        },
+      });
+
       const subject = await prisma.subject.update({
         where: { id: subjectId },
         data: {
@@ -873,7 +964,23 @@ export default function (router: Router) {
         },
       });
 
-      await realignStoredGrades(`subject weight override cleared (${subject.code})`);
+      const recompute = await realignStoredGrades(`subject weight override cleared (${subject.code})`);
+
+      await createAuditLog(
+        AuditAction.UPDATE,
+        req.user!,
+        `Subject weights cleared: ${subject.code}`,
+        "Config",
+        `Cleared subject weight override for ${subject.code}` +
+          (before
+            ? ` (was WW ${before.writtenWorkWeight}, PT ${before.perfTaskWeight}, TA ${before.quarterlyAssessWeight})`
+            : "") +
+          `; ${recompute?.updated ?? 0}/${recompute?.scanned ?? 0} stored grades realigned`,
+        (req.ip as string) || req.socket?.remoteAddress,
+        AuditSeverity.WARNING,
+        subjectId,
+        { before, recompute },
+      );
 
       res.json(subject);
     } catch (err: any) {
@@ -907,7 +1014,20 @@ export default function (router: Router) {
         }
       });
 
-      await realignStoredGrades(`subject weight bulk update (${updates.length} subjects)`);
+      const recompute = await realignStoredGrades(`subject weight bulk update (${updates.length} subjects)`);
+
+      await createAuditLog(
+        AuditAction.UPDATE,
+        req.user!,
+        `Subject weights bulk update: ${updates.length} subject(s)`,
+        "Config",
+        `Updated grading weights for ${updates.length} subject(s); ` +
+          `${recompute?.updated ?? 0}/${recompute?.scanned ?? 0} stored grades realigned`,
+        (req.ip as string) || req.socket?.remoteAddress,
+        AuditSeverity.CRITICAL,
+        undefined,
+        { subjectIds: updates.map((u: { subjectId: string }) => u.subjectId), recompute },
+      );
 
       res.json({ message: `Updated ${updates.length} subjects` });
     } catch (err: any) {

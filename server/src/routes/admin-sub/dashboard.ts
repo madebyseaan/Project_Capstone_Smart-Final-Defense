@@ -257,6 +257,7 @@ export default function (router: Router) {
           targetType: log.targetType,
           details: log.details,
           ipAddress: log.ipAddress,
+          outcome: log.outcome,
           severity: log.severity.toLowerCase(),
           timestamp: log.createdAt.toLocaleTimeString("en-US", {
             hour: "2-digit",
@@ -277,6 +278,8 @@ export default function (router: Router) {
           syncStatus,
           lastSyncAt,
           minutesSinceLastSync,
+          partial: syncState.lastResult?.partial ?? false,
+          partialReason: syncState.lastResult?.partialReason ?? null,
           integrationsChecked,
         },
         attention: {

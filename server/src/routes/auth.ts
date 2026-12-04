@@ -324,7 +324,15 @@ router.post("/login", loginLimiter, validate(loginSchema), async (req: Request, 
     if (!user && !isEpServiceReachable) {
       await createAuditLog(
         AuditAction.LOGIN,
-        { firstName: email, lastName: null, role: "UNKNOWN" },
+        localUser
+          ? {
+              id: localUser.id,
+              username: localUser.username,
+              firstName: localUser.firstName,
+              lastName: localUser.lastName,
+              role: localUser.role,
+            }
+          : { firstName: email, lastName: null, role: "UNKNOWN" },
         `Login attempt: ${email}`,
         "Auth",
         `Login deferred — EnrollPro auth service unreachable for: ${email}`,
@@ -360,7 +368,15 @@ router.post("/login", loginLimiter, validate(loginSchema), async (req: Request, 
       // Log failed login attempt
       await createAuditLog(
         AuditAction.LOGIN,
-        { firstName: email, lastName: null, role: "UNKNOWN" },
+        localUser
+          ? {
+              id: localUser.id,
+              username: localUser.username,
+              firstName: localUser.firstName,
+              lastName: localUser.lastName,
+              role: localUser.role,
+            }
+          : { firstName: email, lastName: null, role: "UNKNOWN" },
         `Login attempt: ${email}`,
         "Auth",
         `Failed login attempt for: ${email} — invalid credentials`,
@@ -699,9 +715,27 @@ router.post("/logout", authenticateToken, async (req: AuthRequest, res: Response
 router.post("/logout-all", authenticateToken, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     if (req.user) {
-      await prisma.refreshToken.deleteMany({
+      const revoked = await prisma.refreshToken.deleteMany({
         where: { userId: req.user.id },
       });
+
+      await createAuditLog(
+        AuditAction.LOGOUT,
+        {
+          id: req.user.id,
+          username: req.user.username,
+          firstName: req.user.firstName,
+          lastName: req.user.lastName,
+          role: req.user.role,
+        },
+        `Logout all: ${req.user.username}`,
+        "Auth",
+        `Revoked ${revoked.count} refresh token(s) on every device`,
+        (req.ip as string) || req.socket?.remoteAddress,
+        AuditSeverity.WARNING,
+        undefined,
+        { allDevices: true, revokedTokens: revoked.count },
+      );
     }
 
     res.clearCookie("refreshToken", {

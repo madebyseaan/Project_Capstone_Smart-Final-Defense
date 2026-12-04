@@ -10,6 +10,8 @@ export interface AuthRequest extends Request {
     role: string;
     email?: string;
     status?: string;
+    firstName?: string | null;
+    lastName?: string | null;
   };
 }
 
@@ -39,7 +41,7 @@ export const authenticateToken = async (
   // Check user status in database — ensures suspended users are blocked immediately
   const dbUser = await prisma.user.findUnique({
     where: { id: decoded.id },
-    select: { id: true, status: true },
+    select: { id: true, status: true, firstName: true, lastName: true },
   });
 
   if (!dbUser || dbUser.status !== "ACTIVE") {
@@ -47,7 +49,12 @@ export const authenticateToken = async (
     return;
   }
 
-  req.user = { ...decoded, status: dbUser.status };
+  req.user = {
+    ...decoded,
+    firstName: dbUser.firstName,
+    lastName: dbUser.lastName,
+    status: dbUser.status,
+  };
   next();
 };
 

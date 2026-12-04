@@ -21,6 +21,8 @@ export interface GradingProfileActor {
   id: string;
   username: string;
   role: string;
+  firstName?: string | null;
+  lastName?: string | null;
 }
 
 export interface GradingProfileAdminRow {
@@ -183,7 +185,12 @@ async function audit(
 ): Promise<void> {
   await createAuditLog(
     AuditAction.CONFIG,
-    { id: actor.id, firstName: actor.username, lastName: "", role: actor.role },
+    {
+      id: actor.id,
+      firstName: actor.firstName ?? null,
+      lastName: actor.lastName ?? null,
+      role: actor.role,
+    },
     "GradingProfile",
     "GradingProfile",
     `Grading profile ${profile.key} (${profile.schoolYear}): ${details}`,
@@ -389,7 +396,12 @@ export async function resetGradingProfiles(
 
   await createAuditLog(
     AuditAction.CONFIG,
-    { id: actor.id, firstName: actor.username, lastName: "", role: actor.role },
+    {
+      id: actor.id,
+      firstName: actor.firstName ?? null,
+      lastName: actor.lastName ?? null,
+      role: actor.role,
+    },
     "GradingProfile",
     "GradingProfile",
     `Reset ${activeSchoolYear} DepEd default grading profiles (${defaults.map((profile) => profile.key).join(", ")})`,

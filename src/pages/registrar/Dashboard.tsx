@@ -418,8 +418,15 @@ export default function RegistrarDashboardPage() {
               <>
                 {dashboard.sync.running ? (
                   <Badge className="bg-white/20 text-white border-white/20 backdrop-blur-sm">Syncing...</Badge>
-                ) : dashboard.sync.status === "fresh" ? (
+                ) : dashboard.sync.status === "fresh" && !dashboard.sync.partial ? (
                   <Badge className="bg-white/20 text-white border-white/20 backdrop-blur-sm">Fresh ({dashboard.sync.minutesSinceLastSync}m)</Badge>
+                ) : dashboard.sync.partial ? (
+                  <Badge
+                    className="bg-amber-500/90 text-white border-amber-300/40 backdrop-blur-sm"
+                    title={dashboard.sync.partialReason ?? "A dependency is offline"}
+                  >
+                    Partial — {dashboard.sync.partialReason ?? "dependency offline"}
+                  </Badge>
                 ) : (
                   <Badge className="bg-white/20 text-white border-white/20 backdrop-blur-sm">
                     {dashboard.sync.status === "never" ? "Not synced" : `Stale (${dashboard.sync.minutesSinceLastSync}m)`}

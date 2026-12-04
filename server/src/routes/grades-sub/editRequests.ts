@@ -117,7 +117,7 @@ export default function registerEditRequests(router: Router): void {
 
         await createAuditLog(
           AuditAction.CREATE,
-          { id: user.id, firstName: user.username, lastName: "", role: user.role },
+          { id: user.id, firstName: user.firstName, lastName: user.lastName, role: user.role },
           `Grade Edit Request: ${term} (${schoolYearLabel})`,
           "GradeEditRequest",
           `${(teacher.user?.firstName ?? "")} ${(teacher.user?.lastName ?? "")}`.trim() + ` requested edit access for ${term} of ${schoolYearLabel}: ${reason}`,
@@ -205,7 +205,7 @@ export default function registerEditRequests(router: Router): void {
         const user = req.user!;
         await createAuditLog(
           AuditAction.UPDATE,
-          { id: user.id, firstName: user.username, lastName: "", role: user.role },
+          { id: user.id, firstName: user.firstName, lastName: user.lastName, role: user.role },
           `Correction session ended by teacher: ${request.teacherName} — ${request.term}`,
           "Grade Edit Request",
           `Teacher ended the ${request.term} correction window early. Grades remain DRAFT until the registrar re-finalizes.`,

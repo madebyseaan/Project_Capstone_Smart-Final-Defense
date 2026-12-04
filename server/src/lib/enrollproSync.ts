@@ -37,6 +37,7 @@ import { syncAdvisoryWorkloadEntry } from './workload';
 import { resolveAdviserInheritance } from './adviserInheritance';
 import { snapshotForDb } from './studentSnapshot';
 import { createAuditLog } from './audit';
+import { shouldLogCondition } from './auditThrottle';
 import { isConfidentData, exceedsRatio, MAX_DEACTIVATION_RATIO } from './syncGuard';
 import { isValidLrn, normalizeLrn, isOfficiallyEnrolled, mapGradeLevelToEnum, sanitizeSf9EligibilityStatus, sanitizeConditionalSubjectCodes, sanitizeOptionalBoolean, sanitizeOptionalNumber, sanitizeOptionalText, type Sf9EligibilityStatusValue } from './transfereeValidation';
 import { normalizeProgramCode } from './programCode';
@@ -1021,15 +1022,19 @@ export async function runEnrollProSync() {
           // returned nothing — never treat that as "everyone left".
           if (!isConfidentData(allSyncedStudentIds.size)) {
             logger.warn('[EnrollProSync] Stale-enrollment drop skipped — 0 synced student IDs (fail-closed)');
-            await createAuditLog(
-              AuditAction.UPDATE,
-              { id: null, role: 'SYSTEM', firstName: 'EnrollPro', lastName: 'Sync' },
-              'Enrollment',
-              'SYNC',
-              'Stale-enrollment drop skipped (fail-closed): EnrollPro returned 0 usable learner records for this school year. No enrollments marked TRANSFERRED.',
-              undefined,
-              AuditSeverity.WARNING,
-            ).catch(() => {});
+            // One audit row per hour, not one per 5-minute cycle. The warn above
+            // still fires every cycle for pm2 visibility.
+            if (shouldLogCondition('enrollpro:stale-drop-skip', 60 * 60_000)) {
+              await createAuditLog(
+                AuditAction.UPDATE,
+                { id: null, role: 'SYSTEM', firstName: 'EnrollPro', lastName: 'Sync' },
+                'Enrollment',
+                'SYNC',
+                'Stale-enrollment drop skipped (fail-closed): EnrollPro returned 0 usable learner records for this school year. No enrollments marked TRANSFERRED.',
+                undefined,
+                AuditSeverity.WARNING,
+              ).catch(() => {});
+            }
           } else {
             // Single query: find all ENROLLED enrollments for this SY
             const allCurrentEnrollments = await prisma.enrollment.findMany({

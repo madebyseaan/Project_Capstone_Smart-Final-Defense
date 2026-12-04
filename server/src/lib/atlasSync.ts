@@ -15,6 +15,7 @@ import { type GradeLevel, AuditAction, AuditSeverity } from '@prisma/client';
 import { prisma } from './prisma';
 import { logger } from './logger';
 import { createAuditLog } from './audit';
+import { shouldLogCondition } from './auditThrottle';
 import { getEnrollProTeachers, getAllIntegrationV1Sections, resolveEnrollProSchoolYear } from './enrollproClient';
 import { syncAdvisoryWorkloadEntry } from './workload';
 import { setCachedAtlasFaculty, setCachedEffectiveTeachingLoad } from './syncCache';
@@ -1004,15 +1005,17 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
             `[AtlasSync] Archive skipped â€” EnrollPro sections unresolvable (fail-closed). ` +
             `coverage=${(confidence.coverage * 100).toFixed(1)}% resolved=${loads.length}/${effectiveAssignmentsCount} epSections=${epSectionById.size}`,
           );
-          await createAuditLog(
-            AuditAction.UPDATE,
-            { id: null, role: 'SYSTEM', firstName: 'Atlas', lastName: 'Sync' },
-            'ClassAssignment',
-            'SYNC',
-            `Atlas stale-check skipped (fail-closed): ATLAS load=${effectiveAssignmentsCount} rows but only ${loads.length} resolved to EnrollPro sections (coverage ${(confidence.coverage * 100).toFixed(1)}%, EP sections=${epSectionById.size}). No assignments archived.`,
-            undefined,
-            AuditSeverity.WARNING,
-          ).catch(() => {});
+          if (shouldLogCondition('atlas:stale-check-skip', 60 * 60_000)) {
+            await createAuditLog(
+              AuditAction.UPDATE,
+              { id: null, role: 'SYSTEM', firstName: 'Atlas', lastName: 'Sync' },
+              'ClassAssignment',
+              'SYNC',
+              `Atlas stale-check skipped (fail-closed): ATLAS load=${effectiveAssignmentsCount} rows but only ${loads.length} resolved to EnrollPro sections (coverage ${(confidence.coverage * 100).toFixed(1)}%, EP sections=${epSectionById.size}). No assignments archived.`,
+              undefined,
+              AuditSeverity.WARNING,
+            ).catch(() => {});
+          }
         }
       }
 

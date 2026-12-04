@@ -476,6 +476,8 @@ router.get("/dashboard", authenticateToken, async (req: AuthRequest, res: Respon
       sync: {
         running: syncStatus.running,
         ...syncFreshness,
+        partial: syncStatus.lastResult?.partial ?? false,
+        partialReason: syncStatus.lastResult?.partialReason ?? null,
       },
       dataCompleteness: {
         missingBirthDate,
@@ -1317,7 +1319,10 @@ router.put("/enrollment/:enrollmentId/status", authenticateToken, validate(enrol
       return;
     }
 
-    const enrollment = await prisma.enrollment.findUnique({ where: { id: enrollmentId } });
+    const enrollment = await prisma.enrollment.findUnique({
+      where: { id: enrollmentId },
+      include: { student: { select: { firstName: true, lastName: true, lrn: true } } },
+    });
     if (!enrollment) {
       res.status(404).json({ message: "Enrollment not found" });
       return;
@@ -1327,6 +1332,21 @@ router.put("/enrollment/:enrollmentId/status", authenticateToken, validate(enrol
       where: { id: enrollmentId },
       data: { status },
     });
+
+    const studentName =
+      [enrollment.student.firstName, enrollment.student.lastName].filter(Boolean).join(" ") ||
+      enrollment.student.lrn;
+    await createAuditLog(
+      AuditAction.UPDATE,
+      user,
+      `Enrollment status: ${studentName}`,
+      "Enrollment",
+      `Changed enrollment status for ${studentName} (${enrollment.schoolYear}) from ${enrollment.status} to ${status}`,
+      (req.ip as string) || req.socket?.remoteAddress,
+      AuditSeverity.WARNING,
+      enrollmentId,
+      { previousStatus: enrollment.status, newStatus: status, schoolYear: enrollment.schoolYear },
+    );
 
     res.json({ enrollment: updated });
   } catch (error) {
@@ -1397,7 +1417,7 @@ router.post("/finalize-grades", authenticateToken, validate(finalizeGradesSchema
 
       await createAuditLog(
         AuditAction.UPDATE,
-        { id: user.id, firstName: user.username, lastName: "", role: user.role },
+        { id: user.id, firstName: user.firstName, lastName: user.lastName, role: user.role },
         `Grades finalized: section ${sectionId} ${term} subject ${subjectId}`,
         "Grade",
         `${user.username} finalized ${result.count} grade(s) for section ${sectionId}, ${term}, subject ${subjectId} (SY ${schoolYearLabel}).`,
@@ -1472,7 +1492,7 @@ router.post("/unfinalize-grades", authenticateToken, validate(finalizeGradesSche
 
       await createAuditLog(
         AuditAction.UPDATE,
-        { id: user.id, firstName: user.username, lastName: "", role: user.role },
+        { id: user.id, firstName: user.firstName, lastName: user.lastName, role: user.role },
         `Grades unfinalized: section ${sectionId} ${term} subject ${subjectId}`,
         "Grade",
         `${user.username} unfinalized ${result.count} grade(s) for section ${sectionId}, ${term}, subject ${subjectId} (SY ${schoolYearLabel}).`,

@@ -252,8 +252,8 @@ export default function registerObservedValueRoutes(router: Router): void {
           AuditAction.UPDATE,
           {
             id: req.user?.id,
-            firstName: req.user?.username,
-            lastName: "",
+            firstName: req.user?.firstName,
+            lastName: req.user?.lastName,
             role: req.user?.role ?? "TEACHER",
           },
           `Observed Values: ${student?.lastName ?? studentId}, ${student?.firstName ?? ""} (${body.term})`,

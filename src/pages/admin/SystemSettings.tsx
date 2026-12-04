@@ -97,9 +97,7 @@ export default function SystemSettings() {
 
     function connect() {
       if (cancelled) return;
-      const streamToken = getPortalToken();
-      if (!streamToken) return;
-      const url = `/api/admin/settings/stream?token=${encodeURIComponent(streamToken)}`;
+      const url = '/api/admin/settings/stream';
       es = new EventSource(url);
 
       es.onmessage = (event) => {
