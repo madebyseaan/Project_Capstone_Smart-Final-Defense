@@ -1,4 +1,5 @@
 import { normalizeProgramCode } from "../src/lib/programCode";
+import { pickOnePerGrade } from "./seedPerGrade";
 import { hashStr, seededRandom, type SpecialStudent, type StudentInfo } from "./seedTeacherScoresCore";
 
 export interface ProgramFailureSection {
@@ -13,6 +14,10 @@ export interface ProgramFailureSection {
  * Pick learners from special-program sections (G7-G9 only) who will fail exactly
  * ONE subject. G10 is excluded on purpose: 1-2 failures there produce
  * JHS_COMPLETER (no remedial row, no BEC/Regular demotion scenario).
+ *
+ * `perGrade` spreads the picks across Grade 7/8/9 (one learner each) instead of
+ * taking the first N from the flat, name-sorted list. The admin demo profile
+ * uses it so EnrollPro sees a probation case at every grade level.
  */
 export function pickProgramFailureStudents(
   sections: ProgramFailureSection[],
@@ -25,6 +30,7 @@ export function pickProgramFailureStudents(
   programFilter: string | null,
   transfereeIds: Set<string>,
   rotationGroupByCode: Map<string, string>,
+  perGrade = false,
 ): SpecialStudent[] {
   if (count <= 0) return [];
 
@@ -68,7 +74,19 @@ export function pickProgramFailureStudents(
   const result: SpecialStudent[] = [];
   const usedIds = new Set<string>();
 
-  for (const entry of eligible) {
+  // Per-grade mode: one learner per Grade 7/8/9 bucket, still capped by `count`.
+  // `eligible` is already sorted by grade → section → name, so each bucket is
+  // deterministic.
+  const ordered = perGrade
+    ? pickOnePerGrade(
+        eligible,
+        (entry) => entry.section.gradeLevel,
+        (entry) => entry.student.id,
+        new Set<string>(),
+      )
+    : eligible;
+
+  for (const entry of ordered) {
     if (result.length >= count) break;
     if (usedIds.has(entry.student.id)) continue;
 

@@ -9,7 +9,7 @@ import { adminApi } from "@/lib/api";
 
 type DevAction = "seed" | "clear";
 type Stage = "scores" | "attendance";
-type SeedProfile = "default" | "all-pass";
+type SeedProfile = "default" | "all-pass" | "enrollpro-cases";
 
 function errorMessage(err: unknown): string {
   const e = err as { response?: { data?: { message?: string } }; message?: string };
@@ -77,7 +77,9 @@ export default function DemoDataToolsCard() {
   const profileLabel =
     profile === "all-pass"
       ? "All pass — no failing grades"
-      : "Mixed — 1 retained, 1 remedial, 1 STE program failure";
+      : profile === "enrollpro-cases"
+        ? "EnrollPro cases — per grade (G7-G9): 1 STE probation, 1 retained, 1 conditional"
+        : "Mixed — 1 retained, 1 remedial, 1 STE program failure";
   const stageLabel =
     running === "seed"
       ? stage === "scores"
@@ -109,6 +111,14 @@ export default function DemoDataToolsCard() {
             <>
               All-pass profile: every learner gets passing grades — no retained, remedial, or
               program-failure learners, so everyone is promoted on EOSY.
+            </>
+          ) : profile === "enrollpro-cases" ? (
+            <>
+              EnrollPro cases: per grade level (G7-G9) 1 STE learner failing 1 subject
+              (probation), 1 BEC/Regular learner retained (4 subjects), 1 BEC/Regular learner
+              conditionally promoted (1-2 subjects). 9 intentional learners; all other
+              SPA/SPS/STE learners stay at 85+ and every remedial row is auto-completed
+              after EOSY so rollover is not blocked.
             </>
           ) : (
             <>
@@ -142,6 +152,9 @@ export default function DemoDataToolsCard() {
               </SelectItem>
               <SelectItem value="all-pass" className="normal-case tracking-normal">
                 All pass — no failing grades
+              </SelectItem>
+              <SelectItem value="enrollpro-cases" className="normal-case tracking-normal">
+                EnrollPro cases — per grade (G7-G9): 1 STE probation, 1 retained, 1 conditional
               </SelectItem>
             </SelectContent>
           </Select>

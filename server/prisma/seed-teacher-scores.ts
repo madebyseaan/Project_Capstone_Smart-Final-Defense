@@ -8,6 +8,7 @@ import { completeRemedial } from "../src/lib/remedial";
 import { normalizeProgramCode } from "../src/lib/programCode";
 import { expectedPriorGradeLevels, SEEDED_PRIOR_RECORD_MARKER } from "../src/lib/externalRecordValidation";
 import { pickProgramFailureStudents } from "./seedProgramFailure";
+import { gradeLevelLabel, pickOnePerGrade } from "./seedPerGrade";
 import {
   STE_ELIGIBLE_TIERS,
   TIER_LABELS,
@@ -195,6 +196,31 @@ async function seedPriorSchoolRecords(schoolYearLabel: string, dryRun: boolean):
 
 // ─── Per-Subject Tier Assignment ─────────────────────────────────────────────
 
+/**
+ * Pick failed subjects by distinct learning area. Rotation strands (e.g. the
+ * Earth Science / Biology / Chemistry terms of one Science learning area) are
+ * merged into a single row by EOSY/EnrollPro, so failing several strands must
+ * not be counted as several subject failures.
+ */
+function pickFailedLearningAreas(
+  enrolled: string[],
+  count: number,
+  rand: () => number,
+  rotationGroupByCode: Map<string, string>,
+): string[] {
+  const shuffled = [...enrolled].sort(() => rand() - 0.5);
+  const seenGroups = new Set<string>();
+  const picked: string[] = [];
+  for (const code of shuffled) {
+    const group = rotationGroupByCode.get(code) ?? `subject:${code}`;
+    if (seenGroups.has(group)) continue;
+    seenGroups.add(group);
+    picked.push(code);
+    if (picked.length >= count) break;
+  }
+  return picked;
+}
+
 function pickSpecialStudents(
   students: StudentInfo[],
   studentSubjects: Map<string, string[]>,
@@ -205,6 +231,9 @@ function pickSpecialStudents(
   retainedGrade: string | null,
   remedialGrade: string | null,
   transfereeIds: Set<string>,
+  retainedPerGrade: boolean,
+  remedialPerGrade: boolean,
+  rotationGroupByCode: Map<string, string>,
 ): SpecialStudent[] {
   // Special picks come from REGULAR sections only: a failing STE/SPA/SPS learner
   // exits the program rather than being retained in it, so seeding them as
@@ -216,6 +245,7 @@ function pickSpecialStudents(
   const retainedPool = students.filter(s => {
     if (!isRegular(s)) return false;
     if (transfereeIds.has(s.id)) return false;
+    if ((studentSubjects.get(s.id) ?? []).length === 0) return false;
     if (retainedGrade) {
       const gl = studentGradeLevels.get(s.id);
       return gl === `GRADE_${retainedGrade}`;
@@ -226,6 +256,7 @@ function pickSpecialStudents(
   const remedialPool = students.filter(s => {
     if (!isRegular(s)) return false;
     if (transfereeIds.has(s.id)) return false;
+    if ((studentSubjects.get(s.id) ?? []).length === 0) return false;
     if (remedialGrade) {
       const gl = studentGradeLevels.get(s.id);
       return gl === `GRADE_${remedialGrade}`;
@@ -253,39 +284,71 @@ function pickSpecialStudents(
   const result: SpecialStudent[] = [];
   const usedIds = new Set<string>();
 
-  // Pick retained students from middle of the list
-  const midStart = Math.floor(sortedRetained.length * 0.3);
-  for (let i = 0; i < retainedCount && midStart + i < sortedRetained.length; i++) {
-    const idx = midStart + i;
-    const student = sortedRetained[idx];
+  // Per-grade mode spreads the picks across Grade 7/8/9 (one learner each) so
+  // the demo gives EnrollPro a case at every grade level. The flat mode keeps
+  // the old offset-based picks for manual runs.
+  const retainedPicks = retainedPerGrade
+    ? pickOnePerGrade(
+        sortedRetained,
+        (student) => studentGradeLevels.get(student.id) ?? "",
+        (student) => student.id,
+        usedIds,
+      ).slice(0, retainedCount)
+    : (() => {
+        const midStart = Math.floor(sortedRetained.length * 0.3);
+        const picks: StudentInfo[] = [];
+        for (let i = 0; i < retainedCount && midStart + i < sortedRetained.length; i++) {
+          picks.push(sortedRetained[midStart + i]);
+        }
+        return picks;
+      })();
+
+  if (retainedPerGrade && retainedPicks.length < retainedCount) {
+    console.log(`  Note: per-grade retained picks: ${retainedPicks.length} of ${retainedCount} (a grade level has no eligible REGULAR learner with subjects).`);
+  }
+
+  for (const student of retainedPicks) {
     usedIds.add(student.id);
     const enrolled = studentSubjects.get(student.id) ?? [];
     const rand = seededRandom(hashStr(student.id + "-retained"));
-    const shuffled = [...enrolled].sort(() => rand() - 0.5);
     result.push({
       studentId: student.id,
-      failedSubjects: shuffled.slice(0, Math.min(4, shuffled.length)),
+      failedSubjects: pickFailedLearningAreas(enrolled, 4, rand, rotationGroupByCode),
       type: "RETAINED",
     });
   }
 
-  // Pick remedial students from later in the list
-  const remedialStart = Math.floor(sortedRemedial.length * 0.6);
-  let picked = 0;
-  for (let i = remedialStart; i < sortedRemedial.length && picked < remedialCount; i++) {
-    const student = sortedRemedial[i];
-    if (usedIds.has(student.id)) continue;
+  const remedialPicks = remedialPerGrade
+    ? pickOnePerGrade(
+        sortedRemedial,
+        (student) => studentGradeLevels.get(student.id) ?? "",
+        (student) => student.id,
+        usedIds,
+      ).slice(0, remedialCount)
+    : (() => {
+        const picks: StudentInfo[] = [];
+        const remedialStart = Math.floor(sortedRemedial.length * 0.6);
+        for (let i = remedialStart; i < sortedRemedial.length && picks.length < remedialCount; i++) {
+          if (usedIds.has(sortedRemedial[i].id)) continue;
+          picks.push(sortedRemedial[i]);
+        }
+        return picks;
+      })();
+
+  if (remedialPerGrade && remedialPicks.length < remedialCount) {
+    console.log(`  Note: per-grade remedial picks: ${remedialPicks.length} of ${remedialCount} (a grade level has no eligible REGULAR learner with subjects).`);
+  }
+
+  for (const student of remedialPicks) {
     usedIds.add(student.id);
     const enrolled = studentSubjects.get(student.id) ?? [];
     const rand = seededRandom(hashStr(student.id + "-remedial"));
-    const shuffled = [...enrolled].sort(() => rand() - 0.5);
     const failCount = rand() > 0.5 ? 2 : 1;
     result.push({
       studentId: student.id,
-      failedSubjects: shuffled.slice(0, Math.min(failCount, shuffled.length)),
+      failedSubjects: pickFailedLearningAreas(enrolled, failCount, rand, rotationGroupByCode),
       type: "REMEDIAL",
     });
-    picked++;
   }
 
   return result;
@@ -396,9 +459,12 @@ interface ParsedArgs {
   remedialCount: number;
   retainedGrade: string | null;
   remedialGrade: string | null;
+  retainedPerGrade: boolean;
+  remedialPerGrade: boolean;
   programFailCount: number;
   programFailGrade: string | null;
   programFailProgram: string | null;
+  programFailPerGrade: boolean;
   completeTransferees: boolean;
   priorSchoolRecords: boolean;
   clearTransfereeDetails: boolean;
@@ -422,11 +488,14 @@ function parseArgs(): ParsedArgs {
     console.error("  --dry-run              Print what would be seeded, write nothing");
     console.error("  --retained N           Number of retained students (default: 2)");
     console.error("  --retained-grade G     Restrict retained picks to this grade (e.g. 9)");
+    console.error("  --retained-per-grade   Pick 1 retained learner per grade level (G7-G9)");
     console.error("  --remedial N           Number of remedial students (default: 2)");
     console.error("  --remedial-grade G     Restrict remedial picks to this grade (e.g. 8)");
+    console.error("  --remedial-per-grade   Pick 1 remedial learner per grade level (G7-G9)");
     console.error("  --program-fail N       Special-program learners failing exactly 1 subject (default: 0, G7-G9 only)");
     console.error("  --program-fail-grade G Restrict program-failure picks to this grade (e.g. 7)");
     console.error("  --program-fail-program P Restrict program-failure picks to this program (e.g. STE)");
+    console.error("  --program-fail-per-grade  Pick 1 program-failure learner per grade level (G7-G9)");
     console.error("  --complete-transferees Fill in missing birth date/sex for existing transferees");
     console.error("  --prior-school-records  Seed demo prior-school SF10 records for transferees missing prior years");
     console.error("  --keep-remedial-pending  Leave seeded remedial rows PENDING (blocks rollover)");
@@ -457,6 +526,19 @@ function parseArgs(): ParsedArgs {
   const programFailIdx = remaining.indexOf("--program-fail");
   const programFailGradeIdx = remaining.indexOf("--program-fail-grade");
   const programFailProgramIdx = remaining.indexOf("--program-fail-program");
+  const retainedPerGrade = remaining.includes("--retained-per-grade");
+  const remedialPerGrade = remaining.includes("--remedial-per-grade");
+  const programFailPerGrade = remaining.includes("--program-fail-per-grade");
+
+  const conflicts = [
+    retainedPerGrade && retainedGradeIdx >= 0 ? "--retained-per-grade cannot be combined with --retained-grade" : null,
+    remedialPerGrade && remedialGradeIdx >= 0 ? "--remedial-per-grade cannot be combined with --remedial-grade" : null,
+    programFailPerGrade && programFailGradeIdx >= 0 ? "--program-fail-per-grade cannot be combined with --program-fail-grade" : null,
+  ].filter((message): message is string => Boolean(message));
+  if (conflicts.length > 0) {
+    for (const message of conflicts) console.error(message);
+    process.exit(1);
+  }
 
   return {
     terms,
@@ -467,9 +549,12 @@ function parseArgs(): ParsedArgs {
     remedialCount: remedialIdx >= 0 ? parseInt(remaining[remedialIdx + 1] ?? "2", 10) : 2,
     retainedGrade: retainedGradeIdx >= 0 ? (remaining[retainedGradeIdx + 1] ?? null) : null,
     remedialGrade: remedialGradeIdx >= 0 ? (remaining[remedialGradeIdx + 1] ?? null) : null,
+    retainedPerGrade,
+    remedialPerGrade,
     programFailCount: programFailIdx >= 0 ? parseInt(remaining[programFailIdx + 1] ?? "0", 10) : 0,
     programFailGrade: programFailGradeIdx >= 0 ? (remaining[programFailGradeIdx + 1] ?? null) : null,
     programFailProgram: programFailProgramIdx >= 0 ? (remaining[programFailProgramIdx + 1] ?? null) : null,
+    programFailPerGrade,
     completeTransferees: remaining.includes("--complete-transferees"),
     priorSchoolRecords: remaining.includes("--prior-school-records"),
     clearTransfereeDetails,
@@ -537,8 +622,15 @@ async function main() {
     console.log(`Mode: CLEAR SEEDED TRANSFEREE DETAILS (standalone — no grade seeding)`);
   } else {
     console.log(`Terms: ${args.terms.join(", ")} | Finalized: ${args.finalized} | Clear: ${args.clear} | Dry-run: ${args.dryRun}`);
-    console.log(`Retained: ${args.retainedCount}${args.retainedGrade ? ` (Grade ${args.retainedGrade})` : ""} (REGULAR only, fails 4 subjects) | Remedial: ${args.remedialCount}${args.remedialGrade ? ` (Grade ${args.remedialGrade})` : ""} (REGULAR only, fails 1-2 subjects, final 70-71)`);
-    console.log(`Program failures: ${args.programFailCount}${args.programFailGrade ? ` (Grade ${args.programFailGrade})` : ""}${args.programFailProgram ? ` (${args.programFailProgram} only)` : ""} (special programs only, G7-G9, fails exactly 1 subject)`);
+    const retainedScope = args.retainedPerGrade ? "1 per grade G7-G9" : args.retainedGrade ? `Grade ${args.retainedGrade}` : "any grade";
+    const remedialScope = args.remedialPerGrade ? "1 per grade G7-G9" : args.remedialGrade ? `Grade ${args.remedialGrade}` : "any grade";
+    const programFailScope = args.programFailPerGrade
+      ? "1 per grade G7-G9"
+      : args.programFailGrade
+        ? `Grade ${args.programFailGrade}`
+        : "G7-G9";
+    console.log(`Retained: ${args.retainedCount} (${retainedScope}) (REGULAR only, fails 4 subjects) | Remedial: ${args.remedialCount} (${remedialScope}) (REGULAR only, fails 1-2 subjects, final 70-71)`);
+    console.log(`Program failures: ${args.programFailCount} (${programFailScope})${args.programFailProgram ? ` (${args.programFailProgram} only)` : ""} (special programs only, G7-G9, fails exactly 1 subject)`);
     if (args.completeTransferees) console.log(`Transferee completion: ENABLED`);
     if (args.priorSchoolRecords) console.log(`Prior-school records: ENABLED (transferees missing prior years)`);
   }
@@ -620,6 +712,7 @@ async function main() {
   // Build student → grade level / program maps (from their enrollment section)
   const studentGradeLevels = new Map<string, string>();
   const studentPrograms = new Map<string, string>();
+  const studentSectionNames = new Map<string, string>();
   for (const sec of allSections) {
     const enrollments = await prisma.enrollment.findMany({
       where: { sectionId: sec.id, status: "ENROLLED", isArchived: false },
@@ -628,6 +721,7 @@ async function main() {
       if (!studentGradeLevels.has(e.studentId)) {
         studentGradeLevels.set(e.studentId, sec.gradeLevel);
         studentPrograms.set(e.studentId, sec.program);
+        studentSectionNames.set(e.studentId, `${gradeLevelLabel(sec.gradeLevel)} - ${sec.name}`);
       }
     }
   }
@@ -683,6 +777,7 @@ async function main() {
   const specialStudents = pickSpecialStudents(
     allStudents, studentSubjects, args.retainedCount, args.remedialCount,
     studentGradeLevels, studentPrograms, args.retainedGrade, args.remedialGrade, transfereeIds,
+    args.retainedPerGrade, args.remedialPerGrade, rotationGroupByCode,
   );
 
   // Controlled special-program failure (1 overall by default, G7-G9, exactly 1 subject)
@@ -698,6 +793,7 @@ async function main() {
       args.programFailProgram,
       transfereeIds,
       rotationGroupByCode,
+      args.programFailPerGrade,
     ),
   );
 
@@ -709,8 +805,11 @@ async function main() {
     );
     if (groups.size === 0) continue;
     const expanded = new Set(sp.failedSubjects);
+    // A rotation group's ID is shared across grade levels, so only expand to
+    // strands this learner is actually enrolled in.
+    const enrolled = new Set(studentSubjects.get(sp.studentId) ?? []);
     for (const [code, group] of rotationGroupByCode) {
-      if (groups.has(group)) expanded.add(code);
+      if (groups.has(group) && enrolled.has(code)) expanded.add(code);
     }
     sp.failedSubjects = [...expanded];
   }
@@ -729,8 +828,11 @@ async function main() {
       : sp.type === "RETAINED"
         ? "RETAINED (fails 4 subjects, 3+ rule)"
         : "REMEDIAL (fails 1-2 subjects, final 70-71)";
-    console.log(`  ${label}: ${student?.lastName}, ${student?.firstName}`);
-    console.log(`    Failed subjects: ${sp.failedSubjects.join(", ")}`);
+    const sectionLabel = studentSectionNames.get(sp.studentId);
+    console.log(
+      `  ${label}: ${student?.lastName}, ${student?.firstName}` +
+        `${sectionLabel ? ` | ${sectionLabel}` : ""} | failed: ${sp.failedSubjects.join(", ")}`,
+    );
   }
 
   // Log normal tier distribution

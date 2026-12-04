@@ -575,15 +575,18 @@ export default function (router: Router) {
         clearFirst?: boolean;
         /** Explicit opt-in: also erase grades on archived assignments. */
         confirmArchivedGrades?: boolean;
-        /** Seed profile: mixed demo (default) or everyone passing. */
-        profile?: "default" | "all-pass";
+        /** Seed profile: mixed demo (default), everyone passing, or per-grade EnrollPro cases. */
+        profile?: "default" | "all-pass" | "enrollpro-cases";
       };
       const user = req.user!;
-      const seedProfile = profile === "all-pass" ? "all-pass" : "default";
+      const seedProfile =
+        profile === "all-pass" || profile === "enrollpro-cases" ? profile : "default";
       const profileLabel =
         seedProfile === "all-pass"
           ? "all-pass (no failing grades)"
-          : "mixed demo (1 retained, 1 remedial, 1 program failure)";
+          : seedProfile === "enrollpro-cases"
+            ? "EnrollPro cases (per grade G7-G9: 1 STE probation, 1 BEC retained, 1 BEC conditional)"
+            : "mixed demo (1 retained, 1 remedial, 1 program failure)";
 
       const schoolYearLabel = await getActiveSchoolYearLabel();
 
@@ -673,20 +676,32 @@ export default function (router: Router) {
 
         const serverRoot = path.resolve(__dirname, "..", "..", "..");
         const bin = path.join(serverRoot, "node_modules", "ts-node", "dist", "bin.js");
-        // Demo profile: 1 retained (G9), 1 remedial (G8), 1 STE
-        // program-failure learner (G7-G9, exactly 1 in-program subject) who
-        // rolls into a BEC/Regular section next school year. The script's own
-        // defaults stay 2/2/0 for manual runs; only this dev tool pins the
-        // controlled profile. The all-pass profile pins every special picker to
-        // 0 so no learner can end up retained, remedial, or failing a program.
+        // Demo profiles:
+        // - default: 1 retained (G9), 1 remedial (G8), 1 STE program-failure
+        //   learner (G7-G9, exactly 1 in-program subject) who rolls into a
+        //   BEC/Regular section next school year.
+        // - enrollpro-cases: per grade (G7-G9) 1 STE probation learner, 1
+        //   retained learner, 1 conditionally promoted learner. EnrollPro reads
+        //   the final grades and checks the DepEd retention/probation rules.
+        // The script's own defaults stay 2/2/0 for manual runs; only this dev
+        // tool pins the controlled profiles. The all-pass profile pins every
+        // special picker to 0 so no learner can end up retained, remedial, or
+        // failing a program.
         const profileArgs =
           seedProfile === "all-pass"
             ? ["--retained", "0", "--remedial", "0", "--program-fail", "0"]
-            : [
-                "--retained", "1", "--remedial", "1",
-                "--retained-grade", "9", "--remedial-grade", "8",
-                "--program-fail", "1", "--program-fail-program", "STE",
-              ];
+            : seedProfile === "enrollpro-cases"
+              ? [
+                  "--retained", "3", "--remedial", "3",
+                  "--retained-per-grade", "--remedial-per-grade",
+                  "--program-fail", "3", "--program-fail-program", "STE",
+                  "--program-fail-per-grade",
+                ]
+              : [
+                  "--retained", "1", "--remedial", "1",
+                  "--retained-grade", "9", "--remedial-grade", "8",
+                  "--program-fail", "1", "--program-fail-program", "STE",
+                ];
         const scriptArgs = [
           "--transpile-only", "prisma/seed-teacher-scores.ts", "--all", "--complete-transferees",
           "--prior-school-records",
