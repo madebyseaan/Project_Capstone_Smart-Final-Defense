@@ -18,6 +18,8 @@ import { logger } from "./logger";
 import { createAuditLog } from "./audit";
 import { AuditAction, AuditSeverity, Prisma } from "@prisma/client";
 import { getActiveSchoolYearLabel } from "./schoolYearResolver";
+import { syncAdvisoryWorkloadEntry } from "./workload";
+import { adviserDisplayName } from "./adviserInheritance";
 import {
   shouldApplyDeparture,
   type DepartureReason,
@@ -238,12 +240,49 @@ async function applyConsequences(tx: Prisma.TransactionClient, input: ApplyInput
   });
 
   // Advisory: move to the first chosen successor, else clear it (audited).
-  if ((await tx.section.count({ where: { adviserId: input.teacherId, schoolYear: input.schoolYear } })) > 0) {
-    const firstSuccessor = [...input.successorByAssignment.values()].find(Boolean) ?? null;
+  // Record the hand-over so the new adviser's page can say who it came from.
+  const advisorySections = await tx.section.findMany({
+    where: { adviserId: input.teacherId, schoolYear: input.schoolYear },
+    select: { id: true },
+  });
+
+  if (advisorySections.length > 0) {
+    const firstSuccessor =
+      [...input.successorByAssignment.values()].find((value): value is string => Boolean(value)) ?? null;
+    const departingTeacher = await tx.teacher.findUnique({
+      where: { id: input.teacherId },
+      select: {
+        employeeId: true,
+        user: { select: { firstName: true, lastName: true } },
+      },
+    });
+    const inheritedFromName = departingTeacher
+      ? adviserDisplayName({
+          employeeId: departingTeacher.employeeId,
+          firstName: departingTeacher.user.firstName,
+          lastName: departingTeacher.user.lastName,
+        })
+      : null;
+    const inheritedFromEmployeeId = departingTeacher?.employeeId ?? null;
+
     await tx.section.updateMany({
       where: { adviserId: input.teacherId, schoolYear: input.schoolYear },
-      data: { adviserId: firstSuccessor },
+      data: {
+        adviserId: firstSuccessor,
+        adviserInheritedFromName: inheritedFromName,
+        adviserInheritedFromEmployeeId: inheritedFromEmployeeId,
+        adviserInheritedAt: firstSuccessor ? input.effectiveAt : null,
+      },
     });
+
+    for (const section of advisorySections) {
+      await syncAdvisoryWorkloadEntry({
+        teacherId: firstSuccessor,
+        sectionId: section.id,
+        schoolYear: input.schoolYear,
+        tx,
+      });
+    }
   }
 
   await tx.user.update({

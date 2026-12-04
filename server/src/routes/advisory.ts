@@ -154,6 +154,9 @@ router.get(
           gradeLevel: advisorySection.gradeLevel,
           program: advisorySection.program,
           schoolYear: advisorySection.schoolYear,
+          adviserInheritedFromName: advisorySection.adviserInheritedFromName,
+          adviserInheritedFromEmployeeId: advisorySection.adviserInheritedFromEmployeeId,
+          adviserInheritedAt: advisorySection.adviserInheritedAt,
         },
         students: advisorySection.enrollments.map((e: any, index: number) => {
           const snap = e.profileSnapshot as Record<string, any> | null;

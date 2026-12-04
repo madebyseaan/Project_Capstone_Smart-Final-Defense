@@ -32,6 +32,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { FilterTabs } from "@/components/layout/FilterTabs";
 import AdvisoryPrintablesPanel from "./components/AdvisoryPrintablesPanel";
 import AdvisoryObservedValuesPanel from "./components/AdvisoryObservedValuesPanel";
+import { AdvisoryInheritedBanner } from "./components/AdvisoryInheritedBanner";
 
 type AdvisoryView = "directory" | "printables" | "observed-values";
 
@@ -328,6 +329,13 @@ export default function MyAdvisory() {
           </div>
         </div>
 
+        <AdvisoryInheritedBanner
+          className="mt-3"
+          fromName={data.section?.adviserInheritedFromName}
+          fromEmployeeId={data.section?.adviserInheritedFromEmployeeId}
+          inheritedAt={data.section?.adviserInheritedAt}
+        />
+
         {syncMessage && (
           <p className="mt-2 text-xs font-medium text-muted-foreground">{syncMessage}</p>
         )}
@@ -421,6 +429,13 @@ export default function MyAdvisory() {
             )}
           </div>
         </div>
+
+        <AdvisoryInheritedBanner
+          className="mt-5"
+          fromName={data.section?.adviserInheritedFromName}
+          fromEmployeeId={data.section?.adviserInheritedFromEmployeeId}
+          inheritedAt={data.section?.adviserInheritedAt}
+        />
         </div>
 
         {/* Quick Insights */}

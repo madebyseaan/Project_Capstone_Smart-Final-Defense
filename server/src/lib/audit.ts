@@ -8,7 +8,13 @@ export type AuditOutcome = "success" | "failure";
 
 export async function createAuditLog(
   action: AuditAction,
-  user: { id?: string | null; firstName?: string | null; lastName?: string | null; role: string },
+  user: {
+    id?: string | null;
+    username?: string | null;
+    firstName?: string | null;
+    lastName?: string | null;
+    role: string;
+  },
   target: string,
   targetType: string,
   details: string,

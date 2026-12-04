@@ -849,6 +849,9 @@ export interface AdvisoryData {
     name: string;
     gradeLevel: string;
     schoolYear: string;
+    adviserInheritedFromName?: string | null;
+    adviserInheritedFromEmployeeId?: string | null;
+    adviserInheritedAt?: string | null;
   };
   students?: AdvisoryStudent[];
   stats?: {
@@ -2824,8 +2827,12 @@ export const adminApi = {
     action: "seed" | "clear";
     finalized?: boolean;
     clearFirst?: boolean;
-    /** "all-pass" seeds no retained/remedial/program-failure learners. */
-    profile?: "default" | "all-pass";
+    /**
+     * "all-pass" seeds no retained/remedial/program-failure learners.
+     * "enrollpro-cases" seeds 1 STE probation, 1 retained, and 1 conditionally
+     * promoted learner per grade level (G7-G9).
+     */
+    profile?: "default" | "all-pass" | "enrollpro-cases";
   }) =>
     api.post<{
       message: string;

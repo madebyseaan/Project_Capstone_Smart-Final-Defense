@@ -18,6 +18,7 @@
     "prisma:seed-grades": "ts-node prisma/seed-grades.ts",
     "prisma:seed-teacher-scores": "ts-node prisma/seed-teacher-scores.ts",
     "data:check": "ts-node --transpile-only scripts/check-data-integrity.ts",
+    "data:backfill-adviser-inheritance": "ts-node --transpile-only prisma/backfill-adviser-inheritance.ts",
     "grades:realign": "ts-node scripts/realign-seeded-grades.ts",
     "grades:recompute": "ts-node prisma/recompute-stale-grades.ts",
     "grades:trim-columns": "ts-node prisma/trim-assessment-columns.ts",

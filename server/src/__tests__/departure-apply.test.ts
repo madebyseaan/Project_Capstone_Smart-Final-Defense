@@ -58,7 +58,13 @@ beforeAll(async () => {
   subjectId = subject.id;
 
   const section = await prisma.section.create({
-    data: { name: `DEP-SEC-${SUFFIX}`, gradeLevel: "GRADE_7", schoolYear, status: "ACTIVE" },
+    data: {
+      name: `DEP-SEC-${SUFFIX}`,
+      gradeLevel: "GRADE_7",
+      schoolYear,
+      status: "ACTIVE",
+      adviserId: departingTeacherId,
+    },
   });
   sectionId = section.id;
 
@@ -163,6 +169,20 @@ describe("teacher departure lifecycle", () => {
       },
     });
     expect(inherited?.isActive).toBe(true);
+
+    // The advisory moves with the class, records who handed it over, and leaves
+    // exactly one ADVISORY_ROLE row for the successor.
+    const section = await prisma.section.findUniqueOrThrow({ where: { id: sectionId } });
+    expect(section.adviserId).toBe(successorTeacherId);
+    expect(section.adviserInheritedFromEmployeeId).toBe(`EMP-DEP-${SUFFIX}`);
+    expect(section.adviserInheritedAt).not.toBeNull();
+
+    const advisoryRows = await prisma.workloadEntry.findMany({
+      where: { sectionId, schoolYear, type: "ADVISORY_ROLE" },
+      select: { teacherId: true },
+    });
+    expect(advisoryRows).toHaveLength(1);
+    expect(advisoryRows[0].teacherId).toBe(successorTeacherId);
   });
 
   it("removes a departed teacher's schedule but keeps a scheduled one", async () => {
