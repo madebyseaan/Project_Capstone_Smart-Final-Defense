@@ -132,13 +132,15 @@ export function parseUserAgent(uaRaw?: string | null): ParsedUserAgent {
   };
 }
 
-/** Build the audit context from an Express request. */
+/**
+ * Build the audit context from an Express request.
+ *
+ * Use `req.ip`, never the raw `X-Forwarded-For` header. Express only resolves
+ * that header for trusted proxies (see `config/proxy.ts`); reading it directly
+ * would let any direct client spoof the recorded IP.
+ */
 export function buildAuditContext(req: Request): AuditContext {
-  const forwarded = req.headers["x-forwarded-for"];
-  const forwardedIp = Array.isArray(forwarded) ? forwarded[0] : forwarded;
-  const ip = normalizeIp(
-    (forwardedIp && forwardedIp.split(",")[0]) || req.ip || req.socket?.remoteAddress
-  );
+  const ip = normalizeIp(req.ip || req.socket?.remoteAddress);
 
   const userAgentHeader = req.headers["user-agent"];
   const userAgent = (Array.isArray(userAgentHeader) ? userAgentHeader[0] : userAgentHeader) || null;

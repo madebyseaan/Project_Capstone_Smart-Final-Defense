@@ -43,6 +43,7 @@ import { startUnifiedSyncScheduler, stopUnifiedSyncScheduler } from "./lib/syncC
 import { startAtlasScheduleFeedPoller, stopAtlasScheduleFeedPoller } from "./lib/atlasScheduleFeed";
 import { resumePendingTeacherArchives } from "./lib/teacherYearArchive";
 import { prisma } from "./lib/prisma";
+import { TRUST_PROXY } from "./config/proxy";
 import { globalLimiter } from "./middleware/rateLimiter";
 import { csrfProtection } from "./middleware/csrf";
 import { auditContextMiddleware } from "./middleware/auditContext";
@@ -55,8 +56,10 @@ import { ensureGradingProfiles } from "./lib/gradingProfiles";
 const app = express();
 const PORT = process.env.PORT || 5003;
 
-// Trust proxy (needed for accurate req.ip behind reverse proxy)
-app.set("trust proxy", 1);
+// Trust proxy (needed for accurate req.ip behind reverse proxy).
+// Only loopback is trusted: Funnel and Vite connect from 127.0.0.1/::1.
+// Direct LAN/Tailscale clients must not be able to spoof X-Forwarded-For.
+app.set("trust proxy", TRUST_PROXY);
 
 // CORS — configurable via CORS_ORIGIN env var (comma-separated)
 const defaultOrigins = ["http://localhost:5173", "http://localhost:5174", "http://localhost:5175", "http://localhost:3000"];
