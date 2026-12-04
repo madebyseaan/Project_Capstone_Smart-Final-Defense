@@ -312,8 +312,8 @@ export default function (router: Router) {
           ? {
               id: req.user.id,
               username: req.user.username,
-              firstName: req.user.username,
-              lastName: "",
+              firstName: req.user.firstName,
+              lastName: req.user.lastName,
               role: req.user.role,
             }
           : undefined,
@@ -483,8 +483,8 @@ export default function (router: Router) {
             AuditAction.UPDATE,
             {
               id: req.user?.id,
-              firstName: req.user?.username,
-              lastName: "",
+              firstName: req.user?.firstName,
+              lastName: req.user?.lastName,
               role: req.user?.role ?? "ADMIN",
             },
             "GradingMode",
@@ -507,8 +507,8 @@ export default function (router: Router) {
           AuditAction.UPDATE,
           {
             id: req.user?.id,
-            firstName: req.user?.username,
-            lastName: "",
+            firstName: req.user?.firstName,
+            lastName: req.user?.lastName,
             role: req.user?.role ?? "ADMIN",
           },
           "GradingMode",
@@ -587,7 +587,7 @@ export default function (router: Router) {
 
       await createAuditLog(
         AuditAction.UPDATE,
-        { id: req.user?.id, firstName: req.user?.username, lastName: "", role: req.user?.role ?? "ADMIN" },
+        { id: req.user?.id, firstName: req.user?.firstName, lastName: req.user?.lastName, role: req.user?.role ?? "ADMIN" },
         "TransmutationTable",
         "CONFIG",
         `Replaced transmutation table with ${entries.length} entries`,
@@ -753,7 +753,7 @@ export default function (router: Router) {
 
       await createAuditLog(
         AuditAction.UPDATE,
-        { id: req.user?.id, firstName: req.user?.username, lastName: "", role: req.user?.role ?? "ADMIN" },
+        { id: req.user?.id, firstName: req.user?.firstName, lastName: req.user?.lastName, role: req.user?.role ?? "ADMIN" },
         "TransmutationTable",
         "CONFIG",
         "Reset transmutation table to DepEd defaults (41 entries)",

@@ -174,7 +174,11 @@ router.post("/eosy/finalize", authenticateToken, validate(eosyFinalizeSchema), a
       finalizeSectionEosy({
         sectionId,
         schoolYear,
-        actor: { id: user.id, name: user.username, role: user.role },
+        actor: {
+        id: user.id,
+        name: [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username,
+        role: user.role,
+      },
       }),
     );
 
@@ -269,7 +273,11 @@ router.post("/eosy/unfinalize", authenticateToken, validate(eosyFinalizeSchema),
       unfinalizeSectionEosy({
         sectionId,
         schoolYear,
-        actor: { id: user.id, name: user.username, role: user.role },
+        actor: {
+        id: user.id,
+        name: [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username,
+        role: user.role,
+      },
         force,
       }),
     );
@@ -342,7 +350,11 @@ router.post("/eosy/unfinalize-all", authenticateToken, validate(eosyUnfinalizeAl
         unfinalizeSectionEosy({
           sectionId: section.sectionId,
           schoolYear,
-          actor: { id: user.id, name: user.username, role: user.role },
+          actor: {
+        id: user.id,
+        name: [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username,
+        role: user.role,
+      },
         }),
       );
 

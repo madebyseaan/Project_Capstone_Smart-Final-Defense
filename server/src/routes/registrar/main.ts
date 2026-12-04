@@ -1397,7 +1397,7 @@ router.post("/finalize-grades", authenticateToken, validate(finalizeGradesSchema
 
       await createAuditLog(
         AuditAction.UPDATE,
-        { id: user.id, firstName: user.username, lastName: "", role: user.role },
+        { id: user.id, firstName: user.firstName, lastName: user.lastName, role: user.role },
         `Grades finalized: section ${sectionId} ${term} subject ${subjectId}`,
         "Grade",
         `${user.username} finalized ${result.count} grade(s) for section ${sectionId}, ${term}, subject ${subjectId} (SY ${schoolYearLabel}).`,
@@ -1472,7 +1472,7 @@ router.post("/unfinalize-grades", authenticateToken, validate(finalizeGradesSche
 
       await createAuditLog(
         AuditAction.UPDATE,
-        { id: user.id, firstName: user.username, lastName: "", role: user.role },
+        { id: user.id, firstName: user.firstName, lastName: user.lastName, role: user.role },
         `Grades unfinalized: section ${sectionId} ${term} subject ${subjectId}`,
         "Grade",
         `${user.username} unfinalized ${result.count} grade(s) for section ${sectionId}, ${term}, subject ${subjectId} (SY ${schoolYearLabel}).`,

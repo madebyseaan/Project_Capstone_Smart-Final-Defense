@@ -149,7 +149,7 @@ export default function registerTermFinalizationRoutes(router: Router): void {
 
         await createAuditLog(
           AuditAction.UPDATE,
-          { id: user.id, firstName: user.username, lastName: "", role: user.role },
+          { id: user.id, firstName: user.firstName, lastName: user.lastName, role: user.role },
           `Term finalize: ${result.sectionName} ${term} (${schoolYear})`,
           "Grade",
           `${user.username} finalized ${result.finalizedCount} grade(s) across ${result.subjectCount} subject(s) for section ${result.sectionName}, ${term} (SY ${schoolYear}). ${result.remainingTermDrafts} draft grade(s) remain in this term.`,
@@ -211,7 +211,7 @@ export default function registerTermFinalizationRoutes(router: Router): void {
 
         await createAuditLog(
           AuditAction.UPDATE,
-          { id: user.id, firstName: user.username, lastName: "", role: user.role },
+          { id: user.id, firstName: user.firstName, lastName: user.lastName, role: user.role },
           `Term unfinalize: ${result.sectionName} ${term} (${schoolYear})`,
           "Grade",
           `${user.username} unfinalized ${result.unfinalizedCount} grade(s) across ${result.subjectCount} subject(s) for section ${result.sectionName}, ${term} (SY ${schoolYear}).`,

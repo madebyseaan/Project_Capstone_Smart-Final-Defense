@@ -583,7 +583,12 @@ export default function (router: Router) {
         const archiveResult = await archiveSchoolYear({
           schoolYearId: id,
           yearLabel: year.label,
-          actor: { id: req.user!.id, name: req.user!.username },
+          actor: {
+            id: req.user!.id,
+            name:
+              [req.user!.firstName, req.user!.lastName].filter(Boolean).join(" ") ||
+              req.user!.username,
+          },
           reason: `Manual archive via School Years (${req.user!.username})`,
         });
         if (!archiveResult.ok) {

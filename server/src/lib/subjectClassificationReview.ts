@@ -23,6 +23,8 @@ export interface ReviewActor {
   id: string;
   username: string;
   role: string;
+  firstName?: string | null;
+  lastName?: string | null;
 }
 
 export interface SubjectClassificationItem {
@@ -296,7 +298,12 @@ async function audit(
 ): Promise<void> {
   await createAuditLog(
     AuditAction.CONFIG,
-    { id: actor.id, firstName: actor.username, lastName: "", role: actor.role },
+    {
+      id: actor.id,
+      firstName: actor.firstName ?? null,
+      lastName: actor.lastName ?? null,
+      role: actor.role,
+    },
     "SubjectClassification",
     "SubjectClassification",
     `Subject classification ${action.toLowerCase()} for ${subject.code}: ${details}`,

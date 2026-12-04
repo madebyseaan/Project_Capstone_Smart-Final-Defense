@@ -324,7 +324,15 @@ router.post("/login", loginLimiter, validate(loginSchema), async (req: Request, 
     if (!user && !isEpServiceReachable) {
       await createAuditLog(
         AuditAction.LOGIN,
-        { firstName: email, lastName: null, role: "UNKNOWN" },
+        localUser
+          ? {
+              id: localUser.id,
+              username: localUser.username,
+              firstName: localUser.firstName,
+              lastName: localUser.lastName,
+              role: localUser.role,
+            }
+          : { firstName: email, lastName: null, role: "UNKNOWN" },
         `Login attempt: ${email}`,
         "Auth",
         `Login deferred — EnrollPro auth service unreachable for: ${email}`,
@@ -360,7 +368,15 @@ router.post("/login", loginLimiter, validate(loginSchema), async (req: Request, 
       // Log failed login attempt
       await createAuditLog(
         AuditAction.LOGIN,
-        { firstName: email, lastName: null, role: "UNKNOWN" },
+        localUser
+          ? {
+              id: localUser.id,
+              username: localUser.username,
+              firstName: localUser.firstName,
+              lastName: localUser.lastName,
+              role: localUser.role,
+            }
+          : { firstName: email, lastName: null, role: "UNKNOWN" },
         `Login attempt: ${email}`,
         "Auth",
         `Failed login attempt for: ${email} — invalid credentials`,

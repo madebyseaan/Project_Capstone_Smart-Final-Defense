@@ -38,13 +38,15 @@ function requireRegistrar(req: AuthRequest, res: Response): boolean {
 
 function actorOf(req: AuthRequest) {
   const user = req.user!;
+  const displayName =
+    [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username;
   return {
     id: user.id,
-    name: user.username,
+    name: displayName,
     audit: {
       id: user.id,
-      firstName: user.username,
-      lastName: "",
+      firstName: user.firstName,
+      lastName: user.lastName,
       role: user.role,
       username: user.username,
     },

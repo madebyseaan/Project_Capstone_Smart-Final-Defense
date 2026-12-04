@@ -53,7 +53,11 @@ export default function (router: Router) {
         prisma.auditLog.count({ where: GRADE_MUTATION_WHERE }),
         prisma.auditLog.groupBy({
           by: ["userId"],
-          where: { createdAt: { gte: startOfToday }, userId: { not: null } },
+          where: {
+            createdAt: { gte: startOfToday },
+            userId: { not: null },
+            outcome: "success",
+          },
         }),
       ]);
 
