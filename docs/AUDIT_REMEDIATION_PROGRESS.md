@@ -218,6 +218,34 @@
 - **F01 "19 REGISTRAR with no userId"** is 18 seed rows + 1 real EOSY row with a userId. The 18 seed rows are expected to remain role-named in history.
 - The live audit query contract now includes `category=other` (the server previously ignored it).
 
+## Re-audit after the fixes (2026-12-05)
+
+A fresh read-only audit was run against the live DB and API after all phases.
+
+**Verified good**
+- Role-named rows created **after G3**: **0**.
+- Numeric action names created after G3: **0**.
+- Failed logins after G3 are attributed (`Jose Rizal / ADMIN`, `userId` set, `outcome=failure`).
+- Grade KPI: broad 29, narrow **13**; API `counts.gradeChanges` **13**.
+- Sync-noise rows created after G8: **0** (the old 605 remain as history).
+- Audit API: `limit=abc`, `action=bogus`, `offset=-5` → **400**; `limit=9999` → 200 / 200 rows; `category=other` → 5 rows; facets → **8 actors / 8 unique**.
+- Local-day filter Dec 4: DB **31**, API **31**.
+- CSV export: 326 rows + header, `X-Audit-Export-Count=326`, no truncation; UI now warns if >5,000.
+- SSE: no `token=` in any stream URL; live event received via cookie; e2e 3/3.
+- pm2 error log: no new error-level lines after the final restart (last system error remains 2026-12-04 00:28Z).
+
+**Still open / missed (known, not regressions)**
+- **Audit access/export is still not audited** (0 rows). This is F12; needs the view/export action decision (one-way enum migration).
+- **X-Forwarded-For trust** is unchanged (F13); needs the topology matrix.
+- **G10 migration is still pending**: `20261203090000_add_atlas_schedule_feed_cursor`; `AtlasScheduleFeedCursor` table still absent (feed inert, secret unset).
+- The server still accepts `?token=` on every route for backward compatibility; the client no longer sends it.
+- The 36 historical role-named rows and 605 historical noise rows remain by design (audit evidence is not rewritten).
+- Teacher portal is still untestable while EnrollPro is offline.
+- The two `atlas-c3-filters` full-suite failures are pre-existing and also fail on `main`.
+- New G7 audit calls are covered on the test DB; live-only coverage for transmutation add/delete and SF1/SF5 is still manual.
+
+**Re-audit verdict:** the shipped scope has no new audit-data or API regressions. The remaining items are the documented deferred decisions.
+
 ## Known issues / environment notes
 
 - **No `pg_dump` installed.** No full DB backup was taken. No destructive dev-DB change has been made. Do not run G10 (migration) without a restorable backup.
