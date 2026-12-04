@@ -224,8 +224,10 @@ These four items are recorded as known limitations of this merge. They are not r
 
 1. **Audit views/exports are still not logged.** `/admin/logs`, `/admin/logs/facets`, and `/admin/logs/export` write no audit row (0 rows). Follow-up: add `VIEW`/`EXPORT` to `AuditAction` (one-way enum migration) or reuse `CONFIG` with an `AuditLog` target type. Decision deferred.
 2. **`X-Forwarded-For` is still trusted from any peer.** `buildAuditContext` prefers the first XFF hop, so a direct client can spoof the recorded IP/network. Fix requires the trusted-proxy topology matrix (planning doc D1).
-3. **The ATLAS feed migration is still pending.** `20261203090000_add_atlas_schedule_feed_cursor` is not applied and `AtlasScheduleFeedCursor` does not exist. The feed is inert because `SMART_SCHEDULE_FEED_SECRET` is unset. Do not enable the feed or apply the migration without a restorable DB backup (`pg_dump` is not installed on this machine).
+3. **The ATLAS feed migration is still pending.** `20261203090000_add_atlas_schedule_feed_cursor` is not applied and `AtlasScheduleFeedCursor` does not exist. The feed is inert because `SMART_SCHEDULE_FEED_SECRET` is unset. Do not enable the feed or apply the migration without a restorable DB backup. Correction: `pg_dump` **is** installed at `C:\Program Files\PostgreSQL\18\bin` (not on PATH); `server/scripts/backup.ts` finds it. See the closure plan for the backup/rehearsal steps.
 4. **The server still accepts `?token=` on every route.** The client no longer appends the JWT to SSE URLs, but `authenticateToken` keeps the query-token fallback for backward compatibility. Follow-up: restrict it to stream routes, then remove it.
+
+**Closure plan:** `docs/AUDIT_GAP_REMEDIATION_PLAN.md` — verified topology, file-by-file changes, backup/rehearsal procedure, regression gates, and open decisions.
 
 ## Re-audit after the fixes (2026-12-05)
 
