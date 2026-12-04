@@ -63,7 +63,7 @@ function isGradeMutation(log: AdminAuditLog): boolean {
   return !NON_GRADE_MUTATION_PREFIXES.some((prefix) => (log.target ?? "").startsWith(prefix));
 }
 
-function buildLogQuery(filters: AuditFilters): AuditLogQuery {
+function buildFilterQuery(filters: AuditFilters): AuditLogQuery {
   return {
     action: filters.action !== "all" ? filters.action : undefined,
     severity: filters.severity !== "all" ? filters.severity : undefined,
@@ -74,7 +74,14 @@ function buildLogQuery(filters: AuditFilters): AuditLogQuery {
     category: filters.category !== "all" ? filters.category : undefined,
     from: periodStart(filters.period),
     search: filters.search.trim() || undefined,
-    limit: 100,
+  };
+}
+
+function buildLogQuery(filters: AuditFilters, page: number, perPage: number): AuditLogQuery {
+  return {
+    ...buildFilterQuery(filters),
+    limit: perPage,
+    offset: (page - 1) * perPage,
   };
 }
 
@@ -138,14 +145,28 @@ export default function AuditLogs() {
   const eventSourceRef = useRef<EventSource | null>(null);
   const filtersRef = useRef(filters);
 
+  const pagination = usePagination({ totalRows: total });
+  const page = pagination.page;
+  const perPage = pagination.rowsPerPage;
+  const pageRef = useRef(page);
+  const rowsPerPageRef = useRef(perPage);
+
   useEffect(() => {
     filtersRef.current = filters;
   }, [filters]);
 
+  useEffect(() => {
+    pageRef.current = page;
+  }, [page]);
+
+  useEffect(() => {
+    rowsPerPageRef.current = perPage;
+  }, [perPage]);
+
   const fetchLogs = useCallback(async () => {
     try {
       setLoading(true);
-      const response = await adminApi.getLogs(buildLogQuery(filters));
+      const response = await adminApi.getLogs(buildLogQuery(filters, page, perPage));
       setLogs(response.data.logs);
       setTotal(response.data.total);
       setCounts({
@@ -158,6 +179,7 @@ export default function AuditLogs() {
         gradeChanges: response.data.counts.gradeChanges ?? 0,
         activeStaff: response.data.counts.activeStaff ?? 0,
       });
+      setLiveCount(0);
       setError(null);
     } catch (err) {
       console.error("Failed to fetch logs:", err);
@@ -165,7 +187,7 @@ export default function AuditLogs() {
     } finally {
       setLoading(false);
     }
-  }, [filters]);
+  }, [filters, page, perPage]);
 
   const fetchFacets = useCallback(async (showLoading = false) => {
     if (showLoading) setFacetsLoading(true);
@@ -214,7 +236,11 @@ export default function AuditLogs() {
       es.onmessage = (event) => {
         const newLog: AdminAuditLog = JSON.parse(event.data);
         if (logMatchesFilters(newLog, filtersRef.current)) {
-          setLogs((prev) => [newLog, ...prev].slice(0, 100));
+          // Never insert a fresh row into a page other than the first: doing so
+          // would shift the server-side offset window and duplicate/miss rows.
+          if (pageRef.current === 1) {
+            setLogs((prev) => [newLog, ...prev].slice(0, rowsPerPageRef.current));
+          }
           setTotal((prev) => prev + 1);
         }
         setCounts((prev) => ({
@@ -257,21 +283,24 @@ export default function AuditLogs() {
 
   const handleFiltersChange = (patch: Partial<AuditFilters>) => {
     setFilters((prev) => ({ ...prev, ...patch }));
+    pagination.setPage(1);
   };
 
   const handleResetFilters = () => {
     setFilters(defaultAuditFilters);
+    pagination.setPage(1);
   };
 
   const handleSelectActor = (actor: AuditActorSummary) => {
     setFilters((prev) => ({ ...prev, actorId: actor.userId }));
     setView("feed");
+    pagination.setPage(1);
   };
 
   const handleExport = async () => {
     try {
       setExporting(true);
-      const response = await adminApi.exportLogs(buildLogQuery(filters));
+      const response = await adminApi.exportLogs(buildFilterQuery(filters));
       const blob = new Blob([response.data as BlobPart], { type: "text/csv" });
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -294,7 +323,13 @@ export default function AuditLogs() {
     setDetailOpen(true);
   };
 
-  const pagination = usePagination({ totalRows: logs.length });
+  // The table is already server-paged: `logs` is the current page. Give the
+  // DataTable an identity slice while keeping the hook's page/rows-per-page
+  // state and the server's total for the footer.
+  const serverPagination = {
+    ...pagination,
+    slice: <T,>(rows: T[]): T[] => rows,
+  };
   const selectedActor = facets.actors.find((actor) => actor.userId === filters.actorId);
   const activeFilterCount = countActiveAuditFilters(filters);
 
@@ -437,9 +472,7 @@ export default function AuditLogs() {
 
   const tableDescription = selectedActor
     ? `All recorded events for ${selectedActor.name}. Click a row for full details.`
-    : total > logs.length
-      ? `${total.toLocaleString()} matching events — showing the most recent ${logs.length}.`
-      : `${total.toLocaleString()} matching ${total === 1 ? "event" : "events"}. Click a row for full details.`;
+    : `${total.toLocaleString()} matching ${total === 1 ? "event" : "events"}. Click a row for full details.`;
 
   return (
     <div className="space-y-6 animate-fade-in w-full">
@@ -518,7 +551,7 @@ export default function AuditLogs() {
             description={tableDescription}
             rowKey={(log) => log.id}
             onRowClick={openDetail}
-            pagination={pagination}
+            pagination={serverPagination}
           />
         </TabsContent>
 
