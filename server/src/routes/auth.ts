@@ -6,6 +6,7 @@ import { prisma } from "../lib/prisma";
 import { authenticateToken, AuthRequest } from "../middleware/auth";
 import { createAuditLog } from "../lib/audit";
 import { validateEnrollProTeacherCredentials } from "../lib/enrollproClient";
+import { departedAccountNotice } from "../lib/departureLogin";
 import { isWithinTeacherOfflineGrace } from "../lib/teacherOfflineGrace";
 import { getCachedEnrollProTeachers } from "../lib/syncCache";
 import { triggerImmediateSync } from "../lib/syncCoordinator";
@@ -23,6 +24,14 @@ import {
 } from "../lib/tokens";
 
 const router = Router();
+
+// One message for every credential failure. It stays neutral about account
+// status: an unauthenticated caller must not learn whether the identifier
+// exists, is closed, or simply has the wrong password. Closed accounts get the
+// specific ACCOUNT_DEPARTED notice only after the password is proven.
+const INVALID_CREDENTIALS_MESSAGE =
+  "Invalid employee ID or password. If you recently changed your password, " +
+  "use the new one. Contact the school administrator if you need help.";
 
 // Rate limiter for login endpoint — prevents brute-force attacks
 const loginLimiter = rateLimit({
@@ -86,6 +95,35 @@ router.post("/login", loginLimiter, validate(loginSchema), async (req: Request, 
       }
     }
 
+    // 1a. Closed teacher account. The password must have been verified by
+    // EnrollPro at least once before we name the departure; a synced account
+    // still carries a bootstrap password it never proved ownership of.
+    if (localUser && localMatch && localUser.role === "TEACHER" && localUser.lastEnrollProAuthAt) {
+      const departureNotice = departedAccountNotice(localUser);
+      if (departureNotice) {
+        await createAuditLog(
+          AuditAction.LOGIN,
+          {
+            id: localUser.id,
+            username: localUser.username,
+            firstName: localUser.firstName,
+            lastName: localUser.lastName,
+            role: localUser.role,
+          },
+          `Login blocked: ${localUser.username} (departed ${departureNotice.effectiveDate})`,
+          "Auth",
+          `Login attempt blocked — account closed due to ${departureNotice.reason} effective ${departureNotice.effectiveDate}`,
+          ipAddress,
+          AuditSeverity.WARNING,
+          localUser.id,
+          { code: departureNotice.code, reason: departureNotice.reason, effectiveDate: departureNotice.effectiveDate },
+          "failure",
+        );
+        res.status(403).json(departureNotice);
+        return;
+      }
+    }
+
     // 1b. Faculty gate for locally-authenticated teachers (5-min staleness closer)
     if (user && isValidPassword && user.role === 'TEACHER') {
       try {
@@ -134,15 +172,29 @@ router.post("/login", loginLimiter, validate(loginSchema), async (req: Request, 
         const isRegistrarRole = rolesList.some((r) => ['REGISTRAR', 'HEAD_REGISTRAR', 'SCHOOL_REGISTRAR', 'REGISTRATION_OFFICER'].includes(String(r).toUpperCase()));
         const assignedRole = isAdminRole ? 'ADMIN' : (isRegistrarRole ? 'REGISTRAR' : 'TEACHER');
 
-        // Faculty gate: TEACHER must be in EP faculty list
+        // Faculty gate: a TEACHER must be in the EnrollPro faculty roster.
+        // The roster is a second source, not the credential proof. Only a
+        // non-empty roster that omits this employee is authoritative; an empty
+        // or unavailable roster must not lock out an existing active teacher
+        // (that made login fail whenever the integration feed was degraded).
+        const requiresFacultyCheck = assignedRole === 'TEACHER';
+        let facultyRosterChecked = false;
         let isFacultyMember = true;
-        if (assignedRole === 'TEACHER') {
+        if (requiresFacultyCheck) {
           try {
             const epFaculty = await getCachedEnrollProTeachers(false, false);
-            isFacultyMember = epFaculty.length > 0 && epFaculty.some((t) => String(t.employeeId ?? '').trim() === empId);
-          } catch {
-            // EP unreachable — for live-auth, allow existing users only
-            isFacultyMember = false;
+            if (epFaculty.length > 0) {
+              facultyRosterChecked = true;
+              isFacultyMember = epFaculty.some((t) => String(t.employeeId ?? '').trim() === empId);
+            } else {
+              logger.warn(
+                '[Auth] EnrollPro faculty roster is empty — deferring membership decision to the sync/prune engine for existing accounts.',
+              );
+            }
+          } catch (err: any) {
+            logger.warn(
+              `[Auth] EnrollPro faculty roster unavailable — deferring membership decision to the sync/prune engine for existing accounts: ${err.message}`,
+            );
           }
         }
 
@@ -152,12 +204,17 @@ router.post("/login", loginLimiter, validate(loginSchema), async (req: Request, 
         });
 
         if (!existingUser) {
-          if (!isFacultyMember) {
-            // Cannot verify membership or not a faculty member — block
+          if (requiresFacultyCheck && (!facultyRosterChecked || !isFacultyMember)) {
+            // A brand-new account needs positive proof of faculty membership;
+            // an empty/unavailable roster is not proof either way.
+            if (!facultyRosterChecked) {
+              res.status(503).json({
+                message: 'Could not verify your EnrollPro faculty membership right now. Please try again shortly.',
+              });
+              return;
+            }
             res.status(401).json({
-              message: assignedRole === 'TEACHER'
-                ? 'Authenticated on EnrollPro but not a current faculty member. Contact your school administrator.'
-                : 'Authentication failed.',
+              message: 'Authenticated on EnrollPro but not a current faculty member. Contact your school administrator.',
             });
             return;
           }
@@ -174,8 +231,9 @@ router.post("/login", loginLimiter, validate(loginSchema), async (req: Request, 
           });
         } else {
           // Never modify status via live-auth — only prune engine or admin changes status
-          if (!isFacultyMember) {
-            // Block login if not faculty — but don't touch the existing user
+          if (requiresFacultyCheck && facultyRosterChecked && !isFacultyMember) {
+            // Block login if the roster positively excludes the teacher — but
+            // don't touch the existing user.
             if (existingUser.status !== 'ACTIVE') {
               res.status(401).json({ message: 'Authentication failed.' });
               return;
@@ -312,12 +370,36 @@ router.post("/login", loginLimiter, validate(loginSchema), async (req: Request, 
         undefined,
         "failure"
       );
-      res.status(401).json({ message: "Invalid username or password" });
+      res.status(401).json({ message: INVALID_CREDENTIALS_MESSAGE });
       return;
     }
 
     // Check user status — suspended/deactivated users cannot log in
     if (user.status !== "ACTIVE") {
+      const departureNotice = departedAccountNotice(user);
+      if (departureNotice) {
+        await createAuditLog(
+          AuditAction.LOGIN,
+          {
+            id: user.id,
+            username: user.username,
+            firstName: user.firstName,
+            lastName: user.lastName,
+            role: user.role,
+          },
+          `Login blocked: ${user.username} (departed ${departureNotice.effectiveDate})`,
+          "Auth",
+          `Login attempt blocked — account closed due to ${departureNotice.reason} effective ${departureNotice.effectiveDate}`,
+          ipAddress,
+          AuditSeverity.WARNING,
+          user.id,
+          { code: departureNotice.code, reason: departureNotice.reason, effectiveDate: departureNotice.effectiveDate },
+          "failure",
+        );
+        res.status(403).json(departureNotice);
+        return;
+      }
+
       const statusMessage = user.status === "SUSPENDED"
         ? "Your account was removed from EnrollPro and can no longer access SMART."
         : "Your account has been deactivated.";

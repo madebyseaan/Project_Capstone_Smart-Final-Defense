@@ -4,7 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Eye, EyeOff, LogIn, User, Lock, AlertCircle, CheckCircle, BookOpen, ClipboardList, Sparkles, Users2, TrendingUp, WifiOff } from "lucide-react";
+import { Eye, EyeOff, LogIn, User, Lock, AlertCircle, CheckCircle, BookOpen, ClipboardList, Sparkles, Users2, TrendingUp, WifiOff, UserX } from "lucide-react";
 import axios from "axios";
 import * as m from "motion/react-m";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -41,7 +41,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [errorKind, setErrorKind] = useState<"generic" | "enrollpro">("generic");
+  const [errorKind, setErrorKind] = useState<"generic" | "enrollpro" | "departed">("generic");
   const [success, setSuccess] = useState<LoginResponse | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -93,7 +93,13 @@ export default function LoginPage() {
     } catch (err) {
       if (axios.isAxiosError(err) && err.response) {
         const data = err.response.data as { message?: string; code?: string } | undefined;
-        setErrorKind(data?.code === "ENROLLPRO_UNAVAILABLE" ? "enrollpro" : "generic");
+        setErrorKind(
+          data?.code === "ENROLLPRO_UNAVAILABLE"
+            ? "enrollpro"
+            : data?.code === "ACCOUNT_DEPARTED"
+              ? "departed"
+              : "generic",
+        );
         setError(data?.message || "Login failed");
       } else {
         setErrorKind("generic");
@@ -251,7 +257,20 @@ export default function LoginPage() {
                   </div>
                 </m.div>
               )}
-              {error && errorKind !== "enrollpro" && (
+              {error && errorKind === "departed" && (
+                <m.div
+                  {...entrance.fadeUp(0, -4)}
+                  role="alert"
+                  className="mb-4 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3"
+                >
+                  <UserX className="w-4 h-4 mt-0.5 shrink-0 text-amber-700" aria-hidden="true" />
+                  <div>
+                    <p className="text-sm font-semibold text-amber-900">Account no longer active</p>
+                    <p className="mt-1 text-xs leading-relaxed text-amber-800">{error}</p>
+                  </div>
+                </m.div>
+              )}
+              {error && errorKind === "generic" && (
                 <m.div
                   {...entrance.fadeUp(0, -4)}
                   role="alert"
