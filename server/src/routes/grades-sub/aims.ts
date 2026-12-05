@@ -34,7 +34,7 @@ type AimsWriteAssignment = Prisma.ClassAssignmentGetPayload<{
   include: { subject: true; section: true };
 }>;
 
-async function resolveAimsWriteContext(
+export async function resolveAimsWriteContext(
   req: AuthRequest,
   classAssignmentId: string,
   term: Term,
@@ -46,7 +46,12 @@ async function resolveAimsWriteContext(
   if (!teacher) return { error: { status: 404, body: { message: "Teacher profile not found" } } };
 
   const classAssignment = await prisma.classAssignment.findFirst({
-    where: { id: classAssignmentId, teacherId: teacher.id },
+    // D6: the owner or the temporary substitute may import AIMS scores, matching
+    // the manual grade routes. Linking/unlinking the AIMS course stays owner-only.
+    where: {
+      id: classAssignmentId,
+      OR: [{ teacherId: teacher.id }, { coverTeacherId: teacher.id }],
+    },
     include: { subject: true, section: true },
   });
   if (!classAssignment) return { error: { status: 403, body: { message: "Not authorized for this class" } } };

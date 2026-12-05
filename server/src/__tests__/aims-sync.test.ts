@@ -9,7 +9,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { binTerm, dedupLatestAttempt, processAimsCourseData, type TermEndDates } from "../lib/aimsScoreSync";
 import { importAimsScoresToGrades } from "../lib/aimsImport";
 import { computeCourseWarnings, rankCoursesForAssignment, scoreCourseMatch } from "../lib/aimsCourseMatch";
-import type { AimsPublicScoresPayload } from "../schemas/aims";
+import { aimsPublicScoresSchema, type AimsPublicScoresPayload } from "../schemas/aims";
 import { gradeSaveSchema } from "../schemas/grades";
 import { prisma } from "../lib/prisma";
 
@@ -83,6 +83,18 @@ const mkPayload = (rows?: AimsPublicScoresPayload["rows"]): AimsPublicScoresPayl
   weights: { ww: 30, pt: 70 }, rows: rows ?? [mkRow()],
 });
 
+describe("aimsPublicScoresSchema termIndex", () => {
+  it("accepts termIndex 4 (QUARTERS) without rejecting the payload", () => {
+    const parsed = aimsPublicScoresSchema.safeParse(mkPayload([mkRow({ termIndex: 4 })]));
+    expect(parsed.success).toBe(true);
+  });
+
+  it("still rejects an out-of-range termIndex", () => {
+    const parsed = aimsPublicScoresSchema.safeParse(mkPayload([mkRow({ termIndex: 5 } as any)]));
+    expect(parsed.success).toBe(false);
+  });
+});
+
 describe("processAimsCourseData", () => {
   let tid: string; let sid: string; let subId: string; let caId: string; let stId: string; let st2Id: string;
 
@@ -115,6 +127,24 @@ describe("processAimsCourseData", () => {
     const row = await prisma.aimsScore.findFirst({ where: { classAssignmentId: caId, studentId: stId } });
     expect(row!.term).toBe("T1");
     expect(row!.submissionId).toBe("s1");
+  });
+
+  it("skips termIndex=4 instead of binning it into T1", async () => {
+    const r = await processAimsCourseData(
+      caId,
+      mkPayload([
+        mkRow(), // keep QUIZ:q1 alive — the sweep drops rows absent from the payload
+        mkRow({ assessmentId: "QUIZ:term4", quizTitle: "Q4", termIndex: 4 }),
+      ]),
+      TD,
+    );
+    expect(r.scoresUpserted).toBe(1);
+    expect(r.skippedUnsupportedTerm).toBe(1);
+    expect(
+      await prisma.aimsScore.findFirst({
+        where: { classAssignmentId: caId, assessmentId: "QUIZ:term4" },
+      }),
+    ).toBeNull();
   });
 
   it("matches an AIMS-native learner by userId and stores submissionId", async () => {

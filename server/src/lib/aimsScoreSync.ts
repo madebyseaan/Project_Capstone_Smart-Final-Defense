@@ -36,6 +36,8 @@ export interface AimsSyncResult {
   unmatched: Array<{ classAssignmentId: string; enrollproId: number | null; studentName: string; studentEmail: string | null }>;
   lastSyncedAt: string | null;
   reason?: string;
+  /** Rows carrying `termIndex: 4` (QUARTERS) — preserved upstream, not imported. */
+  skippedUnsupportedTerm?: number;
 }
 
 export interface TermEndDates {
@@ -47,6 +49,7 @@ export interface TermEndDates {
 interface CourseProcessResult {
   scoresUpserted: number;
   unmatched: Array<{ classAssignmentId: string; enrollproId: number | null; studentName: string; studentEmail: string | null }>;
+  skippedUnsupportedTerm?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -143,11 +146,20 @@ export async function processAimsCourseData(
   // Binning only decides WHERE a row lands, not whether it still exists upstream.
   const currentAssessmentIds = new Set(dedupedRows.map(r => r.assessmentId));
   let unbinnedCount = 0;
+  let skippedUnsupportedTerm = 0;
 
   // 5. Process each deduped row
   for (const row of dedupedRows) {
     const gradedAt = row.gradedAt ? new Date(row.gradedAt) : null;
     if (!gradedAt) continue;
+
+    // AIMS QUARTERS uses termIndex 4. SMART is 3-term today: skip the row and
+    // leave it upstream. Never fall through to date binning — that would file a
+    // Q4 grade under T3. The sweep key-set includes it, so existing rows stay.
+    if (row.termIndex === 4) {
+      skippedUnsupportedTerm++;
+      continue;
+    }
 
     // termIndex is authoritative when present (active EP term at grade time).
     // Null = pre-feature row or EP offline at grade time → fall back to date binning.
@@ -309,7 +321,13 @@ export async function processAimsCourseData(
     logger.debug(`[AimsSync] ${unbinnedCount} rows skipped (gradedAt outside term windows) for ${classAssignmentId}`);
   }
 
-  return { scoresUpserted, unmatched };
+  if (skippedUnsupportedTerm > 0) {
+    logger.warn(
+      `[AimsSync] ${skippedUnsupportedTerm} termIndex=4 (QUARTERS) row(s) skipped for ${classAssignmentId} — SMART is 3-term`,
+    );
+  }
+
+  return { scoresUpserted, unmatched, skippedUnsupportedTerm };
 }
 
 // ---------------------------------------------------------------------------
@@ -374,6 +392,7 @@ export async function runAimsScoreSync(): Promise<AimsSyncResult> {
   const allUnmatched: AimsSyncResult['unmatched'] = [];
   let coursesSynced = 0;
   let scoresUpserted = 0;
+  let skippedUnsupportedTerm = 0;
 
   try {
     // 1. Find all linked class assignments
@@ -430,6 +449,7 @@ export async function runAimsScoreSync(): Promise<AimsSyncResult> {
 
         const result = await processAimsCourseData(classAssignmentId, parsed.data, termEndDates, epResolveCache);
         scoresUpserted += result.scoresUpserted;
+        skippedUnsupportedTerm += result.skippedUnsupportedTerm ?? 0;
         allUnmatched.push(...result.unmatched);
         coursesSynced++;
       } catch (courseErr: any) {
@@ -444,6 +464,7 @@ export async function runAimsScoreSync(): Promise<AimsSyncResult> {
       status: coursesSynced > 0 ? (allUnmatched.length > 0 ? 'partial' : 'ok') : 'offline',
       coursesSynced,
       scoresUpserted,
+      skippedUnsupportedTerm,
       unmatched: allUnmatched,
       lastSyncedAt,
     };
@@ -453,6 +474,7 @@ export async function runAimsScoreSync(): Promise<AimsSyncResult> {
       status: 'offline',
       coursesSynced,
       scoresUpserted,
+      skippedUnsupportedTerm,
       unmatched: allUnmatched,
       lastSyncedAt: null,
     };

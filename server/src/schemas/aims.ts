@@ -35,7 +35,10 @@ const aimsScoreRowSchema = z.object({
   startedAt: z.string().nullable().optional(),
   submittedAt: z.string().nullable().optional(),
   gradedAt: z.string().nullable().optional(),
-  termIndex: z.number().int().min(1).max(3).nullable().optional(),
+  // MATCH: AIMS `termIndex` is 1..4 when a school uses QUARTERS. SMART is 3-term
+  // today, so 4 is accepted at the boundary and skipped in the sync (never binned
+  // into T3). Rejecting it here would fail the entire course payload.
+  termIndex: z.number().int().min(1).max(4).nullable().optional(),
 });
 
 export const aimsPublicScoresSchema = z.object({

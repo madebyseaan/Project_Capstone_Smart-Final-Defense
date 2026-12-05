@@ -109,15 +109,52 @@ Also corrected: ATLAS separations with a future date are reported as `scheduled`
 
 
 
+## Live contract observation (2026-12-05)
+
+Read-only GETs; nothing written to EnrollPro, ATLAS, or AIMS.
+
+**EnrollPro**
+- 46 faculty rows (`includeInactive=true`): `ACTIVE` 40, `ON_LEAVE` 3, `RETIRED_RESIGNED` 3.
+  `serviceReason` null on all. No `SEPARATED`, `TRANSFERRED`, or `DROPPED_FROM_ROLLS` rows.
+- Non-active rows missing `serviceEffectiveDate`: 0.
+- `portalActive`: true 22 / false 24, including 18 `ACTIVE` teachers with `false`. Not usable
+  as a login gate; SMART does not use it.
+- `/default/smart/students`: 122 rows, **no numeric learner id** → `/learners` is the identity
+  source.
+- 12 sections, all unique ids; **0 id overlap** across 2025-2026, 2024-2025, 2023-2024.
+- `/integration/v1/school-year`: `termFormat: "TRIMESTER"`, `T1..T3`, `term4` null.
+
+**ATLAS**
+- 66 faculty rows: `ACTIVE` 55, `DROPPED_FROM_ROLLS` 5, `ON_LEAVE` 3, `RETIRED_RESIGNED` 3.
+  `serviceReason` null on all. No live `SEPARATED`.
+- `serviceEffectiveDate`: no populated value; the key is absent on the non-active rows.
+  `departures[]` carries one date (`2026-12-05`). Every status-only separation is dateless.
+- 18 rows have `externalId <= 0` (placeholders), 19 have no `employeeId`; no duplicates.
+- `/faculty/advisers` with `schoolYearId=4` vs `1`: same count and first row → no history.
+- `/schedules/published`: 520 entries, 0 missing `section.externalId`.
+- `/faculty-assignments/effective`: 125 assignments, all `coveredBy: null`; 1 departure.
+
+These observations drove the round-2 contract docs and the D2/D3 register updates.
+
+## Waiting-pass hardening (2026-12-05)
+
+No partner answers required; no schema change (D1 deliberately skipped).
+
+- `termIndex=4` is accepted by the AIMS payload schema and **skipped with a warning** in the
+  sync instead of failing the whole course or being binned into T3. AIMS result now reports
+  `skippedUnsupportedTerm`. Tests: payload parse + lib-level skip.
+- The AIMS import guard accepts the **cover teacher** as well as the owner (D6). Course
+  link/unlink stays owner-only. Test: `aims-cover-import.test.ts`.
+
 ## Deliberately not changed
 
 - Duplicate-learner merge (human review; conflicts are logged, not merged).
 - Clearing `aimsCourseId` on 404 (needs an archived-course confirmation).
 - SMART back-subjects route (`resolved` / `overallOutcome` derivations unconfirmed).
-- Section-move effective date (D2).
-- Death reason + remarks (D1).
+- Section-move effective date (D2; pending EnrollPro).
+- Death reason + remarks (D1; decision made, implementation scheduled).
 - Reprint versioning.
-- `QUARTERS` / term 4 (D7).
+- `QUARTERS` / term 4 (D7; hold, only the termIndex=4 guard is in).
 
 ## Notes
 

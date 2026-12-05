@@ -66,8 +66,8 @@ Final replies are stored:
 | D3 | EP/ATLAS are expected to require `serviceEffectiveDate`; the no-date path stays as a safety net. | **VERIFY — evidence says no field** | Observed 2026-12-05: ATLAS `/faculty` has no `serviceEffectiveDate` key on any of 66 rows; only `departures[].on` carries a date (1 row). EP's non-active rows all have a date. Keep preserve+log; ask ATLAS whether status-only separations will carry one. |
 | D4 | A rehire gets a new `employeeId`. | **DECIDED** | New Teacher row; no history merge. SMART keeps both records. Tell EnrollPro. |
 | D5 | Keep automatic term assignment (`termIndex` authoritative, `gradedAt` fallback). Manual override only if it happens in practice. | **DECIDED** | No code change. Override deferred. |
-| D6 | Cover teacher may enter grades; the permanent successor is the new owner; locks still need an approved edit request; the returning owner sees the recorded scores. | **DECIDED — partly implemented** | Manual grade writes already allow `coverTeacherId` (`grades-sub/classes.ts:511`, `:775`). AIMS import/unlink is still owner-only (`grades-sub/aims.ts:48-52`). Provenance is in AuditLog/GradeSnapshot, not per score cell. |
-| D7 | Stay on 3 terms. 4 quarters is future scalability, not now. | **DECIDED — HOLD** | No T4 work. Risk: if EnrollPro switches to 4 quarters first, AIMS `termIndex=4` fails `z.max(3)` and the course payload is rejected. Needs monitoring/advance notice. |
+| D6 | Cover teacher may enter grades; the permanent successor is the new owner; locks still need an approved edit request; the returning owner sees the recorded scores. | **DECIDED — implemented** | Manual grade writes and AIMS import both allow `coverTeacherId` (`grades-sub/classes.ts:511`, `:775`; `grades-sub/aims.ts:48-56`). Course unlink stays owner-only. Provenance is in AuditLog/GradeSnapshot, not per score cell. |
+| D7 | Stay on 3 terms. 4 quarters is future scalability, not now. | **DECIDED — HOLD** | No T4 work. Guard in place: AIMS `termIndex=4` is accepted at the schema boundary and skipped with a warning, so a future EnrollPro switch cannot reject the whole course payload. |
 | D8 | Daily 6PM auto-save is planned; Google Drive per admin/teacher is the long-term target; hosting may switch to monolith and the server may be off at EOD. | **DEFERRED** | No Google integration now. Run a manual backup before each rollout/migration. |
 
 **Round-2 confirmation docs (one pass):**
@@ -567,5 +567,25 @@ Re-read the diffs against each batch claim, not just the test results. Two defec
 **Gates after the fixes:** server build GREEN, server suite
 **1113 passed / 0 failed / 77 skipped**, full Playwright **56 passed / 0 failed / 4 skipped**,
 PM2 `/api/health` 200. Push/merge: **not done**.
+
+### Waiting-pass hardening (2026-12-05, D1 skipped)
+
+Work done while the round-2 contract docs wait for replies. No schema change, no D1.
+
+- AIMS `termIndex=4` (QUARTERS) is accepted by `schemas/aims.ts` and **skipped with a warning**
+  in `aimsScoreSync`, instead of failing the whole course payload or being binned into T3.
+  `skippedUnsupportedTerm` is reported. Tests: payload parse + lib-level skip.
+- AIMS import now authorizes the **cover teacher** as well as the owner
+  (`grades-sub/aims.ts:48-56`), matching manual grade entry. Link/unlink stays owner-only.
+  Test: `aims-cover-import.test.ts` (cover allowed, owner allowed, outsider 403).
+- Live contract observations recorded in
+  [regression README](../regression/2026-12-05/wave-1/README.md): EnrollPro faculty/terms/
+  sections, ATLAS faculty/service dates/identity/schedule.
+- D1 skipped per instruction; the placement proposal stays in the decision register.
+
+**Gates:** server build GREEN, server suite **1119 passed / 0 failed / 77 skipped**
+(+6 tests), full Playwright **56 passed / 0 failed / 4 skipped**, root build GREEN,
+lint **0 errors**, PM2 `/api/health` 200, no error-level logs. Push/merge: **not done**.
+
 
 
