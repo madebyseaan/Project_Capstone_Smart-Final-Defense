@@ -22,6 +22,7 @@ import type {
   User,
 } from "@prisma/client";
 import { prisma } from "./prisma";
+import { isActiveSchoolYearLabel } from "./schoolYearResolver";
 import { getSchoolIdentityForYear } from "./schoolSettingsSnapshot";
 import { buildSf9Attendance, buildTermAttendance, type Sf9Attendance, type TermAttendance } from "./attendanceAggregate";
 import {
@@ -519,6 +520,8 @@ export async function composeSf9Section(options: ComposeSf9SectionOptions): Prom
 
   if (!section) return null;
 
+  const preferLive = await isActiveSchoolYearLabel(options.schoolYear);
+
   const enrollments = (await prisma.enrollment.findMany({
     where: {
       sectionId: options.sectionId,
@@ -698,12 +701,30 @@ export async function composeSf9Section(options: ComposeSf9SectionOptions): Prom
     const studentObservedValues = observedByStudent.get(enrollment.studentId);
     const snapshot = enrollment.profileSnapshot as Record<string, unknown> | null;
     const student = enrollment.student;
+    const lrn = preferLive
+      ? (student.lrn ?? (snapshot?.lrn as string | undefined))
+      : ((snapshot?.lrn as string | undefined) ?? student.lrn);
+    const gender = preferLive
+      ? (student.gender ?? (snapshot?.gender as string | undefined))
+      : ((snapshot?.gender as string | undefined) ?? student.gender);
+    const firstName = preferLive
+      ? (student.firstName ?? (snapshot?.firstName as string | undefined))
+      : ((snapshot?.firstName as string | undefined) ?? student.firstName);
+    const lastName = preferLive
+      ? (student.lastName ?? (snapshot?.lastName as string | undefined))
+      : ((snapshot?.lastName as string | undefined) ?? student.lastName);
+    const middleName = preferLive
+      ? (student.middleName ?? (snapshot?.middleName as string | undefined))
+      : ((snapshot?.middleName as string | undefined) ?? student.middleName);
+    const suffix = preferLive
+      ? (student.suffix ?? (snapshot?.suffix as string | undefined))
+      : ((snapshot?.suffix as string | undefined) ?? student.suffix);
 
     const studentInfo: Sf9StudentInfo = {
       id: student.id,
-      lrn: (snapshot?.lrn as string | undefined) ?? student.lrn,
-      name: `${student.lastName}, ${student.firstName} ${student.middleName || ""} ${student.suffix || ""}`.trim(),
-      gender: normalizeDisplaySex((snapshot?.gender as string | undefined) ?? student.gender),
+      lrn: lrn ?? "",
+      name: `${lastName ?? ""}, ${firstName ?? ""} ${middleName || ""} ${suffix || ""}`.trim(),
+      gender: normalizeDisplaySex(gender),
       birthDate: student.birthDate,
       age: computeAge(student.birthDate),
       section: section.name,

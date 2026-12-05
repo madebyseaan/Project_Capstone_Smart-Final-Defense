@@ -184,7 +184,7 @@ interface ApplyResult {
 async function applyConsequences(tx: Prisma.TransactionClient, input: ApplyInput): Promise<ApplyResult> {
   const classes = await tx.classAssignment.findMany({
     where: { teacherId: input.teacherId, schoolYear: input.schoolYear, isActive: true },
-    select: { id: true, subjectId: true, sectionId: true },
+    select: { id: true, subjectId: true, sectionId: true, aimsCourseId: true },
   });
 
   let archived = 0;
@@ -201,6 +201,11 @@ async function applyConsequences(tx: Prisma.TransactionClient, input: ApplyInput
         successorTeacherId,
         departureEffectiveAt: input.effectiveAt,
         departureTerm: input.term,
+        // The AIMS course follows the class, not the teacher. Move the link to
+        // the successor below and clear it here so the sync does not double-pull.
+        // If there is no successor yet, keep the link on this archived row so it
+        // can be recovered when a teacher is assigned.
+        ...(successorTeacherId ? { aimsCourseId: null } : {}),
         coverTeacherId: null,
         coverFrom: null,
         coverUntil: null,
@@ -219,13 +224,20 @@ async function applyConsequences(tx: Prisma.TransactionClient, input: ApplyInput
             schoolYear: input.schoolYear,
           },
         },
-        update: { isActive: true, archivedAt: null, archivedReason: null, successorTeacherId: null },
+        update: {
+          isActive: true,
+          archivedAt: null,
+          archivedReason: null,
+          successorTeacherId: null,
+          ...(row.aimsCourseId ? { aimsCourseId: row.aimsCourseId } : {}),
+        },
         create: {
           teacherId: successorTeacherId,
           subjectId: row.subjectId,
           sectionId: row.sectionId,
           schoolYear: input.schoolYear,
           isActive: true,
+          aimsCourseId: row.aimsCourseId,
         },
       });
       assigned++;

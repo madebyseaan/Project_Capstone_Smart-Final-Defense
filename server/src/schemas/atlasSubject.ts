@@ -11,22 +11,19 @@ import { z } from "zod";
 /**
  * ATLAS subject catalog versions this build understands.
  *
- * Adding support for a new catalog version is a one-line change here. Unknown
- * or missing versions are not rejected outright: ingestion falls back to the
- * legacy behavior and the coordinator records the version in
- * SyncHistory.metadata so it can be triaged without a deploy.
+ * ATLAS now derives the version from the catalog contents:
+ *   `c<count>-<12hex>` (e.g. `c27-a4dc6d54174c`)
+ * The legacy `"2026.1"` literal is still accepted for older releases.
  */
 export const SUPPORTED_ATLAS_CATALOG_VERSIONS = ["2026.1"] as const;
 
-export type SupportedAtlasCatalogVersion =
-  (typeof SUPPORTED_ATLAS_CATALOG_VERSIONS)[number];
+const DERIVED_ATLAS_CATALOG_VERSION = /^c\d+-[0-9a-f]{12}$/i;
 
-export function isSupportedAtlasCatalogVersion(
-  version: unknown,
-): version is SupportedAtlasCatalogVersion {
+export function isSupportedAtlasCatalogVersion(version: unknown): version is string {
   if (typeof version !== "string") return false;
   const value = version.trim();
-  return (SUPPORTED_ATLAS_CATALOG_VERSIONS as readonly string[]).includes(value);
+  if ((SUPPORTED_ATLAS_CATALOG_VERSIONS as readonly string[]).includes(value)) return true;
+  return DERIVED_ATLAS_CATALOG_VERSION.test(value);
 }
 
 const optionalNullableString = z.string().min(1).nullable().optional();

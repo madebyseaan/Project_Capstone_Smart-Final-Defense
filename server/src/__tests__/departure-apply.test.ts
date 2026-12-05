@@ -75,6 +75,7 @@ beforeAll(async () => {
       sectionId,
       schoolYear,
       isActive: true,
+      aimsCourseId: "aims-dep-test",
     },
   });
   assignmentId = assignment.id;
@@ -157,6 +158,7 @@ describe("teacher departure lifecycle", () => {
     expect(archived.archivedReason).toBe("TEACHER_DEPARTED");
     expect(archived.successorTeacherId).toBe(successorTeacherId);
     expect(archived.departureTerm).not.toBeNull();
+    expect(archived.aimsCourseId).toBeNull();
 
     const inherited = await prisma.classAssignment.findUnique({
       where: {
@@ -169,6 +171,7 @@ describe("teacher departure lifecycle", () => {
       },
     });
     expect(inherited?.isActive).toBe(true);
+    expect(inherited?.aimsCourseId).toBe("aims-dep-test");
 
     // The advisory moves with the class, records who handed it over, and leaves
     // exactly one ADVISORY_ROLE row for the successor.

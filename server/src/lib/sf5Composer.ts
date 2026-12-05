@@ -11,6 +11,7 @@ import { prisma } from "./prisma";
 import { mergeRotationSubjects, SubjectTermInput, PASSING_GRADE } from "./promotion";
 import { logger } from "./logger";
 import { getSchoolIdentityForYear } from "./schoolSettingsSnapshot";
+import { isActiveSchoolYearLabel } from "./schoolYearResolver";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -99,6 +100,7 @@ export async function composeSF5(
   sectionId: string,
   schoolYearLabel: string
 ): Promise<SF5Data> {
+  const preferLive = await isActiveSchoolYearLabel(schoolYearLabel);
   // 1. Fetch section + adviser
   const section = await prisma.section.findUnique({
     where: { id: sectionId },
@@ -232,16 +234,29 @@ export async function composeSF5(
     const late = studentAttendance.find((a) => a.status === "LATE")?._count.id ?? 0;
     const excused = studentAttendance.find((a) => a.status === "EXCUSED")?._count.id ?? 0;
 
-    // Profile snapshot for historical accuracy
+    // Current year: live identity. Archived year: frozen snapshot.
     const snap = enr.profileSnapshot as Record<string, any> | null;
+    const lrn = preferLive ? (enr.student.lrn ?? snap?.lrn) : (snap?.lrn ?? enr.student.lrn);
+    const gender = preferLive
+      ? (enr.student.gender ?? snap?.gender)
+      : (snap?.gender ?? enr.student.gender);
+    const firstName = preferLive
+      ? (enr.student.firstName ?? snap?.firstName)
+      : (snap?.firstName ?? enr.student.firstName);
+    const lastName = preferLive
+      ? (enr.student.lastName ?? snap?.lastName)
+      : (snap?.lastName ?? enr.student.lastName);
+    const middleName = preferLive
+      ? (enr.student.middleName ?? snap?.middleName)
+      : (snap?.middleName ?? enr.student.middleName);
 
     return {
-      lrn: snap?.lrn ?? enr.student.lrn ?? "",
-      name: `${enr.student.lastName}, ${enr.student.firstName} ${enr.student.middleName || ""}`.trim(),
-      firstName: enr.student.firstName,
-      lastName: enr.student.lastName,
-      middleName: enr.student.middleName || "",
-      gender: snap?.gender ?? enr.student.gender ?? "",
+      lrn: lrn ?? "",
+      name: `${lastName ?? ""}, ${firstName ?? ""} ${middleName || ""}`.trim(),
+      firstName: firstName ?? "",
+      lastName: lastName ?? "",
+      middleName: middleName || "",
+      gender: gender ?? "",
       subjectDetails,
       generalAverage,
       descriptor,

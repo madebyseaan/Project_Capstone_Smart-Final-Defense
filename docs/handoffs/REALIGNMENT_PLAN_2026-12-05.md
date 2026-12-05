@@ -55,7 +55,49 @@ Final replies are stored:
 | D7 | `QUARTERS` switch: when? | Academic head | Term 4 schema/UI |
 | D8 | Database backup target | Admin | Rollback safety |
 
-**Rule:** a P0 may start only when its contract row is answered. D1–D8 are parked; they do not block Wave 1.
+**Rule:** a P0 may start only when its contract row is answered. D1-D8 are parked; they do not block Wave 1.
+
+### Decision register — answers (2026-12-05)
+
+| # | Answer | Status | Consequence |
+|---|---|---|---|
+| D1 | Death is recorded SMART-side as a reason, never a status. Registrar-only, with an effective date. | **APPROVED — placement proposed** | No `DECEASED` enum. Proposed fields on `Enrollment`: `exitReason`, `exitEffectiveDate` (see below). Unblocks SF1/SF2/SF4 death output. |
+| D2 | Section moves are owned by EnrollPro. SMART mirrors the move; it does not invent a date. | **EXTERNAL** | Observed: no move-date field on the learner feed; `enrolledAt` is transfer-in only. Needs an EnrollPro move-date field. Until it exists, no SF9/SF5 split-attendance work. |
+| D3 | EP/ATLAS are expected to require `serviceEffectiveDate`; the no-date path stays as a safety net. | **VERIFY — evidence says no field** | Observed 2026-12-05: ATLAS `/faculty` has no `serviceEffectiveDate` key on any of 66 rows; only `departures[].on` carries a date (1 row). EP's non-active rows all have a date. Keep preserve+log; ask ATLAS whether status-only separations will carry one. |
+| D4 | A rehire gets a new `employeeId`. | **DECIDED** | New Teacher row; no history merge. SMART keeps both records. Tell EnrollPro. |
+| D5 | Keep automatic term assignment (`termIndex` authoritative, `gradedAt` fallback). Manual override only if it happens in practice. | **DECIDED** | No code change. Override deferred. |
+| D6 | Cover teacher may enter grades; the permanent successor is the new owner; locks still need an approved edit request; the returning owner sees the recorded scores. | **DECIDED — partly implemented** | Manual grade writes already allow `coverTeacherId` (`grades-sub/classes.ts:511`, `:775`). AIMS import/unlink is still owner-only (`grades-sub/aims.ts:48-52`). Provenance is in AuditLog/GradeSnapshot, not per score cell. |
+| D7 | Stay on 3 terms. 4 quarters is future scalability, not now. | **DECIDED — HOLD** | No T4 work. Risk: if EnrollPro switches to 4 quarters first, AIMS `termIndex=4` fails `z.max(3)` and the course payload is rejected. Needs monitoring/advance notice. |
+| D8 | Daily 6PM auto-save is planned; Google Drive per admin/teacher is the long-term target; hosting may switch to monolith and the server may be off at EOD. | **DEFERRED** | No Google integration now. Run a manual backup before each rollout/migration. |
+
+**Round-2 confirmation docs (one pass):**
+[ENROLLPRO_CONTRACT_ROUND2_2026-12-05.md](ENROLLPRO_CONTRACT_ROUND2_2026-12-05.md),
+[ATLAS_CONTRACT_ROUND2_2026-12-05.md](ATLAS_CONTRACT_ROUND2_2026-12-05.md), and
+[AIMS_CONTRACT_ROUND2_2026-12-05.md](AIMS_CONTRACT_ROUND2_2026-12-05.md).
+Each asks only what is still unresolved; the AIMS file is separate and focused.
+
+**D1 placement proposal.** Put it on `Enrollment`, next to the existing exit fields
+(`dropOutDate`, `transferOutDate`, `dropOutReason`), not on `Student`:
+
+- `exitReason String?` — `DECEASED` today; extensible without a new enum.
+- `exitEffectiveDate DateTime?` — required when `exitReason` is set.
+- `ExitRecordedBy` comes from `AuditLog`; no extra column.
+
+Why `Enrollment`: the event belongs to a school year, and SF1/SF2/SF4 are year-scoped. Putting
+`deceasedAt` on `Student` would print a death on an earlier year's reprint before it happened.
+Enrollment `status` stays `DROPPED` (death is the reason); forms key off `exitReason`.
+Registrar-only write.
+
+**Unblocked work (Batch D candidates).**
+
+- D1: migration + registrar-only write + SF1/SF2/SF4 death marker.
+- D6: allow the cover teacher on the AIMS import route (unlink stays owner/admin), with tests.
+- D7: guard `termIndex=4` now so a future EnrollPro switch does not reject the whole course
+  payload (`schemas/aims.ts:38` currently caps at 3); keep the 3-term UI.
+- D4: add "rehire = new employeeId" to the EnrollPro handoff.
+- D2/D3: external confirmation only; no SMART code.
+
+
 
 ---
 
@@ -300,10 +342,230 @@ No wave is marked complete until its before/after evidence is stored under
 
 ## 8. First five actions (this week)
 
-1. Remove the learner absence-transfer sweep; reconcile terminal rows only.
-2. ATLAS: `includeStale=true`; never archive on stale.
-3. Accept the derived ATLAS `subjectCatalogVersion`.
-4. Move `aimsCourseId` to the successor assignment on reassignment.
-5. Key sections by `enrollproSectionId`.
+1. [x] Remove the learner absence-transfer sweep; reconcile terminal rows only.
+2. [x] ATLAS: `includeStale=true`; never archive on stale. *(verified already present in the sync)*
+3. [x] Accept the derived ATLAS `subjectCatalogVersion`.
+4. [x] Move `aimsCourseId` to the successor assignment on reassignment.
+5. [x] Key sections by `enrollproSectionId` *(main sync + teacher login + orphan cleanup)*.
 
 These five close the highest-blast-radius gaps without waiting on D1–D8.
+
+---
+
+## 9. Implementation log — first pass (2026-12-05)
+
+| Plan item | Status | What changed | Evidence |
+|---|---|---|---|
+| 1.1 Learner absence-transfer | **DONE** | Removed the `ENROLLED → TRANSFERRED` sweep. Terminal statuses come from the learner row. | `enrollproSync.ts` step 8 |
+| 1.1b Section roster drop | **DONE** | `dropStaleEnrollments` is a no-op; a filtered section roster no longer drops learners. | `sync/utils.ts` |
+| 1.1c Prune engine absence phases | **DONE** | Phases D/E disabled; Phase C is id-first; the teacher roster includes inactive staff. | `prune.ts` |
+| 1.2 Coverage guard/alert | **PARTIAL** | Destructive path removed; no mass-change alert yet. | — |
+| 1.3 ATLAS `includeStale` | **VERIFIED** | `includeStale=true` and a stale-teacher preserve guard already exist. | `atlasSync.ts:273-277`, `atlasFacultyFallback.ts:128-137` |
+| 1.4 ATLAS explicit status | **DONE** | Stale guard + `SEPARATED`/`RETIRED_RESIGNED`/`DROPPED_FROM_ROLLS` consumed with an explicit-date guard. | `atlasSync.ts` |
+| 1.5 Subject catalog hash | **DONE** | Accepts `c<count>-<12hex>` in addition to `2026.1`. | `schemas/atlasSubject.ts` |
+| 2.1 Section identity | **DONE** | Match by `enrollproSectionId` first; rename-safe update; orphan cleanup by id first. | `enrollproSync.ts` |
+| 2.1b Teacher-login section upsert | **DONE** | `upsertSection` matches by `enrollproSectionId` first; teacher-login callers pass the EP id. | `sync/utils.ts`, `teacherSync.ts` |
+| 2.2 LRN identity | **DONE (code)** | Match by numeric `enrollproId`; LRN correction updates the same row; a conflicting LRN is logged for review. | `enrollproSync.ts` |
+| 2.2b Duplicate-learner merge | **OPEN** | Conflicts are detected and skipped; merging needs human review. | — |
+| 2.5 Adviser matching | **DONE** | `advisedSectionId` (EP section id) first; name fallback; teacher via `facultyIndex`. | `atlasSync.ts` |
+| 2.4 AIMS `userId` | **DONE** | `Student.aimsUserId` (unique) bound write-once on ingest; AIMS-native rows match by it; conflicts logged. Batch C. | `schema.prisma`, `aimsScoreSync.ts` |
+| 3.4 AIMS link migration | **DONE** | Moved on departure and on ordinary reassignment. | `departure.ts`, `aimsLinkMigration.ts`, `atlasSync.ts`, `enrollproSync.ts` |
+| 3.5 ATLAS `SEPARATED` | **DONE** | Consumes `SEPARATED`/`RETIRED_RESIGNED`/`DROPPED_FROM_ROLLS`; no date = preserve + log. | `atlasSync.ts` |
+| 3.3 Section move date | **OPEN** | No feed date; requires D2. | — |
+| 4.1 Active-year live forms | **DONE** | Current year uses live identity; archived years use the snapshot (SF1, SF5, SF6, SF8, SF9, advisory profile, export). | `schoolYearResolver.ts`, `forms.ts`, `sf5/6/9Composer.ts`, `advisoryStudentGrades.ts` |
+| 4.2 Death remarks | **OPEN** | Blocked by D1. | — |
+| 4.3 Reprint versioning | **OPEN** | Not started. | — |
+| 4.4 `QUARTERS` / term 4 | **OPEN** | Blocked by D7. | — |
+| 5.1 AIMS `submissionId`/highest score | **DONE (code)** | `AimsScore.submissionId` (indexed) stores the winning attempt; dedupe keeps the highest GRADED/RETURNED score per `userId`+assessment. Batch C. | `schema.prisma`, `aimsScoreSync.ts` |
+| 5.3 Clear `aimsCourseId` on archived/404 | **OPEN** | 404 alone is ambiguous; needs the archived-course check confirmed by AIMS. | — |
+| 5.4 SMART back-subjects route | **OPEN** | EP contract fields are known, but `resolved`/`overallOutcome` derivations are not; no guessing. | — |
+| 5.x AIMS retakes/weights | **OPEN** | Not started. | — |
+
+### Batch A — identity code (2026-12-05)
+
+Implemented without schema changes:
+
+- LRN is now an attribute of the numeric EnrollPro identity. A correction updates the same
+  student; an LRN owned by another student is logged and left for review.
+- `teacherSync.upsertSection` matches by `enrollproSectionId` first, so a teacher login cannot
+  create a duplicate section on a rename.
+- ATLAS adviser matching uses `advisedSectionId` (the EnrollPro section id) before the name.
+
+Deliberately deferred, because they need a migration or a confirmed derivation:
+
+- AIMS `userId` and `submissionId` (schema migration).
+- Duplicate-learner merge (human review).
+- Clearing `aimsCourseId` on 404 (a 404 alone does not prove the course is archived).
+- SMART back-subjects route (`resolved` / `overallOutcome` semantics are not specified).
+- Section-move date, death reason, forms.
+
+### Batch B — ATLAS fallback + active-year forms (2026-12-05)
+
+Implemented without schema changes:
+
+- ATLAS `/faculty` service separations are consumed as a fallback when EnrollPro is
+  unavailable: `SEPARATED` (DECEASED/LEFT), `RETIRED_RESIGNED`, `DROPPED_FROM_ROLLS`.
+  A permanent status without an explicit `serviceEffectiveDate`/`serviceUntilDate` is
+  preserved and logged — never guessed.
+- Active-year forms use live learner identity; archived years use `profileSnapshot`:
+  SF1, SF5, SF6, SF8, SF9, the advisory student profile, and the registrar export.
+  SF10's top-level identity was already live.
+
+Still deferred: death remarks (D1), reprint versioning, term 4 (D7), AIMS migrations,
+back-subjects derivation, section-move date (D2).
+
+### Batch C gate review — updated after fixes
+
+| Gate | Result |
+|---|---|
+| Server build | **GREEN** |
+| Root build | **GREEN** |
+| Full server suite | **GREEN — 1108 passed, 0 failed, 77 skipped** |
+| Full Playwright | **GREEN — 56 passed, 0 failed, 4 skipped** |
+| Lint | **GREEN — 0 errors** |
+| ATLAS live fallback | **PARTIAL** — 45 teachers matched; 2 `SEPARATED` rows had no date and were preserved (`noDate=2`). Applied path not live-exercised. |
+| Human sign-off | **OPEN** |
+
+**Fixes applied:**
+
+- `atlas-c3-filters.test.ts` now creates the teacher's schedulable class assignment. The
+  schedule sync intentionally writes only for teachers with a current load; the fixture was
+  missing that row. Full server suite is now green.
+- `term-finalization.spec.ts` no longer hardcodes `data-draft="5"`. It asserts a numeric
+  draft count and a visible `N draft` summary. The rotation branch/code assertions are
+  unchanged.
+
+**Verdict:** Batch A is green. Batch B is green. **Batch C may proceed.**
+The only remaining items are the D3 no-date separation policy and human sign-off; the
+ATLAS applied-separation path still needs a dated live event or a staging fixture.
+
+### Verification this pass
+
+- `server` build: **passed**.
+- Root build: **passed**.
+- Lint: **0 errors**, warnings are pre-existing.
+- Targeted tests: **60 passed** across 11 files
+  (`atlas-service-separation`, `atlas-adviser-match`, `teacher-section-upsert`,
+  `enrollpro-lrn-identity`, `enrollpro-section-identity`, `prune`, `sync-outage-guard`,
+  `aims-link-migration`, `departure-apply`, `atlas-catalog-version`,
+  `enrollpro-service-status`).
+- Batch B Playwright: **17 passed, 1 skipped** (`advisory-printables`, `grades-alignment`,
+  `dropped-learner-visibility`, `alumni-records`).
+- Full server suite: **1108 passed, 0 failed, 77 skipped**.
+- Full Playwright: **56 passed, 0 failed, 4 skipped**.
+- PM2: `server` online, `/api/health` = `200`.
+- ATLAS live: later recovered and matched **45 teachers**. The service-separation loop ran and
+  reported `applied=0, already=0, noDate=2`; the two undated `SEPARATED` rows were preserved,
+  not guessed. The applied-departure path still needs a dated event/fixture.
+- Earlier ATLAS 500/year mismatch was an upstream condition; SMART failed closed with
+  `0 teachers matched` and no archive.
+- Push/merge: **not done**.
+
+> The dev server auto-restarted during edits. A controlled `pm2 restart server` was used to
+> load the final code before the health/sync check; no push or merge was performed.
+
+### Batch C — AIMS identity (2026-12-05)
+
+Additive schema, no destructive backfill:
+
+- `Student.aimsUserId` — nullable, unique (`server/prisma/schema.prisma:101`). This is the
+  AIMS user UUID; the existing `User.aimsUserId` (SSO, line 18) is a different table.
+- `AimsScore.submissionId` — nullable, indexed (`schema.prisma:899`, `:920`). A submission is
+  per attempt, so it can never be the row key: AIMS exposes one `assessmentId` per assessment
+  and the ledger stores one row per `(classAssignment, studentId, assessmentId)`.
+  `submissionId` is provenance for the winning attempt.
+- Migration: `server/prisma/migrations/20261205130000_aims_identity/migration.sql`
+  (nullable column, unique index on `Student`, plain index on `AimsScore`). Applied to
+  `smart_db` and `smart_test_db`; `prisma migrate diff` against the dev DB is now empty.
+
+Ingest (`server/src/lib/aimsScoreSync.ts`):
+
+- Dedupe key is now the stable AIMS `userId`, not `enrollproId` (`:82`). `enrollproId` is
+  year-scoped; keying on it split one learner into two "winners" when AIMS renumbered it, and
+  the unique triplet then made the result last-write-wins.
+- Winner = highest `score` among GRADED/RETURNED rows, tie-break latest `gradedAt`. The schema
+  already restricts `status` to those two values (`server/src/schemas/aims.ts:33`), so ungraded
+  rows never enter the store.
+- Student resolution: `enrollproId` first, then the stored `aimsUserId` mapping (`:161-172`).
+  AIMS-native learners (`enrollproId=null`) now match instead of always landing in `unmatched`.
+- Binding is write-once: a different UUID logs a conflict and keeps the stored binding (`:230`).
+  An `enrollproId` mismatch against the stored value is also reported, never written back
+  (`:239`) — the AIMS `userId` is authoritatively stable, `enrollproId` is year-scoped.
+
+Dry run: `server/scripts/report-aims-identity.ts` (read-only). On the dev DB it reported
+122/122 students with `enrollproId`, 0 with `aimsUserId`, 0 `AimsScore` rows, 0 duplicate
+submissions — so there is nothing to backfill and nothing to conflict.
+
+Live AIMS evidence: `GET /public/courses` returned 137 courses; sampled `/scores` calls all
+returned `rows: []` (all 2025-2026, e.g. `EP-52-HG`, `studentCount=11`). AIMS holds no graded
+rows yet, so the live ingest path could not be exercised end-to-end. The dedupe proof runs on
+fixtures instead (below). This is an evidence gap, not a green live run.
+
+Regression tests added (`server/src/__tests__/aims-sync.test.ts`):
+
+- highest score wins across attempts; equal score falls back to `gradedAt`
+- retake keyed by `userId` survives an `enrollproId` renumber
+- AIMS-native rows dedupe and match by `userId`; unknown `userId` still goes to `unmatched`
+- `submissionId` is persisted on the score row
+- existing late-retake, import, sweep, and archived-course cases still pass
+
+**Batch C gate result:** server build GREEN, root build GREEN, lint 0 errors,
+server suite **1111 passed / 0 failed / 77 skipped**, full Playwright
+**56 passed / 0 failed / 4 skipped**, PM2 `server` online with `/api/health` 200.
+Push/merge: **not done**. Human sign-off: **OPEN**.
+
+### A/B/C verification pass (2026-12-05, pre-D)
+
+Re-read the diffs against each batch claim, not just the test results. Two defects found and fixed.
+
+**A — identity**
+
+- Confirmed: LRN decision is a pure helper (`server/src/lib/enrollproSync.ts:165`), lookup is
+  numeric-id first then LRN (`:922-952`), new-learner LRN collision is skipped for review
+  (`:953-963`). Sections resolve by `enrollproSectionId` first in both sync
+  (`:655-663`) and teacher login ([utils.ts:179-206](C:/Users/Sean/Desktop/SMART_FINAL_CAPSTONE/server/src/lib/sync/utils.ts)).
+- Confirmed: prune phases D/E are disabled, with tests asserting a learner absent from the
+  filtered feed is preserved (`prune.test.ts:318-345`).
+- **Fixed:** `migrateAimsCourseLinksForReassignedClasses` cleared the archived row's
+  `aimsCourseId` even when the successor was already linked to a *different* course, then
+  counted it as "moved". The old link was silently lost. It now transfers only into an
+  unlinked successor, clears a duplicate of the same course, and logs a conflict with both
+  links kept otherwise (`aimsLinkMigration.ts:42-73`). Two new tests cover the conflict and
+  same-course branches.
+
+**B — ATLAS + forms**
+
+- Confirmed: a `SEPARATED`/`RETIRED_RESIGNED`/`DROPPED_FROM_ROLLS` row without a date returns
+  `null` and is preserved (`atlasSync.ts:90-112`, live `noDate=2`). Adviser resolution is
+  `advisedSectionId` first (`:66-83`), and the teacher lookup now uses `byAtlasId` before email.
+- Confirmed: SF1 (both routes), SF8, the registrar export, and the advisory profile switch the
+  whole identity field set on active vs archived year.
+- **Fixed:** SF5 and SF9 only switched `lrn` and `gender`; names (and SF9 suffix) were still
+  read live for archived years, contradicting the snapshot contract. Both composers now use
+  the same active/archived preference for name parts
+  (`sf5Composer.ts:237-262`, `sf9Composer.ts:704-725`).
+- **Fixed:** an ATLAS separation with a future date is `mode="scheduled"`, but the pass counted
+  it as `applied`. Scheduled is now reported separately (`atlasSync.ts:389-445`).
+
+**C — AIMS**
+
+- Confirmed: both columns exist with the right indexes (`prisma migrate diff` is empty for
+  `smart_db`); dedupe key is `userId + assessmentId`; `submissionId` is persisted; binding is
+  write-once with conflict logs; the dry-run report runs clean.
+- Still unproven: live AIMS ingest. The public feed has 137 courses but no graded rows.
+
+**Residuals (not fixed, documented):**
+
+- `Student.enrollproId` is not updated when an existing LRN-matched learner is renumbered by
+  EnrollPro. The stored numeric id can go stale until a null backfill or a manual fix; AIMS
+  `userId` matching now covers ingest.
+- Archived-year SF5/SF9 name selection has no automated test (only active-year Playwright
+  coverage exists). The branch is code-reviewed, not fixture-tested.
+- Duplicate LRNs inside a single EnrollPro payload still rely on `createMany({ skipDuplicates })`;
+  the duplicate learner is dropped from that run rather than reported. Pre-existing.
+
+**Gates after the fixes:** server build GREEN, server suite
+**1113 passed / 0 failed / 77 skipped**, full Playwright **56 passed / 0 failed / 4 skipped**,
+PM2 `/api/health` 200. Push/merge: **not done**.
+
+

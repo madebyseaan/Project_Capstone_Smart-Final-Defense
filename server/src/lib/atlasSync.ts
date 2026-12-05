@@ -44,6 +44,7 @@ import {
 import { computeDisplayName } from './subjectDisplay';
 import { applyAtlasCovers, syncCoverPeriods, type CoverApplyEntry } from './atlasCover';
 import { recordDeparture } from './departure';
+import { migrateAimsCourseLinksForReassignedClasses } from './aimsLinkMigration';
 import { normalizeDepartures, matchDepartureClasses, type DepartureClassSelector } from './atlasDepartures';
 import { validateRotationMetadata } from './rotationMetadata';
 import {
@@ -56,6 +57,59 @@ import { ensureAtlasClassAssignment } from './atlasClassAssignmentSync';
 
 import { getActiveSchoolYearLabel } from './schoolYearResolver';
 import { computeResolutionConfidence, exceedsRatio, MAX_ARCHIVE_RATIO } from './syncGuard';
+
+/**
+ * Resolve an ATLAS adviser row to a SMART section.
+ * `advisedSectionId` is the EnrollPro section id (stable); the name is only a
+ * fallback for older payloads.
+ */
+export function resolveAdviserSection<T>(params: {
+  advisedSectionId: unknown;
+  advisedSectionName: unknown;
+  byEnrollproId: Map<number, T>;
+  byName: Map<string, T>;
+}): { section: T | undefined; match: 'id' | 'name' | 'none' } {
+  const id = Number(params.advisedSectionId);
+  if (Number.isInteger(id) && id > 0) {
+    const byId = params.byEnrollproId.get(id);
+    if (byId) return { section: byId, match: 'id' };
+  }
+  const name = String(params.advisedSectionName ?? '').trim();
+  if (name) {
+    const byName = params.byName.get(name);
+    if (byName) return { section: byName, match: 'name' };
+  }
+  return { section: undefined, match: 'none' };
+}
+
+/**
+ * Interpret an ATLAS `/faculty` service separation. A permanent status without
+ * an explicit effective date is not actionable — return null and let the caller
+ * preserve the teacher rather than guess a date.
+ */
+export function resolveAtlasServiceSeparation(faculty: {
+  serviceStatus?: unknown;
+  serviceReason?: unknown;
+  serviceEffectiveDate?: unknown;
+  serviceUntilDate?: unknown;
+}): { reason: 'DECEASED' | 'LEFT' | 'RESIGNED'; effectiveDate: Date } | null {
+  const status = String(faculty.serviceStatus ?? '').toUpperCase();
+  if (!['SEPARATED', 'RETIRED_RESIGNED', 'DROPPED_FROM_ROLLS'].includes(status)) return null;
+
+  const reasonRaw = String(faculty.serviceReason ?? '').toUpperCase();
+  const reason: 'DECEASED' | 'LEFT' | 'RESIGNED' =
+    reasonRaw === 'DECEASED'
+      ? 'DECEASED'
+      : status === 'RETIRED_RESIGNED'
+        ? 'RESIGNED'
+        : 'LEFT';
+
+  const rawDate = faculty.serviceEffectiveDate ?? faculty.serviceUntilDate;
+  if (!rawDate) return null;
+  const effectiveDate = new Date(String(rawDate));
+  if (Number.isNaN(effectiveDate.getTime())) return null;
+  return { reason, effectiveDate };
+}
 
 function normalizeAtlasSubjectCode(code: string | null | undefined): string {
   return (code ?? '').trim().toUpperCase();
@@ -328,6 +382,67 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
     const departedTeacherIds = new Set(
       departedRows.map((row) => row.teacher?.id).filter((id): id is string => Boolean(id)),
     );
+
+    // 2.6 Explicit ATLAS service separations (fallback when EnrollPro is unavailable).
+    // `/faculty` exposes SEPARATED + serviceReason; departures[] remains RESIGNED|LEFT.
+    // A separation without an effective date is preserved, never guessed.
+    try {
+      let serviceSeparationsApplied = 0;
+      let serviceSeparationsScheduled = 0;
+      let serviceSeparationsAlready = 0;
+      let serviceSeparationsNoDate = 0;
+      for (const faculty of atlasFaculty) {
+        const status = String(faculty.serviceStatus ?? '').toUpperCase();
+        if (!['SEPARATED', 'RETIRED_RESIGNED', 'DROPPED_FROM_ROLLS'].includes(status)) continue;
+        const atlasId = Number(faculty.id ?? faculty.atlasId);
+        if (!Number.isFinite(atlasId)) continue;
+        const smartTeacherId = facultyIndex.byAtlasId.get(atlasId);
+        if (!smartTeacherId) continue;
+        if (departedTeacherIds.has(smartTeacherId)) continue;
+
+        const separation = resolveAtlasServiceSeparation(faculty);
+        if (!separation) {
+          serviceSeparationsNoDate++;
+          logger.warn(
+            `[AtlasSync] ${status} for ATLAS faculty ${atlasId} has no serviceEffectiveDate — departure skipped`,
+          );
+          continue;
+        }
+
+        try {
+          const result = await recordDeparture({
+            teacherId: smartTeacherId,
+            effectiveDate: separation.effectiveDate,
+            reason: separation.reason,
+            source: 'ATLAS',
+            actor: { id: 'atlas-sync', name: 'ATLAS' },
+          });
+          if (result.mode === 'applied') {
+            departedTeacherIds.add(smartTeacherId);
+            serviceSeparationsApplied++;
+          } else {
+            serviceSeparationsScheduled++;
+          }
+        } catch (err: any) {
+          if (String(err.message).includes('DEPARTURE_ALREADY_RECORDED')) {
+            serviceSeparationsAlready++;
+          } else {
+            errors.push(`ATLAS service separation failed for faculty ${atlasId}: ${err.message}`);
+            logger.warn(`[AtlasSync] Service separation failed for faculty ${atlasId}: ${err.message}`);
+          }
+        }
+      }
+      if (serviceSeparationsApplied || serviceSeparationsScheduled || serviceSeparationsAlready || serviceSeparationsNoDate) {
+        logger.info(
+          `[AtlasSync] Service separations: applied=${serviceSeparationsApplied}, ` +
+            `scheduled=${serviceSeparationsScheduled}, ` +
+            `already=${serviceSeparationsAlready}, noDate=${serviceSeparationsNoDate}`,
+        );
+      }
+    } catch (err: any) {
+      errors.push(`ATLAS service separation pass failed: ${err.message}`);
+      logger.warn(`[AtlasSync] Service separation pass failed: ${err.message}`);
+    }
 
     // ATLAS employmentStatus is NOT a departure signal (contract 2026-12-01).
     // The signal is the top-level `departures` list on the effective feed, handled
@@ -1307,6 +1422,16 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
       }
     }
 
+    // 6.7 AIMS course link follows the class across a teacher reassignment.
+    // The departure path moves it inside recordDeparture; this covers an
+    // ordinary (non-departure) ATLAS reassignment.
+    try {
+      await migrateAimsCourseLinksForReassignedClasses(schoolYearLabel);
+    } catch (err: any) {
+      errors.push(`AIMS link migration failed: ${err.message}`);
+      logger.warn(`[AtlasSync] AIMS link migration failed: ${err.message}`);
+    }
+
     // 5.2 + 6.6 ATLAS term-aware published schedule (contract pin 70a51608):
     // explicit per-term fetch + ScheduleEntry persistence + companion contract
     // state (AtlasCrosswalk, revisionMarker change detection, specialEvents).
@@ -1332,11 +1457,30 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
         if (u.teacher?.id && u.email) emailToTeacherIdForAdviser.set(u.email.toLowerCase(), u.teacher.id);
       }
       const sectionsByName = new Map(allSections.map(s => [s.name, s]));
+      const sectionsByEnrollproId = new Map(
+        allSections
+          .filter((s) => s.enrollproSectionId != null)
+          .map((s) => [s.enrollproSectionId as number, s]),
+      );
+      let advisersByStableId = 0;
+      let advisersByName = 0;
+      let advisersUnmatched = 0;
       for (const adviser of atlasAdvisers) {
         const email = facultyEmailById.get(adviser.id) ?? '';
-        const sectionName = adviser.advisedSectionName ?? '';
-        const tid = emailToTeacherIdForAdviser.get(email);
-        const sec = sectionsByName.get(sectionName);
+        const tid =
+          facultyIndex.byAtlasId.get(Number(adviser.id)) ??
+          emailToTeacherIdForAdviser.get(email);
+        const advisedSectionId = Number(adviser.advisedSectionId);
+        const resolved = resolveAdviserSection({
+          advisedSectionId,
+          advisedSectionName: adviser.advisedSectionName,
+          byEnrollproId: sectionsByEnrollproId,
+          byName: sectionsByName,
+        });
+        const sec = resolved.section;
+        if (resolved.match === 'id') advisersByStableId++;
+        else if (resolved.match === 'name') advisersByName++;
+        else advisersUnmatched++;
         if (tid && sec && !departedTeacherIds.has(tid)) {
           if (sec.adviserId !== tid) {
             await prisma.section.update({ where: { id: sec.id }, data: { adviserId: tid } });
@@ -1344,7 +1488,10 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
           await syncAdvisoryWorkloadEntry({ teacherId: tid, sectionId: sec.id, schoolYear: schoolYearLabel });
         }
       }
-      logger.debug(`[AtlasSync] Advisers synced: ${atlasAdvisers.length} from ATLAS`);
+      logger.debug(
+        `[AtlasSync] Advisers synced: ${atlasAdvisers.length} from ATLAS ` +
+          `(stableId=${advisersByStableId}, nameFallback=${advisersByName}, unmatched=${advisersUnmatched})`,
+      );
     } catch (advErr: any) {
       logger.warn('[AtlasSync] Adviser sync failed:', advErr.message);
     }

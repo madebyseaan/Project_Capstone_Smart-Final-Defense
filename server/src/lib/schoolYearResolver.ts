@@ -86,6 +86,17 @@ export async function getActiveSchoolYearLabel(): Promise<string> {
 }
 
 /**
+ * True when the label is the active school year. Forms use this to prefer
+ * live learner identity for the current year and the frozen profile snapshot
+ * for archived years (EP A10, 2026-12-05 contract).
+ */
+export async function isActiveSchoolYearLabel(label: string): Promise<boolean> {
+  if (!label) return false;
+  const active = await getActiveSchoolYear();
+  return active.label === label;
+}
+
+/**
  * Returns configurable term display labels for the active school year.
  * Labels fall back to "Quarterly 1/2/3" if not set.
  */

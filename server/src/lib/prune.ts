@@ -60,6 +60,8 @@ export interface PruneInputs {
   epFacultyEmployeeIds: Set<string>;
   epLearnerLrns: Set<string>;
   epSectionKeys: Set<string>;
+  /** Stable EnrollPro section ids (preferred over name keys). */
+  epSectionIds?: Set<number>;
   epEnrollmentPairs: Set<string>;
   dryRun: boolean;
   maxDeletionRatio: number;
@@ -111,9 +113,8 @@ export async function runPrune(inputs: PruneInputs): Promise<PruneResult> {
   const {
     activeYearLabel,
     epFacultyEmployeeIds,
-    epLearnerLrns,
     epSectionKeys,
-    epEnrollmentPairs,
+    epSectionIds = new Set(),
     dryRun,
     maxDeletionRatio,
   } = inputs;
@@ -186,49 +187,33 @@ export async function runPrune(inputs: PruneInputs): Promise<PruneResult> {
   // Phase C — Sections to delete
   const activeSections = await prisma.section.findMany({
     where: { schoolYear: activeYearLabel },
-    select: { id: true, name: true, gradeLevel: true },
+    select: { id: true, name: true, gradeLevel: true, enrollproSectionId: true },
   });
 
-  const staleSections = activeSections.filter(
-    (s) => !epSectionKeys.has(`${s.name}:${s.gradeLevel}`),
-  );
+  const staleSections = activeSections.filter((s) => {
+    if (s.enrollproSectionId != null) return !epSectionIds.has(s.enrollproSectionId);
+    return !epSectionKeys.has(`${s.name}:${s.gradeLevel}`);
+  });
 
   // Phase D — Students to delete
-  // Only ENROLLED rows are in scope. DROPPED/TRANSFERRED rows are terminal
-  // history owned by the EOSY reconciliation; they are deliberately absent
-  // from the active learner feed and must never be treated as stale.
+  //
+  // DISABLED by the 2026-12-05 contract (EP-F1). The active learner feed is
+  // filtered: PENDING_CONFIRMATION, REMEDIAL_HOLD, FOR_REVISION, and
+  // ARCHIVED_NO_SHOW are absent by design. Absence is not proof that a learner
+  // left, so prune must never delete an active-year student from this signal.
+  // Terminal statuses are reconciled from the explicit learner row instead.
   const activeEnrollments = await prisma.enrollment.findMany({
     where: { schoolYear: activeYearLabel, status: 'ENROLLED' },
     select: { id: true, studentId: true, sectionId: true },
   });
-
   const staleStudentIds = new Set<string>();
-  for (const e of activeEnrollments) {
-    // We need the LRN to check — query student
-    const student = await prisma.student.findUnique({
-      where: { id: e.studentId },
-      select: { lrn: true },
-    });
-    if (student && !epLearnerLrns.has(student.lrn)) {
-      staleStudentIds.add(e.studentId);
-    }
-  }
 
   // Phase E — Stale enrollment pairs
+  //
+  // DISABLED for the same reason. A section rename or a filtered roster would
+  // make a valid pair look stale and delete SMART-owned grades. The main sync
+  // moves the enrollment row in place; prune does not.
   const staleEnrollments: Array<{ id: string; studentId: string; sectionId: string }> = [];
-  for (const e of activeEnrollments) {
-    const student = await prisma.student.findUnique({
-      where: { id: e.studentId },
-      select: { lrn: true },
-    });
-    const section = activeSections.find((s) => s.id === e.sectionId);
-    if (student && section) {
-      const pairKey = `${student.lrn}:${section.name}:${section.gradeLevel}`;
-      if (!epEnrollmentPairs.has(pairKey)) {
-        staleEnrollments.push({ id: e.id, studentId: e.studentId, sectionId: e.sectionId });
-      }
-    }
-  }
 
   // ── Circuit breaker ───────────────────────────────────────────────────
   // Include stale enrollment pairs: a mass section reshuffle in EP would delete
@@ -614,7 +599,7 @@ export async function runPruneFromLiveSources(
   let epSections: any[];
 
   try {
-    epTeachers = await getEnrollProTeachers();
+    epTeachers = await getEnrollProTeachers({ includeInactive: true });
   } catch (err: any) {
     return {
       activeYearLabel,
@@ -733,6 +718,12 @@ export async function runPruneFromLiveSources(
       .filter(Boolean) as string[],
   );
 
+  const epSectionIds = new Set(
+    epSections
+      .map((s: any) => Number(s.id))
+      .filter((id: number) => Number.isInteger(id) && id > 0),
+  );
+
   // Enrollment pairs: "LRN:SECTION_NAME:GRADE_LEVEL"
   const epEnrollmentPairs = new Set(
     epLearners
@@ -782,6 +773,7 @@ export async function runPruneFromLiveSources(
     epFacultyEmployeeIds,
     epLearnerLrns,
     epSectionKeys,
+    epSectionIds,
     epEnrollmentPairs,
     dryRun: opts?.dryRun ?? getPruneDryRun(),
     maxDeletionRatio: getPruneMaxDeletionRatio(),

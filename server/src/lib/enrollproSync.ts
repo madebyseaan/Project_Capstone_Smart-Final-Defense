@@ -43,6 +43,7 @@ import { shouldLogCondition } from './auditThrottle';
 import { isConfidentData, exceedsRatio, MAX_DEACTIVATION_RATIO } from './syncGuard';
 import { carryForwardRemedialCyclesForStudents } from './remedial';
 import { recordDeparture, type DepartureReason } from './departure';
+import { migrateAimsCourseLinksForReassignedClasses } from './aimsLinkMigration';
 import { isValidLrn, normalizeLrn, isOfficiallyEnrolled, mapGradeLevelToEnum, sanitizeSf9EligibilityStatus, sanitizeConditionalSubjectCodes, sanitizeOptionalBoolean, sanitizeOptionalNumber, sanitizeOptionalText, type Sf9EligibilityStatusValue } from './transfereeValidation';
 import { normalizeProgramCode } from './programCode';
 import { createHash } from 'crypto';
@@ -138,6 +139,43 @@ const PERMANENT_SEPARATION_STATUSES = new Set([
 
 export function isPermanentSeparationStatus(value: unknown): boolean {
   return PERMANENT_SEPARATION_STATUSES.has(String(value ?? '').toUpperCase());
+}
+
+/**
+ * Orphan decision for a SMART section against the EnrollPro section feed.
+ * Stable id wins; name is only a fallback for legacy rows with no id. A rename
+ * must never make a section look orphaned.
+ */
+export function isOrphanedSection(
+  section: { name: string; enrollproSectionId: number | null },
+  epSectionIds: Set<number>,
+  epSectionNames: Set<string>,
+): boolean {
+  if (section.enrollproSectionId != null) {
+    return !epSectionIds.has(section.enrollproSectionId);
+  }
+  return !epSectionNames.has(section.name);
+}
+
+/**
+ * Decide whether an LRN can be applied to an existing student.
+ * The numeric EnrollPro id is the identity; an LRN that belongs to another
+ * SMART student is a conflict for manual review, never a silent merge.
+ */
+export function resolveLrnChange(params: {
+  existingId: string;
+  existingLrn: string;
+  incomingLrn: string;
+  lrnOwnerId: string | null;
+}): { lrnChanged: boolean; lrnConflict: boolean; nextLrn: string } {
+  const lrnChanged = params.existingLrn !== params.incomingLrn;
+  const lrnConflict =
+    lrnChanged && params.lrnOwnerId != null && params.lrnOwnerId !== params.existingId;
+  return {
+    lrnChanged,
+    lrnConflict,
+    nextLrn: lrnChanged && !lrnConflict ? params.incomingLrn : params.existingLrn,
+  };
 }
 
 export function mapEpServiceReason(serviceStatus: unknown, serviceReason: unknown): DepartureReason {
@@ -524,6 +562,14 @@ export async function runEnrollProSync() {
       }
     }
 
+    // 3d. Safety net for any archive path that did not go through
+    // recordDeparture: keep the AIMS course with the active successor.
+    try {
+      await migrateAimsCourseLinksForReassignedClasses(schoolYearLabel);
+    } catch (err: any) {
+      errors.push(`AIMS link migration failed: ${err.message}`);
+    }
+
     // 4. Fetch ALL sections from EnrollPro integration v1 (paginated — fixes 50-section cap)
     const epSections = await getAllIntegrationV1Sections(schoolYearId);
     logger.debug(`[EnrollProSync] Loaded ${epSections.length} sections from EnrollPro`);
@@ -556,6 +602,7 @@ export async function runEnrollProSync() {
         id: true,
         name: true,
         gradeLevel: true,
+        enrollproSectionId: true,
         adviserId: true,
         adviserInheritedFromName: true,
         adviserInheritedFromEmployeeId: true,
@@ -571,6 +618,17 @@ export async function runEnrollProSync() {
     const existingSectionByKey = new Map(
       existingSections.map((row) => [`${row.name}:${row.gradeLevel}`, row]),
     );
+    const existingSectionByEnrollproId = new Map<number, (typeof existingSections)[number]>();
+    for (const row of existingSections) {
+      if (row.enrollproSectionId == null) continue;
+      if (!existingSectionByEnrollproId.has(row.enrollproSectionId)) {
+        existingSectionByEnrollproId.set(row.enrollproSectionId, row);
+      } else {
+        logger.warn(
+          `[EnrollProSync] Duplicate SMART sections for EnrollPro section id ${row.enrollproSectionId} — keeping the first`,
+        );
+      }
+    }
 
     for (const epSection of epSections) {
       try {
@@ -594,7 +652,10 @@ export async function runEnrollProSync() {
         }
 
         const enrollproSectionId = Number(epSection.id);
-        const existingSection = existingSectionByKey.get(`${epSection.name}:${gradeLevel}`);
+        const existingById = Number.isInteger(enrollproSectionId) && enrollproSectionId > 0
+          ? existingSectionByEnrollproId.get(enrollproSectionId)
+          : undefined;
+        const existingSection = existingById ?? existingSectionByKey.get(`${epSection.name}:${gradeLevel}`);
         const inheritance = resolveAdviserInheritance({
           previous: existingSection
             ? {
@@ -620,33 +681,50 @@ export async function runEnrollProSync() {
           now: new Date(),
         });
 
-        const section = await (prisma.section as any).upsert({
-          where: {
-            name_gradeLevel_schoolYear: {
+        let section;
+        if (existingById) {
+          // Rename-safe: the stable EnrollPro section id wins over the mutable
+          // name. A rename updates this row instead of creating a second section.
+          section = await prisma.section.update({
+            where: { id: existingById.id },
+            data: {
+              name: epSection.name,
+              gradeLevel,
+              adviserId,
+              ...(inheritance ?? {}),
+              program: normalizeProgramCode(epSection.programType),
+              enrollproSectionId,
+            },
+          });
+        } else {
+          section = await (prisma.section as any).upsert({
+            where: {
+              name_gradeLevel_schoolYear: {
+                name: epSection.name,
+                gradeLevel,
+                schoolYear: schoolYearLabel,
+              },
+            },
+            update: {
+              adviserId,
+              ...(inheritance ?? {}),
+              program: normalizeProgramCode(epSection.programType),
+              ...(Number.isInteger(enrollproSectionId) && enrollproSectionId > 0
+                ? { enrollproSectionId }
+                : {}),
+            },
+            create: {
               name: epSection.name,
               gradeLevel,
               schoolYear: schoolYearLabel,
+              adviserId,
+              program: normalizeProgramCode(epSection.programType),
+              ...(Number.isInteger(enrollproSectionId) && enrollproSectionId > 0
+                ? { enrollproSectionId }
+                : {}),
             },
-          },
-          update: {
-            adviserId,
-            ...(inheritance ?? {}),
-            program: normalizeProgramCode(epSection.programType),
-            ...(Number.isInteger(enrollproSectionId) && enrollproSectionId > 0
-              ? { enrollproSectionId }
-              : {}),
-          },
-          create: {
-            name: epSection.name,
-            gradeLevel,
-            schoolYear: schoolYearLabel,
-            adviserId,
-            program: normalizeProgramCode(epSection.programType),
-            ...(Number.isInteger(enrollproSectionId) && enrollproSectionId > 0
-              ? { enrollproSectionId }
-              : {}),
-          },
-        });
+          });
+        }
 
         // Always reconcile: one advisory row per section, including the null case
         // where EnrollPro cleared the adviser or still names a departed teacher.
@@ -695,7 +773,35 @@ export async function runEnrollProSync() {
     const syncedStudentsPerSection = new Map<string, Set<string>>();
 
     // 7.1 Pre-fetch all existing students into a Map for O(1) lookup (reduces N queries to 1)
-    const existingStudentsByLrn = new Map<string, { id: string; firstName: string; lastName: string; middleName: string | null; gender: string | null; birthDate: Date | null; address: string | null; guardianName: string | null; suffix: string | null; guardianContact?: string | null; religion?: string | null; motherTongue?: string | null; barangay?: string | null; city?: string | null; province?: string | null; fatherName?: string | null; fatherContact?: string | null; motherName?: string | null; motherContact?: string | null; ipCommunity?: boolean | null; is4PsBeneficiary?: boolean | null; disability?: string | null; isBalikAral?: boolean | null }>();
+    type ExistingStudentRow = {
+      lrn: string;
+      id: string;
+      firstName: string;
+      lastName: string;
+      middleName: string | null;
+      gender: string | null;
+      birthDate: Date | null;
+      address: string | null;
+      guardianName: string | null;
+      suffix: string | null;
+      guardianContact?: string | null;
+      religion?: string | null;
+      motherTongue?: string | null;
+      barangay?: string | null;
+      city?: string | null;
+      province?: string | null;
+      fatherName?: string | null;
+      fatherContact?: string | null;
+      motherName?: string | null;
+      motherContact?: string | null;
+      ipCommunity?: boolean | null;
+      is4PsBeneficiary?: boolean | null;
+      disability?: string | null;
+      isBalikAral?: boolean | null;
+      enrollproId?: number | null;
+    };
+    const existingStudentsByLrn = new Map<string, ExistingStudentRow>();
+    const existingStudentsByEnrollproId = new Map<number, ExistingStudentRow>();
     try {
       const allExistingStudents = await prisma.student.findMany({
         select: {
@@ -709,6 +815,7 @@ export async function runEnrollProSync() {
       });
       for (const s of allExistingStudents) {
         existingStudentsByLrn.set(s.lrn, s);
+        if (s.enrollproId != null) existingStudentsByEnrollproId.set(s.enrollproId, s);
       }
       logger.debug(`[EnrollProSync] Pre-fetched ${allExistingStudents.length} existing students for O(1) lookup`);
     } catch (err: any) {
@@ -810,17 +917,45 @@ export async function runEnrollProSync() {
           motherName: incomingMotherName, motherContact: incomingMotherContact,
         });
 
-        const cached = existingStudentsByLrn.get(learner.lrn);
-        let existing = cached ?? null;
-        if (cached === undefined) {
-          existing = await prisma.student.findUnique({
-            where: { lrn: learner.lrn },
-            select: {
-              id: true, firstName: true, lastName: true, middleName: true,
-              gender: true, birthDate: true, address: true, guardianName: true, suffix: true,
-              enrollproId: true,
-            },
-          });
+        const epStudentId = Number(learner.id) || null;
+        let existing: ExistingStudentRow | undefined =
+          epStudentId != null ? existingStudentsByEnrollproId.get(epStudentId) : undefined;
+        if (!existing) existing = existingStudentsByLrn.get(learner.lrn);
+        if (!existing) {
+          if (epStudentId != null) {
+            existing = await prisma.student.findUnique({
+              where: { enrollproId: epStudentId },
+              select: {
+                lrn: true, id: true, firstName: true, lastName: true, middleName: true,
+                gender: true, birthDate: true, address: true, guardianName: true, suffix: true,
+                enrollproId: true,
+              },
+            }) ?? undefined;
+          }
+          if (!existing) {
+            existing = await prisma.student.findUnique({
+              where: { lrn: learner.lrn },
+              select: {
+                lrn: true, id: true, firstName: true, lastName: true, middleName: true,
+                gender: true, birthDate: true, address: true, guardianName: true, suffix: true,
+                enrollproId: true,
+              },
+            }) ?? undefined;
+          }
+        }
+
+        // A new EnrollPro learner whose LRN already belongs to another SMART
+        // student is an identity conflict, not a merge. Leave it for review.
+        if (!existing) {
+          const lrnOwner = existingStudentsByLrn.get(learner.lrn);
+          if (lrnOwner) {
+            logger.warn(
+              `[EnrollProSync] LRN conflict: EnrollPro learner ${epStudentId ?? "(no id)"} uses LRN ${learner.lrn}, ` +
+                `which belongs to SMART student ${lrnOwner.id}. Skipped; manual review required.`,
+            );
+            studentsSkipped++;
+            continue;
+          }
         }
 
         let studentId: string;
@@ -838,12 +973,29 @@ export async function runEnrollProSync() {
             motherName: incomingMotherName, motherContact: incomingMotherContact,
             ipCommunity: incomingIpCommunity, is4PsBeneficiary: incomingIs4Ps,
             disability: incomingDisability, isBalikAral: incomingIsBalikAral,
-            enrollproId: Number(learner.id) || null,
+            enrollproId: epStudentId,
           });
           // Placeholder ID — will be resolved after batch create
           studentId = `__pending__${learner.lrn}`;
           studentsSynced++;
         } else {
+          const lrnOwner = existingStudentsByLrn.get(learner.lrn);
+          const lrnDecision = resolveLrnChange({
+            existingId: existing.id,
+            existingLrn: existing.lrn,
+            incomingLrn: learner.lrn,
+            lrnOwnerId: lrnOwner?.id ?? null,
+          });
+          const lrnChanged = lrnDecision.lrnChanged;
+          const lrnConflict = lrnDecision.lrnConflict;
+          if (lrnConflict) {
+            logger.warn(
+              `[EnrollProSync] LRN conflict: learner ${epStudentId ?? existing.id} would change ` +
+                `${existing.lrn} -> ${learner.lrn}, but that LRN belongs to SMART student ${lrnOwner?.id}. ` +
+                `LRN left unchanged; manual review required.`,
+            );
+          }
+
           const existingHash = hashStudentFields({
             firstName: existing.firstName, lastName: existing.lastName,
             middleName: existing.middleName, gender: existing.gender,
@@ -860,7 +1012,7 @@ export async function runEnrollProSync() {
             motherContact: (existing as any).motherContact,
           });
 
-          if (existingHash !== incomingHash) {
+          if (existingHash !== incomingHash || lrnChanged) {
             studentsToUpdate.push({
               id: existing.id,
               data: {
@@ -885,18 +1037,31 @@ export async function runEnrollProSync() {
                 is4PsBeneficiary: incomingIs4Ps || (existing as any).is4PsBeneficiary,
                 disability: incomingDisability || (existing as any).disability,
                 isBalikAral: incomingIsBalikAral || (existing as any).isBalikAral,
-                // Backfill enrollproId only when currently null (don't churn on every sync)
-                ...((existing as any).enrollproId == null ? { enrollproId: Number(learner.id) || null } : {}),
+                ...(lrnChanged && !lrnConflict ? { lrn: learner.lrn } : {}),
+                ...(existing.enrollproId == null && epStudentId != null ? { enrollproId: epStudentId } : {}),
               },
             });
             studentsSynced++;
-            existingStudentsByLrn.set(learner.lrn, {
-              id: existing.id, firstName: learner.firstName ?? '',
-              lastName: learner.lastName ?? '', middleName: learner.middleName ?? null,
-              gender: learner.sex ?? null, birthDate: incomingBirthDate,
-              address: incomingAddress, guardianName: incomingGuardian,
+            const updatedRow: ExistingStudentRow = {
+              ...existing,
+              lrn: lrnChanged && !lrnConflict ? learner.lrn : existing.lrn,
+              firstName: learner.firstName ?? '',
+              lastName: learner.lastName ?? '',
+              middleName: learner.middleName ?? null,
+              gender: learner.sex ?? null,
+              birthDate: incomingBirthDate,
+              address: incomingAddress,
+              guardianName: incomingGuardian,
               suffix: learner.extensionName ?? null,
-            });
+              enrollproId: existing.enrollproId ?? epStudentId ?? null,
+            };
+            if (lrnChanged && !lrnConflict) {
+              existingStudentsByLrn.delete(existing.lrn);
+            }
+            existingStudentsByLrn.set(updatedRow.lrn, updatedRow);
+            if (updatedRow.enrollproId != null) {
+              existingStudentsByEnrollproId.set(updatedRow.enrollproId, updatedRow);
+            }
           } else {
             studentsSkipped++;
           }
@@ -961,12 +1126,18 @@ export async function runEnrollProSync() {
         for (const s of createdStudents) {
           const created = newStudentsToCreate.find(c => c.lrn === s.lrn);
           if (created) {
-            existingStudentsByLrn.set(s.lrn, {
+            const row: ExistingStudentRow = {
+              lrn: s.lrn,
               id: s.id, firstName: created.firstName, lastName: created.lastName,
               middleName: created.middleName, gender: created.gender,
               birthDate: created.birthDate, address: created.address,
               guardianName: created.guardianName, suffix: created.suffix,
-            });
+              enrollproId: created.enrollproId,
+            };
+            existingStudentsByLrn.set(s.lrn, row);
+            if (created.enrollproId != null) {
+              existingStudentsByEnrollproId.set(created.enrollproId, row);
+            }
           }
         }
         logger.debug(`[EnrollProSync] Batch created ${createdStudents.length} students`);
@@ -1128,85 +1299,32 @@ export async function runEnrollProSync() {
       errors.push(`Snapshot creation failed: ${err.message}`);
     }
 
-      // 8. Drop stale enrollments (single batch query instead of per-section)
-      let studentsDropped = 0;
-    
-      {
-        try {
-          // Collect all synced student IDs across all sections
-          const allSyncedStudentIds = new Set<string>();
-          for (const studentSet of syncedStudentsPerSection.values()) {
-            for (const sid of studentSet) allSyncedStudentIds.add(sid);
-          }
-
-          // During delta sync, also fetch the full learners feed to detect stale enrollments
-          // (delta only processes changed students, so we need the full list to know who's gone)
-          if (updatedSince && allSyncedStudentIds.size > 0) {
-            try {
-              const fullLearners = await getAllIntegrationV1Learners();
-              for (const record of fullLearners) {
-                const l = record.learner ?? record;
-                const lrn = String(l.lrn ?? '').trim();
-                if (lrn) {
-                  const dbStudent = await prisma.student.findUnique({ where: { lrn }, select: { id: true } });
-                  if (dbStudent) allSyncedStudentIds.add(dbStudent.id);
-                }
-              }
-            } catch { /* non-fatal — stale check will use whatever IDs we have */ }
-          }
-
-          // Fail-closed: an empty synced set means the learners feed failed or
-          // returned nothing — never treat that as "everyone left".
-          if (!isConfidentData(allSyncedStudentIds.size)) {
-            logger.warn('[EnrollProSync] Stale-enrollment drop skipped — 0 synced student IDs (fail-closed)');
-            // One audit row per hour, not one per 5-minute cycle. The warn above
-            // still fires every cycle for pm2 visibility.
-            if (shouldLogCondition('enrollpro:stale-drop-skip', 60 * 60_000)) {
-              await createAuditLog(
-                AuditAction.UPDATE,
-                { id: null, role: 'SYSTEM', firstName: 'EnrollPro', lastName: 'Sync' },
-                'Enrollment',
-                'SYNC',
-                'Stale-enrollment drop skipped (fail-closed): EnrollPro returned 0 usable learner records for this school year. No enrollments marked TRANSFERRED.',
-                undefined,
-                AuditSeverity.WARNING,
-              ).catch(() => {});
-            }
-          } else {
-            // Single query: find all ENROLLED enrollments for this SY
-            const allCurrentEnrollments = await prisma.enrollment.findMany({
-              where: { schoolYear: schoolYearLabel, status: 'ENROLLED' },
-              select: { id: true, studentId: true },
-            });
-
-            // Filter to stale enrollments (student not in synced set)
-            const staleIds = allCurrentEnrollments
-              .filter(e => !allSyncedStudentIds.has(e.studentId))
-              .map(e => e.id);
-
-            if (staleIds.length > 0) {
-              await prisma.enrollment.updateMany({
-                where: { id: { in: staleIds } },
-                data: { status: 'TRANSFERRED' },
-              });
-              studentsDropped = staleIds.length;
-              logger.debug(`[EnrollProSync] Batch dropped ${staleIds.length} stale enrollment(s)`);
-            }
-          }
-        } catch (err: any) {
-          errors.push(`Stale enrollment cleanup: ${err.message}`);
-        }
-      }
+    // 8. No absence-based transfer (EP-F1, 2026-12-05 contract).
+    // EnrollPro's learner feed is filtered: DROPPED/TRANSFERRED_OUT rows are
+    // explicit, while PENDING_CONFIRMATION / REMEDIAL_HOLD / FOR_REVISION are
+    // absent by design. Absence is not a lifecycle event, so an enrollment is
+    // never marked TRANSFERRED just because the learner is missing from a pull.
+    // Terminal statuses are applied from the learner row itself in step 7.
+    let studentsDropped = 0;
 
     // 9. Drop enrollments in orphaned sections
     if (!updatedSince) {
       const epSectionNames = new Set(epSections.map((s: any) => s.name));
+      const epSectionIds = new Set(
+        epSections
+          .map((s: any) => Number(s.id))
+          .filter((id: number) => Number.isInteger(id) && id > 0),
+      );
       try {
         const allSmartSections = await prisma.section.findMany({
           where: { schoolYear: schoolYearLabel },
-          select: { id: true, name: true },
+          select: { id: true, name: true, enrollproSectionId: true },
         });
-        const orphanedSections = allSmartSections.filter((s) => !epSectionNames.has(s.name));
+        // Stable id first; fall back to name only for legacy rows that have no
+        // EnrollPro id. A rename must never make the section look orphaned.
+        const orphanedSections = allSmartSections.filter((s) =>
+          isOrphanedSection(s, epSectionIds, epSectionNames),
+        );
         const orphanedSectionIds = orphanedSections.map((s) => s.id);
 
         if (!isConfidentData(epSections.length) && orphanedSectionIds.length > 0) {

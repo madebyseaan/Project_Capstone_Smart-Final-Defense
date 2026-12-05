@@ -151,59 +151,74 @@ export async function upsertLearner(
 
 /**
  * Drop stale enrollments for a section after a fresh sync.
- * Any student currently ENROLLED in the section who is NOT in the new
- * learner list (identified by LRN) gets marked as DROPPED.
+ *
+ * DISABLED by the 2026-12-05 contract (EP-F1): a section roster is a filtered
+ * view. A learner can be absent because of `PENDING_CONFIRMATION`,
+ * `REMEDIAL_HOLD`, `FOR_REVISION`, or a transient/partial pull — not because
+ * they left. Terminal statuses are reconciled from the explicit learner row in
+ * `enrollproSync`; absence is never a lifecycle event.
+ *
+ * Kept as a no-op so callers do not need to change in this wave.
  */
 export async function dropStaleEnrollments(
-  sectionId: string,
-  schoolYear: string,
-  freshLearners: any[],
+  _sectionId: string,
+  _schoolYear: string,
+  _freshLearners: any[],
 ): Promise<number> {
-  // Fail-closed: an empty fresh roster means the fetch failed or returned
-  // nothing — never treat that as "every student left".
-  if (freshLearners.length === 0) {
-    logger.debug(
-      `[sync/utils] dropStaleEnrollments skipped — empty fresh roster for section ${sectionId} (fail-closed)`,
-    );
-    return 0;
-  }
-
-  const freshLRNs = new Set<string>(
-    freshLearners
-      .map((rec) => (rec.learner ?? rec)?.lrn)
-      .filter((lrn): lrn is string => Boolean(lrn)),
+  logger.debug(
+    `[sync/utils] dropStaleEnrollments disabled for section ${_sectionId} — absence is not a lifecycle event (EP-F1)`,
   );
-
-  const currentlyEnrolled = await prisma.enrollment.findMany({
-    where: { sectionId, schoolYear, status: 'ENROLLED' },
-    select: { id: true, student: { select: { lrn: true } } },
-  });
-
-  const toDropIds = currentlyEnrolled
-    .filter((e) => !freshLRNs.has(e.student.lrn))
-    .map((e) => e.id);
-
-  if (toDropIds.length > 0) {
-    await prisma.enrollment.updateMany({
-      where: { id: { in: toDropIds } },
-      data: { status: 'DROPPED' },
-    });
-  }
-  return toDropIds.length;
+  return 0;
 }
 
 /**
  * Upsert a section in SMART (create from Atlas/EnrollPro data if missing).
+ * The stable EnrollPro section id wins over the mutable name: a rename must
+ * update the same row instead of creating a second section.
  */
 export async function upsertSection(
   name: string,
   gradeLevel: GradeLevel,
   schoolYear: string,
   adviserId?: string,
+  enrollproSectionId?: number | null,
 ): Promise<any> {
+  const stableId =
+    enrollproSectionId != null && Number.isInteger(enrollproSectionId) && enrollproSectionId > 0
+      ? enrollproSectionId
+      : null;
+
+  if (stableId != null) {
+    const existing = await prisma.section.findFirst({
+      where: { schoolYear, enrollproSectionId: stableId },
+      select: { id: true },
+      orderBy: { createdAt: "asc" },
+    });
+    if (existing) {
+      return prisma.section.update({
+        where: { id: existing.id },
+        data: {
+          name,
+          gradeLevel,
+          enrollproSectionId: stableId,
+          ...(adviserId ? { adviserId } : {}),
+        },
+      });
+    }
+  }
+
   return (prisma.section as any).upsert({
     where: { name_gradeLevel_schoolYear: { name, gradeLevel, schoolYear } },
-    update: adviserId ? { adviserId } : {},
-    create: { name, gradeLevel, schoolYear, ...(adviserId ? { adviserId } : {}) },
+    update: {
+      ...(adviserId ? { adviserId } : {}),
+      ...(stableId != null ? { enrollproSectionId: stableId } : {}),
+    },
+    create: {
+      name,
+      gradeLevel,
+      schoolYear,
+      ...(adviserId ? { adviserId } : {}),
+      ...(stableId != null ? { enrollproSectionId: stableId } : {}),
+    },
   });
 }

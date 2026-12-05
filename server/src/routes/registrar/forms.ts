@@ -1,7 +1,7 @@
 import { Router, Response } from "express";
 import { authenticateToken, AuthRequest } from "../../middleware/auth";
 import { prisma } from "../../lib/prisma";
-import { getActiveSchoolYearLabel } from "../../lib/schoolYearResolver";
+import { getActiveSchoolYearLabel, isActiveSchoolYearLabel } from "../../lib/schoolYearResolver";
 import { logger } from "../../lib/logger";
 import { getSchoolIdentityForYear } from "../../lib/schoolSettingsSnapshot";
 import { buildSf10Records } from "../../lib/sf10";
@@ -66,6 +66,7 @@ router.get("/forms/sf1/:sectionId", authenticateToken, async (req: AuthRequest, 
     const { schoolYear: querySY } = req.query;
 
     const schoolYear = (querySY as string) || await getActiveSchoolYearLabel();
+    const preferLive = await isActiveSchoolYearLabel(schoolYear);
 
     // Fetch section with adviser info
     const section = await prisma.section.findUnique({
@@ -83,10 +84,18 @@ router.get("/forms/sf1/:sectionId", authenticateToken, async (req: AuthRequest, 
       include: { student: true },
     });
 
-    // Helper: prefer profileSnapshot (historical), then live student field, then empty string
+    // Helper: current year uses live learner data; archived years use the
+    // frozen profile snapshot (EP A10, 2026-12-05 contract).
     const field = (snap: Record<string, any> | null, student: any, key: string): any => {
-      if (snap && snap[key] !== undefined && snap[key] !== null) return snap[key];
-      if (student[key] !== undefined && student[key] !== null) return student[key];
+      const snapValue = snap?.[key];
+      const liveValue = student?.[key];
+      if (preferLive) {
+        if (liveValue !== undefined && liveValue !== null) return liveValue;
+        if (snapValue !== undefined && snapValue !== null) return snapValue;
+      } else {
+        if (snapValue !== undefined && snapValue !== null) return snapValue;
+        if (liveValue !== undefined && liveValue !== null) return liveValue;
+      }
       return null;
     };
 
@@ -243,6 +252,7 @@ router.get("/forms/sf8", authenticateToken, async (req: AuthRequest, res: Respon
 
     const { schoolYear, sectionId } = req.query;
     const currentSchoolYear = (schoolYear as string) || await resolveCurrentSchoolYearLabel();
+    const preferLive = await isActiveSchoolYearLabel(currentSchoolYear);
 
     // Get all sections for school year
     const sections = await prisma.section.findMany({
@@ -331,16 +341,20 @@ router.get("/forms/sf8", authenticateToken, async (req: AuthRequest, res: Respon
           };
         });
 
-        // Use profile snapshot if available (historical), else current student data
+        // Current year uses live learner data; archived years use the snapshot.
         const snap = e.profileSnapshot as Record<string, any> | null;
+        const pick = (key: string) =>
+          preferLive
+            ? (e.student as any)[key] ?? snap?.[key]
+            : snap?.[key] ?? (e.student as any)[key];
 
         return {
           id: e.student.id,
-          lrn: snap?.lrn ?? e.student.lrn,
-          firstName: snap?.firstName ?? e.student.firstName,
-          middleName: snap?.middleName ?? e.student.middleName,
-          lastName: snap?.lastName ?? e.student.lastName,
-          gender: normalizeDisplaySex(snap?.gender ?? e.student.gender),
+          lrn: pick("lrn"),
+          firstName: pick("firstName"),
+          middleName: pick("middleName"),
+          lastName: pick("lastName"),
+          gender: normalizeDisplaySex(pick("gender")),
           grades: studentGrades
         };
       });

@@ -66,15 +66,20 @@ export function binTerm(gradedAt: Date, endDates: TermEndDates): Term | null {
 }
 
 /**
- * Pick the latest attempt per (enrollproId, assessmentId).
- * Tie-break: latest gradedAt.
+ * Pick the best attempt per learner/assessment.
+ * AIMS defines no official attempt; its gradebook uses the highest score among
+ * GRADED/RETURNED attempts. Identity is the AIMS `userId` (stable UUID), not the
+ * year-scoped `enrollproId`: keying on `enrollproId` splits one learner into two
+ * winners when AIMS renumbers it, and the `(classAssignment, studentId,
+ * assessmentId)` unique index then makes the result last-write-wins.
+ * Tie-break: latest gradedAt. `submissionId` of the winner is stored for provenance.
  */
 export function dedupLatestAttempt(rows: AimsPublicScoresPayload['rows']): AimsPublicScoresPayload['rows'] {
   const byKey = new Map<string, AimsPublicScoresPayload['rows'][number]>();
 
   for (const row of rows) {
     if (!row.gradedAt) continue; // Skip ungraded
-    const key = `${row.enrollproId}:${row.assessmentId}`;
+    const key = `${row.userId}:${row.assessmentId}`;
     const existing = byKey.get(key);
 
     if (!existing) {
@@ -82,10 +87,10 @@ export function dedupLatestAttempt(rows: AimsPublicScoresPayload['rows']): AimsP
       continue;
     }
 
-    // Higher attemptNumber wins; tie-break by gradedAt
-    if (row.attemptNumber > existing.attemptNumber) {
+    // Highest score wins; tie-break by gradedAt.
+    if (row.score > existing.score) {
       byKey.set(key, row);
-    } else if (row.attemptNumber === existing.attemptNumber) {
+    } else if (row.score === existing.score) {
       const existingDate = new Date(existing.gradedAt!).getTime();
       const currentDate = new Date(row.gradedAt!).getTime();
       if (currentDate > existingDate) {
@@ -115,9 +120,10 @@ export async function processAimsCourseData(
   classAssignmentId: string,
   validatedData: AimsPublicScoresPayload,
   termEndDates: TermEndDates,
-  epResolveCache?: Map<number, { studentId: string } | null>,
+  epResolveCache?: Map<number, { id: string; enrollproId: number | null; aimsUserId: string | null } | null>,
 ): Promise<CourseProcessResult> {
-  const localCache = epResolveCache ?? new Map<number, { studentId: string } | null>();
+  const localCache =
+    epResolveCache ?? new Map<number, { id: string; enrollproId: number | null; aimsUserId: string | null } | null>();
   const unmatched: CourseProcessResult['unmatched'] = [];
   let scoresUpserted = 0;
 
@@ -153,40 +159,38 @@ export async function processAimsCourseData(
       continue;
     }
 
-    // P0-2 FIX: AIMS-native students have enrollproId=null — skip DB lookup, go straight to unmatched
-    if (row.enrollproId == null) {
-      unmatched.push({
-        classAssignmentId,
-        enrollproId: null,
-        studentName: row.studentName,
-        studentEmail: row.studentEmail,
+    // Match by EnrollPro id first; then by the stable AIMS userId mapping.
+    let student: { id: string; enrollproId: number | null; aimsUserId: string | null } | null = null;
+    if (row.enrollproId != null) {
+      student = await prisma.student.findUnique({
+        where: { enrollproId: row.enrollproId },
+        select: { id: true, enrollproId: true, aimsUserId: true },
       });
-      continue;
+    }
+    if (!student && row.userId) {
+      student = await prisma.student.findUnique({
+        where: { aimsUserId: row.userId },
+        select: { id: true, enrollproId: true, aimsUserId: true },
+      });
     }
 
-    // Match student by enrollproId
-    let student = await prisma.student.findUnique({
-      where: { enrollproId: row.enrollproId },
-      select: { id: true },
-    });
-
-    // P1-4 FIX: Live fallback with per-run cache (avoids N× API calls for same student)
-    if (!student) {
+    // P1-4 FIX: Live EnrollPro fallback with per-run cache.
+    if (!student && row.enrollproId != null) {
       if (!localCache.has(row.enrollproId)) {
-        let resolved: { studentId: string } | null = null;
+        let resolved: { id: string; enrollproId: number | null; aimsUserId: string | null } | null = null;
         try {
           const epDetail = await getEnrollProStudentDetail(row.enrollproId);
           if (epDetail?.lrn) {
             const found = await prisma.student.findUnique({
               where: { lrn: epDetail.lrn },
-              select: { id: true },
+              select: { id: true, enrollproId: true, aimsUserId: true },
             });
             if (found) {
               await prisma.student.update({
                 where: { id: found.id },
                 data: { enrollproId: row.enrollproId },
               }).catch(() => {}); // Non-fatal if unique constraint fails
-              resolved = { studentId: found.id };
+              resolved = found;
             }
           }
         } catch {
@@ -195,7 +199,7 @@ export async function processAimsCourseData(
         localCache.set(row.enrollproId, resolved);
       }
       const cached = localCache.get(row.enrollproId);
-      if (cached) student = { id: cached.studentId };
+      if (cached) student = cached;
     }
 
     if (!student) {
@@ -206,6 +210,35 @@ export async function processAimsCourseData(
         studentEmail: row.studentEmail,
       });
       continue;
+    }
+
+    // Bind the stable AIMS userId once. A different UUID is a conflict: keep
+    // the stored binding and log it, never overwrite silently.
+    if (row.userId) {
+      if (!student.aimsUserId) {
+        await prisma.student.update({
+          where: { id: student.id },
+          data: { aimsUserId: row.userId },
+        }).catch((err: any) => {
+          logger.warn(
+            `[AimsSync] Failed to bind AIMS userId for student ${student!.id}: ${err.message}`,
+          );
+        });
+        student.aimsUserId = row.userId;
+      } else if (student.aimsUserId !== row.userId) {
+        logger.warn(
+          `[AimsSync] AIMS userId conflict for student ${student.id}: ` +
+            `stored ${student.aimsUserId}, row ${row.userId}. Keeping the stored binding.`,
+        );
+      }
+    }
+
+    // `enrollproId` is year-scoped; a mismatch is reported, never written back.
+    if (row.enrollproId != null && student.enrollproId != null && student.enrollproId !== row.enrollproId) {
+      logger.warn(
+        `[AimsSync] EnrollPro id mismatch for student ${student.id}: ` +
+          `stored ${student.enrollproId}, AIMS row ${row.enrollproId}. AIMS userId is authoritative.`,
+      );
     }
 
     // 6. Upsert AimsScore
@@ -228,6 +261,7 @@ export async function processAimsCourseData(
           maxPoints: row.maxPoints,
           isRemedial: row.isRemedial,
           attemptNumber: row.attemptNumber,
+          submissionId: row.submissionId,
           gradedAt,
           syncedAt: new Date(),
         },
@@ -244,6 +278,7 @@ export async function processAimsCourseData(
           maxPoints: row.maxPoints,
           isRemedial: row.isRemedial,
           attemptNumber: row.attemptNumber,
+          submissionId: row.submissionId,
           gradedAt,
         },
       });
@@ -367,7 +402,7 @@ export async function runAimsScoreSync(): Promise<AimsSyncResult> {
     };
 
     // P1-4: Per-run cache shared across all courses (avoids repeated EP calls)
-    const epResolveCache = new Map<number, { studentId: string } | null>();
+    const epResolveCache = new Map<number, { id: string; enrollproId: number | null; aimsUserId: string | null } | null>();
 
     // 3. Process each linked assignment
     for (const assignment of linkedAssignments) {

@@ -191,7 +191,7 @@ describe('teacher deactivation ratio breaker', () => {
 // dropStaleEnrollments empty-roster guard (B5)
 // ---------------------------------------------------------------------------
 
-describe('dropStaleEnrollments (empty-roster guard)', () => {
+describe('dropStaleEnrollments (absence is not a lifecycle event)', () => {
   it('returns 0 and touches nothing when the fresh roster is empty', async () => {
     mockFindMany.mockReset();
     mockUpdateMany.mockReset();
@@ -203,21 +203,14 @@ describe('dropStaleEnrollments (empty-roster guard)', () => {
     expect(mockUpdateMany).not.toHaveBeenCalled();
   });
 
-  it('still drops genuinely stale enrollments (anti-regression)', async () => {
+  it('does not drop a learner absent from a non-empty roster (EP-F1)', async () => {
     mockFindMany.mockReset();
     mockUpdateMany.mockReset();
-    mockFindMany.mockResolvedValue([
-      { id: 'e1', student: { lrn: 'LRN-STALE' } },
-      { id: 'e2', student: { lrn: 'LRN-KEEP' } },
-    ]);
-    mockUpdateMany.mockResolvedValue({ count: 1 });
 
     const dropped = await dropStaleEnrollments('section-1', '2030-2031', [{ lrn: 'LRN-KEEP' }]);
 
-    expect(dropped).toBe(1);
-    expect(mockUpdateMany).toHaveBeenCalledWith({
-      where: { id: { in: ['e1'] } },
-      data: { status: 'DROPPED' },
-    });
+    expect(dropped).toBe(0);
+    expect(mockFindMany).not.toHaveBeenCalled();
+    expect(mockUpdateMany).not.toHaveBeenCalled();
   });
 });

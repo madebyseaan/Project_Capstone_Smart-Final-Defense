@@ -242,6 +242,7 @@ export async function syncTeacherOnLogin(
         gradeLevel,
         schoolYearLabel,
         smartTeacherId,
+        Number(mySection.id),
       );
       advisorySectionSmartId = section.id;
       advisorySectionGradeLevel = gradeLevel;
@@ -303,6 +304,7 @@ export async function syncTeacherOnLogin(
               gradeLevel,
               schoolYearLabel,
               smartTeacherId,
+              epFaculty.advisorySectionId,
             );
             advisorySectionSmartId = section.id;
             advisorySectionGradeLevel = gradeLevel;
@@ -370,6 +372,7 @@ export async function syncTeacherOnLogin(
                 gradeLevel,
                 schoolYearLabel,
                 smartTeacherId,
+                Number(mySection.id),
               );
               advisorySectionSmartId = section.id;
               advisorySectionGradeLevel = gradeLevel;
@@ -629,7 +632,7 @@ export async function syncTeacherOnLogin(
 
           let section = sectionByKeyF.get(`${epSection.name?.trim()}:${gradeLevel}`);
           if (!section) {
-            section = await upsertSection(epSection.name, gradeLevel, schoolYearLabel);
+            section = await upsertSection(epSection.name, gradeLevel, schoolYearLabel, undefined, Number(epSection.id));
             if (section) sectionByKeyF.set(`${epSection.name?.trim()}:${gradeLevel}`, section);
           }
           if (!section) continue;

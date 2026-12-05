@@ -266,6 +266,31 @@ describe("runPrune", () => {
     expect(await prisma.user.findUnique({ where: { id: orphanUserId } })).toBeNull();
   });
 
+  it("section with the same EnrollPro id survives a rename", async () => {
+    await cleanup();
+    await seedBase();
+
+    await prisma.section.update({
+      where: { id: sectionId },
+      data: { name: "Renamed Section", enrollproSectionId: 777 },
+    });
+
+    const result = await runPrune({
+      activeYearLabel: YEAR,
+      epFacultyEmployeeIds: new Set([EMP_ACTIVE]),
+      epLearnerLrns: new Set([LRN_ACTIVE]),
+      epSectionKeys: new Set(), // name lookup would miss
+      epSectionIds: new Set([777]), // stable id keeps it
+      epEnrollmentPairs: new Set(),
+      dryRun: false,
+      maxDeletionRatio: 1.0,
+    });
+
+    expect(result.aborted).toBe(false);
+    expect(result.phases.sectionsDeleted).toBe(0);
+    expect(await prisma.section.count({ where: { id: sectionId } })).toBe(1);
+  });
+
   it("stale section → deleted + snapshots cleaned", async () => {
     await cleanup();
     await seedBase();
@@ -290,11 +315,11 @@ describe("runPrune", () => {
     expect(await prisma.section.count({ where: { id: historySectionId } })).toBe(1);
   });
 
-  it("stale student no history → Student deleted", async () => {
+  it("stale student no history → preserved (absence is not a lifecycle event)", async () => {
     await cleanup();
     await seedBase();
 
-    // Create a stale student (not in EP)
+    // Create a student absent from the active feed.
     const staleStudent = await prisma.student.create({
       data: { lrn: LRN_STALE, firstName: "Stale", lastName: "Student", gender: "Male" },
     });
@@ -313,10 +338,10 @@ describe("runPrune", () => {
     });
 
     expect(result.aborted).toBe(false);
-    expect(result.phases.studentsDeleted).toBeGreaterThanOrEqual(1);
+    expect(result.phases.studentsDeleted).toBe(0);
 
-    // Stale student gone
-    expect(await prisma.student.findUnique({ where: { lrn: LRN_STALE } })).toBeNull();
+    // The learner stays; the filtered feed is not proof of departure.
+    expect(await prisma.student.findUnique({ where: { lrn: LRN_STALE } })).toBeTruthy();
   });
 
   it("terminal DROPPED enrollment survives prune even when absent from the active feed", async () => {
@@ -355,11 +380,11 @@ describe("runPrune", () => {
     ).toBeTruthy();
   });
 
-  it("stale student WITH history → active-year data deleted, student kept", async () => {
+  it("stale student WITH history → active-year data preserved", async () => {
     await cleanup();
     await seedBase();
 
-    // Create a stale enrollment for the history student (has enrollment in HISTORY_YEAR)
+    // Create an active-year enrollment for the history student.
     await prisma.enrollment.create({
       data: { studentId: historyStudentId, sectionId, schoolYear: YEAR, status: "ENROLLED" },
     });
@@ -376,11 +401,11 @@ describe("runPrune", () => {
 
     expect(result.aborted).toBe(false);
 
-    // Active-year enrollment deleted
+    // Active-year enrollment stays; the feed is filtered, not a departure.
     const activeEnrollment = await prisma.enrollment.findFirst({
       where: { studentId: historyStudentId, schoolYear: YEAR },
     });
-    expect(activeEnrollment).toBeNull();
+    expect(activeEnrollment).toBeTruthy();
 
     // History enrollment intact
     const historyEnrollment = await prisma.enrollment.findFirst({
@@ -388,7 +413,7 @@ describe("runPrune", () => {
     });
     expect(historyEnrollment).toBeTruthy();
 
-    // Student still exists (has history)
+    // Student still exists
     expect(await prisma.student.findUnique({ where: { id: historyStudentId } })).toBeTruthy();
   });
 

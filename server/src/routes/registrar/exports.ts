@@ -1,7 +1,7 @@
 import { Router, Request, Response } from "express";
 import { authenticateToken, AuthRequest } from "../../middleware/auth";
 import { prisma } from "../../lib/prisma";
-import { getActiveSchoolYearLabel } from "../../lib/schoolYearResolver";
+import { getActiveSchoolYearLabel, isActiveSchoolYearLabel } from "../../lib/schoolYearResolver";
 import { getSchoolIdentityForYear } from "../../lib/schoolSettingsSnapshot";
 import { formatDivisionLabel, formatRegionLabel } from "../../lib/schoolIdentityText";
 import { logger } from "../../lib/logger";
@@ -423,13 +423,21 @@ router.get("/export/sf1/:sectionId", authenticateToken, async (req: AuthRequest,
     }
 
     const schoolYear = section.schoolYear;
+    const preferLive = await isActiveSchoolYearLabel(schoolYear);
 
     const schoolSettings = await getSchoolIdentityForYear(schoolYear);
 
-    // Helper: prefer snapshot, then live student, then empty
+    // Helper: current year uses live learner data; archived years use the snapshot.
     const field = (snap: Record<string, any> | null, student: any, key: string): any => {
-      if (snap && snap[key] !== undefined && snap[key] !== null) return snap[key];
-      if (student[key] !== undefined && student[key] !== null) return student[key];
+      const snapValue = snap?.[key];
+      const liveValue = student?.[key];
+      if (preferLive) {
+        if (liveValue !== undefined && liveValue !== null) return liveValue;
+        if (snapValue !== undefined && snapValue !== null) return snapValue;
+      } else {
+        if (snapValue !== undefined && snapValue !== null) return snapValue;
+        if (liveValue !== undefined && liveValue !== null) return liveValue;
+      }
       return null;
     };
 

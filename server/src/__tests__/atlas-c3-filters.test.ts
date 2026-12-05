@@ -72,6 +72,29 @@ beforeAll(async () => {
   });
   retiredSubjectId = retired.id;
   subjectIds.push(retired.id);
+
+  // persistScheduleEntries only writes for teachers with a current load.
+  // This fixture is the teacher's schedulable ownership row; the tests below
+  // exercise schedule filters, not the schedulability guard.
+  const schedulableSection = await prisma.section.create({
+    data: {
+      name: `C3-SCHEDULABLE-${SUFFIX}`,
+      gradeLevel: "GRADE_7",
+      schoolYear: YEAR,
+      status: "ACTIVE",
+    },
+  });
+  sectionIds.push(schedulableSection.id);
+  const schedulableAssignment = await prisma.classAssignment.create({
+    data: {
+      teacherId,
+      subjectId: active.id,
+      sectionId: schedulableSection.id,
+      schoolYear: YEAR,
+      isActive: true,
+    },
+  });
+  assignmentIds.push(schedulableAssignment.id);
 });
 
 afterAll(async () => {

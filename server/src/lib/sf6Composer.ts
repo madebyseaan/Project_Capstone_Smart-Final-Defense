@@ -1,6 +1,7 @@
 import { prisma } from "./prisma";
 import { mergeRotationSubjects, PASSING_GRADE, type SubjectTermInput } from "./promotion";
 import { getSchoolIdentityForYear, type SchoolIdentity } from "./schoolSettingsSnapshot";
+import { isActiveSchoolYearLabel } from "./schoolYearResolver";
 
 export type Sf6DescriptorKey = "DNME" | "FS" | "S" | "VS" | "O";
 export type Sf6StatusKey = "promoted" | "conditional" | "retained" | "noGrades";
@@ -156,6 +157,7 @@ function descriptorFor(generalAverage: number | null): Sf6DescriptorKey | null {
 }
 
 export async function composeSF6(schoolYear: string): Promise<Sf6Data> {
+  const preferLive = await isActiveSchoolYearLabel(schoolYear);
   const [sections, schoolSettings] = await Promise.all([
     prisma.section.findMany({
       where: { schoolYear },
@@ -196,7 +198,11 @@ export async function composeSF6(schoolYear: string): Promise<Sf6Data> {
       // Gender is needed for movement counts too; resolve it before the
       // DROPPED/TRANSFERRED early exits below.
       const profileSnapshot = enrollment.profileSnapshot as { gender?: string } | null;
-      const gender = genderBucket(profileSnapshot?.gender ?? enrollment.student.gender);
+      const gender = genderBucket(
+        preferLive
+          ? (enrollment.student.gender ?? profileSnapshot?.gender)
+          : (profileSnapshot?.gender ?? enrollment.student.gender),
+      );
 
       if (enrollment.status === "DROPPED") {
         dropped += 1;

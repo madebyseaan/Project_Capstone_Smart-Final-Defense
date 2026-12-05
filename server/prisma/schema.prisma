@@ -98,6 +98,7 @@ model Student {
   id              String       @id @default(cuid())
   lrn             String       @unique
   enrollproId     Int?         @unique // EnrollPro numeric learner ID — AIMS↔SMART student align key
+  aimsUserId      String?      @unique // AIMS user UUID — stable while the AIMS user row exists
   firstName       String
   middleName      String?
   lastName        String
@@ -895,6 +896,7 @@ model AimsScore {
   studentId         String
   term              Term      // T1 | T2 | T3 — derived by date-binning gradedAt
   assessmentId      String    // "QUIZ:<uuid>" | "TASK:<uuid>" — AIMS composite ID
+  submissionId      String?   // AIMS submission UUID — stable identity for a retake
   assessmentTitle   String
   type              String    // "QUIZ" | "TASK"
   category          String    // "WW" | "PT"
@@ -915,6 +917,7 @@ model AimsScore {
   student         Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
   @@unique([classAssignmentId, studentId, assessmentId])
+  @@index([submissionId])
   @@index([classAssignmentId, term])
   @@index([studentId])
 }

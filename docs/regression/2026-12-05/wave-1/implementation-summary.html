@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SMART realignment — first pass</title>
+<style>
+  :root {
+    --bg: #0b1220;
+    --panel: #111a2e;
+    --border: #22304a;
+    --text: #e6edf7;
+    --muted: #8fa3bf;
+    --done: #1f9d6b;
+    --done-bg: #0e2f25;
+    --verified: #2f7fd1;
+    --verified-bg: #0e2238;
+    --partial: #c98a1b;
+    --partial-bg: #33250c;
+    --open: #8b98ab;
+    --open-bg: #1a2230;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", "DM Sans", system-ui, -apple-system, sans-serif;
+    padding: 40px;
+  }
+  .wrap { max-width: 1200px; margin: 0 auto; }
+  h1 { font-size: 30px; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .sub { color: var(--muted); font-size: 14px; margin-bottom: 24px; }
+  .banner {
+    border: 1px solid var(--border);
+    background: var(--panel);
+    border-radius: 12px;
+    padding: 14px 18px;
+    margin-bottom: 24px;
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .banner strong { color: var(--text); }
+  h2 { font-size: 16px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 28px 0 12px; }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--border); vertical-align: top; font-size: 13.5px; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+  tr:last-child td { border-bottom: none; }
+  .badge { display: inline-block; border-radius: 999px; padding: 3px 10px; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; }
+  .done { color: #b9f5d9; background: var(--done-bg); border: 1px solid #1f6f52; }
+  .verified { color: #cfe6ff; background: var(--verified-bg); border: 1px solid #265a8c; }
+  .partial { color: #ffe2a8; background: var(--partial-bg); border: 1px solid #7a5a14; }
+  .open { color: #c3ccda; background: var(--open-bg); border: 1px solid #334155; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
+  .card h3 { margin: 0 0 10px; font-size: 14px; }
+  .card ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13.5px; line-height: 1.7; }
+  .ok { color: #6ee7b7; }
+  .warn { color: #fcd34d; }
+  .bad { color: #fca5a5; }
+  code { color: #c7d2fe; background: #0a1020; padding: 1px 5px; border-radius: 5px; font-size: 12.5px; }
+  .foot { margin-top: 22px; color: var(--muted); font-size: 12.5px; line-height: 1.7; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SMART realignment — first pass</h1>
+  <div class="sub">2026-12-05 · uncommitted working tree · no push / no merge</div>
+
+  <div class="banner">
+    <strong>No regression is the top priority.</strong> Builds passed, targeted tests passed,
+    PM2 health is green, and Playwright passed 55 tests with one known data-dependent failure.
+    Anything not verified is marked <strong>OPEN</strong> — not assumed.
+  </div>
+
+  <h2>Implemented</h2>
+  <table>
+    <thead>
+      <tr><th>Item</th><th>Status</th><th>Change</th><th>Evidence</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Learner absence → transfer</td>
+        <td><span class="badge done">DONE</span></td>
+        <td>Removed the sweep that marked absent learners <code>TRANSFERRED</code>. Terminal rows drive status.</td>
+        <td><code>enrollproSync.ts</code> step 8</td>
+      </tr>
+      <tr>
+        <td>Section roster drop</td>
+        <td><span class="badge done">DONE</span></td>
+        <td><code>dropStaleEnrollments</code> is a no-op. A filtered roster cannot drop a learner.</td>
+        <td><code>sync/utils.ts</code></td>
+      </tr>
+      <tr>
+        <td>Prune engine</td>
+        <td><span class="badge done">DONE</span></td>
+        <td>Absence phases D/E disabled; sections matched by id first; teacher roster includes inactive.</td>
+        <td><code>prune.ts</code></td>
+      </tr>
+      <tr>
+        <td>ATLAS stale teachers</td>
+        <td><span class="badge verified">VERIFIED</span></td>
+        <td><code>includeStale=true</code> and a stale-preserve guard were already present.</td>
+        <td><code>atlasSync.ts</code>, <code>atlasFacultyFallback.ts</code></td>
+      </tr>
+      <tr>
+        <td>ATLAS catalog hash</td>
+        <td><span class="badge done">DONE</span></td>
+        <td>Accepts <code>c&lt;count&gt;-&lt;12hex&gt;</code> as well as <code>2026.1</code>.</td>
+        <td><code>schemas/atlasSubject.ts</code></td>
+      </tr>
+      <tr>
+        <td>Section identity</td>
+        <td><span class="badge done">DONE</span></td>
+        <td>Matches by <code>enrollproSectionId</code> first; rename updates in place; orphan cleanup by id first.</td>
+        <td><code>enrollproSync.ts</code></td>
+      </tr>
+      <tr>
+        <td>AIMS course link</td>
+        <td><span class="badge done">DONE</span></td>
+        <td>Moves to the successor on departure and on ordinary reassignment; clears the archived row.</td>
+        <td><code>departure.ts</code>, <code>aimsLinkMigration.ts</code></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>Verification</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>Passed</h3>
+      <ul>
+        <li><span class="ok">Server build</span> — <code>tsc</code></li>
+        <li><span class="ok">Root build</span> — Vite</li>
+        <li><span class="ok">Lint</span> — 0 errors</li>
+        <li><span class="ok">46 tests</span> across 7 files</li>
+        <li><span class="ok">PM2 server online</span>, <code>/api/health</code> 200</li>
+        <li><span class="ok">Sync cycle completed</span> after restart</li>
+        <li><span class="ok">No new post-restart errors</span></li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Caveats / open</h3>
+      <ul>
+        <li><span class="warn">Playwright</span> — 55 passed; 1 known data gap (5 Science drafts)</li>
+        <li><span class="warn">Full <code>verify</code></span> — test DB guard not exercised</li>
+        <li><span class="warn">Migration dry run</span> — no schema migration in this pass</li>
+        <li><span class="bad">Push / merge</span> — intentionally not done</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>Still open</h2>
+  <table>
+    <thead><tr><th>Item</th><th>Status</th><th>Why it waits</th></tr></thead>
+    <tbody>
+      <tr><td>LRN identity (numeric id upsert)</td><td><span class="badge open">OPEN</span></td><td>Next identity wave</td></tr>
+      <tr><td>AIMS <code>userId</code> / <code>submissionId</code></td><td><span class="badge open">OPEN</span></td><td>Schema migration</td></tr>
+      <tr><td>ATLAS <code>SEPARATED</code> fallback</td><td><span class="badge open">OPEN</span></td><td>EP path is primary; date field needs confirmation</td></tr>
+      <tr><td>Section-move effective date</td><td><span class="badge open">OPEN</span></td><td>Decision D2; no feed date</td></tr>
+      <tr><td>Death reason (D1)</td><td><span class="badge open">OPEN</span></td><td>EnrollPro has no <code>DECEASED</code> reason</td></tr>
+      <tr><td>Forms (SF1/SF2/SF4)</td><td><span class="badge open">OPEN</span></td><td>Wave 4</td></tr>
+      <tr><td><code>teacherSync.upsertSection</code></td><td><span class="badge open">OPEN</span></td><td>Still name-keyed on teacher login</td></tr>
+    </tbody>
+  </table>
+
+  <div class="foot">
+    Evidence folder: <code>docs/regression/2026-12-05/wave-1/</code> · Plan:
+    <code>docs/handoffs/REALIGNMENT_PLAN_2026-12-05.md</code> ·
+    The dev server auto-restarted during edits; a controlled PM2 restart loaded the final code.
+    No push or merge was performed.
+  </div>
+</div>
+</body>
+</html>

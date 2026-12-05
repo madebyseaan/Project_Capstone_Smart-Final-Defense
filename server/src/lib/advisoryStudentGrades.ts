@@ -1,5 +1,6 @@
 import type { ClassAssignment, Grade, Subject } from "@prisma/client";
 import { prisma } from "./prisma";
+import { isActiveSchoolYearLabel } from "./schoolYearResolver";
 import { computeGradeQualifiedName } from "./subjectDisplay";
 
 /**
@@ -165,6 +166,8 @@ export async function buildAdvisoryStudentGrades(options: {
   if (!currentEnrollment) {
     return { ok: false, status: 404, message: "Student not enrolled" };
   }
+
+  const preferLive = await isActiveSchoolYearLabel(currentEnrollment.schoolYear);
 
   // Verify teacher is adviser of this section
   const section = await prisma.section.findFirst({
@@ -437,20 +440,24 @@ export async function buildAdvisoryStudentGrades(options: {
     }
   }
 
-  // Use profile snapshot if available (historical), else current student data
+  // Current year: live identity. Archived year: frozen snapshot.
   const snap = currentEnrollment.profileSnapshot as Record<string, any> | null;
+  const pick = (key: string) =>
+    preferLive
+      ? (student as any)[key] ?? snap?.[key]
+      : snap?.[key] ?? (student as any)[key];
 
   return {
     ok: true,
     payload: {
       student: {
         id: student.id,
-        lrn: snap?.lrn ?? student.lrn,
-        firstName: snap?.firstName ?? student.firstName,
-        middleName: snap?.middleName ?? student.middleName,
-        lastName: snap?.lastName ?? student.lastName,
-        suffix: snap?.suffix ?? student.suffix,
-        gender: snap?.gender ?? student.gender,
+        lrn: pick("lrn"),
+        firstName: pick("firstName"),
+        middleName: pick("middleName"),
+        lastName: pick("lastName"),
+        suffix: pick("suffix"),
+        gender: pick("gender"),
         birthDate: student.birthDate,
         address: snap?.address ?? student.address,
         guardianName: snap?.guardianName ?? student.guardianName,

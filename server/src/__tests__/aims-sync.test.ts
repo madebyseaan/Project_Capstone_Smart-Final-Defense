@@ -39,10 +39,29 @@ describe("dedupLatestAttempt", () => {
     attemptNumber: 1, startedAt: null, submittedAt: null, gradedAt: "2026-09-01T00:00:00Z", ...o,
   });
   it("single row", () => expect(dedupLatestAttempt([r()])).toHaveLength(1));
-  it("higher attempt wins", () => { const x = dedupLatestAttempt([r({ attemptNumber: 1, pointsEarned: 60 }), r({ attemptNumber: 2, pointsEarned: 90 })]); expect(x[0].attemptNumber).toBe(2); });
+  it("highest score wins", () => { const x = dedupLatestAttempt([r({ attemptNumber: 1, score: 60 }), r({ attemptNumber: 2, score: 90 })]); expect(x[0].score).toBe(90); });
   it("tie-break gradedAt", () => { const x = dedupLatestAttempt([r({ gradedAt: "2026-09-01T00:00:00Z" }), r({ gradedAt: "2026-09-05T00:00:00Z", pointsEarned: 95 })]); expect(x[0].pointsEarned).toBe(95); });
   it("null gradedAt skipped", () => expect(dedupLatestAttempt([r({ gradedAt: null }), r()])).toHaveLength(1));
-  it("composite key", () => expect(dedupLatestAttempt([r({ enrollproId: 1, assessmentId: "QUIZ:a" }), r({ enrollproId: 1, assessmentId: "TASK:b" }), r({ enrollproId: 2, assessmentId: "QUIZ:a" })])).toHaveLength(3));
+  it("composite key", () => expect(dedupLatestAttempt([r({ userId: "u1", assessmentId: "QUIZ:a" }), r({ userId: "u1", assessmentId: "TASK:b" }), r({ userId: "u2", assessmentId: "QUIZ:a" })])).toHaveLength(3));
+  it("keys by stable AIMS userId, not year-scoped enrollproId", () => {
+    // Same AIMS user, enrollproId renumbered between the two exports → one winner.
+    const x = dedupLatestAttempt([
+      r({ userId: "u1", enrollproId: 11, score: 70 }),
+      r({ userId: "u1", enrollproId: 22, score: 95, submissionId: "s2" }),
+    ]);
+    expect(x).toHaveLength(1);
+    expect(x[0].submissionId).toBe("s2");
+  });
+  it("native rows without enrollproId still dedupe", () => {
+    expect(dedupLatestAttempt([
+      r({ enrollproId: null, userId: "u1", assessmentId: "QUIZ:a" }),
+      r({ enrollproId: null, userId: "u2", assessmentId: "QUIZ:a" }),
+    ])).toHaveLength(2);
+    expect(dedupLatestAttempt([
+      r({ enrollproId: null, userId: "u1", assessmentId: "QUIZ:a", score: 70 }),
+      r({ enrollproId: null, userId: "u1", assessmentId: "QUIZ:a", score: 90 }),
+    ])[0].score).toBe(90);
+  });
   it("empty", () => expect(dedupLatestAttempt([])).toEqual([]));
 });
 
@@ -65,7 +84,7 @@ const mkPayload = (rows?: AimsPublicScoresPayload["rows"]): AimsPublicScoresPayl
 });
 
 describe("processAimsCourseData", () => {
-  let tid: string; let sid: string; let subId: string; let caId: string; let stId: string;
+  let tid: string; let sid: string; let subId: string; let caId: string; let stId: string; let st2Id: string;
 
   beforeAll(async () => {
     const u = await prisma.user.create({ data: { username: `sync-${TS}`, password: "x", role: "TEACHER", firstName: "T", lastName: "T" } });
@@ -74,6 +93,7 @@ describe("processAimsCourseData", () => {
     const sub = await prisma.subject.create({ data: { code: `SUB-${TS}`, name: "Subj" } }); subId = sub.id;
     const a = await prisma.classAssignment.create({ data: { teacherId: tid, subjectId: subId, sectionId: sid, schoolYear: SY, aimsCourseId: `c-${TS}` } }); caId = a.id;
     const st = await prisma.student.create({ data: { lrn: `SL-${TS}`, firstName: "S", lastName: "S", enrollproId: 99999 } }); stId = st.id;
+    const st2 = await prisma.student.create({ data: { lrn: `SL2-${TS}`, firstName: "A", lastName: "S", aimsUserId: `AIMS-${TS}` } }); st2Id = st2.id;
     await prisma.enrollment.create({ data: { studentId: stId, sectionId: sid, schoolYear: SY, status: "ENROLLED" } });
   });
 
@@ -82,6 +102,7 @@ describe("processAimsCourseData", () => {
     await prisma.enrollment.deleteMany({ where: { sectionId: sid, schoolYear: SY } });
     await prisma.classAssignment.deleteMany({ where: { id: caId } });
     await prisma.student.deleteMany({ where: { lrn: `SL-${TS}` } });
+    await prisma.student.deleteMany({ where: { lrn: `SL2-${TS}` } });
     await prisma.subject.delete({ where: { id: subId } }).catch(() => {});
     await prisma.section.delete({ where: { id: sid } }).catch(() => {});
     await prisma.teacher.delete({ where: { id: tid } }).catch(() => {});
@@ -91,7 +112,31 @@ describe("processAimsCourseData", () => {
   it("upserts scores", async () => {
     const r = await processAimsCourseData(caId, mkPayload(), TD);
     expect(r.scoresUpserted).toBe(1);
-    expect((await prisma.aimsScore.findFirst({ where: { classAssignmentId: caId, studentId: stId } }))!.term).toBe("T1");
+    const row = await prisma.aimsScore.findFirst({ where: { classAssignmentId: caId, studentId: stId } });
+    expect(row!.term).toBe("T1");
+    expect(row!.submissionId).toBe("s1");
+  });
+
+  it("matches an AIMS-native learner by userId and stores submissionId", async () => {
+    const r = await processAimsCourseData(
+      caId,
+      mkPayload([
+        mkRow(), // keep QUIZ:q1 alive — the sweep drops rows absent from the payload
+        mkRow({
+          enrollproId: null,
+          userId: `AIMS-${TS}`,
+          submissionId: `aims-sub-${TS}`,
+          assessmentId: `QUIZ:aims-${TS}`,
+        }),
+      ]),
+      TD,
+    );
+    expect(r.scoresUpserted).toBe(2);
+    const row = await prisma.aimsScore.findFirst({
+      where: { classAssignmentId: caId, studentId: st2Id, assessmentId: `QUIZ:aims-${TS}` },
+    });
+    expect(row).toBeTruthy();
+    expect(row!.submissionId).toBe(`aims-sub-${TS}`);
   });
 
   it("P0-1: no deletion when term dates unset", async () => {
@@ -115,8 +160,8 @@ describe("processAimsCourseData", () => {
     expect((await prisma.aimsScore.findFirst({ where: { classAssignmentId: caId, studentId: stId, assessmentId: "QUIZ:q1" } }))!.pointsEarned).toBe(80);
   });
 
-  it("P0-2: null enrollproId goes to unmatched, normal rows still upsert", async () => {
-    const nullEpRow = mkRow({ enrollproId: null, studentName: "AIMS Native", studentEmail: "native@test.com", assessmentId: "QUIZ:null-ep" });
+  it("P0-2: unknown enrollproId + unknown AIMS userId goes to unmatched, normal rows still upsert", async () => {
+    const nullEpRow = mkRow({ enrollproId: null, userId: `unknown-${TS}-${Math.random()}`, studentName: "AIMS Native", studentEmail: "native@test.com", assessmentId: "QUIZ:null-ep" });
     const normalRow = mkRow({ assessmentId: "QUIZ:normal", quizTitle: "Normal Quiz", pointsEarned: 85 });
     const r = await processAimsCourseData(caId, mkPayload([nullEpRow, normalRow]), TD);
     expect(r.scoresUpserted).toBe(1);

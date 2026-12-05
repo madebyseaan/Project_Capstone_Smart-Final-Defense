@@ -19,12 +19,20 @@ describe("ATLAS catalog version registry", () => {
     expect(isSupportedAtlasCatalogVersion(" 2026.1 ")).toBe(true);
   });
 
-  it("rejects missing, unknown, and non-string versions", () => {
+  it("supports the derived catalog hash", () => {
+    expect(isSupportedAtlasCatalogVersion("c27-a4dc6d54174c")).toBe(true);
+    expect(isSupportedAtlasCatalogVersion(" c27-a4dc6d54174c ")).toBe(true);
+    expect(isSupportedAtlasCatalogVersion("C27-A4DC6D54174C")).toBe(true);
+  });
+
+  it("rejects missing, unknown, malformed, and non-string versions", () => {
     expect(isSupportedAtlasCatalogVersion(null)).toBe(false);
     expect(isSupportedAtlasCatalogVersion(undefined)).toBe(false);
     expect(isSupportedAtlasCatalogVersion("")).toBe(false);
     expect(isSupportedAtlasCatalogVersion("2025.9")).toBe(false);
     expect(isSupportedAtlasCatalogVersion("2026.2")).toBe(false);
+    expect(isSupportedAtlasCatalogVersion("c27-nothex")).toBe(false);
+    expect(isSupportedAtlasCatalogVersion("c27-a4dc6d54174")).toBe(false);
     expect(isSupportedAtlasCatalogVersion(2026.1)).toBe(false);
   });
 });
