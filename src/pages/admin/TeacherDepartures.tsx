@@ -162,6 +162,7 @@ export default function TeacherDepartures() {
             >
               <option value="RESIGNED">Resigned</option>
               <option value="LEFT">Other departure</option>
+              <option value="DECEASED">Deceased</option>
               <option value="OTHER">Other</option>
             </select>
           </label>

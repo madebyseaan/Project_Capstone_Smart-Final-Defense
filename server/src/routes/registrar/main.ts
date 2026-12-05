@@ -173,12 +173,17 @@ router.get("/dashboard", authenticateToken, async (req: AuthRequest, res: Respon
           const s = r.learner?.sex ?? r.learner?.gender ?? r.sex ?? r.gender;
           return normalizeSex(s) === "female";
         }).length;
-        // Recompute grade distribution from live EnrollPro section enrolled counts
+        // Recompute grade distribution from the officially-enrolled learner feed.
+        // Do NOT use section.enrolledCount: after rollover it still counts
+        // not-yet-enrolled roster rows (pending next-year applications), which
+        // produces phantom grade counts while the learner feed total is 0.
         Object.keys(gradeStats).forEach(k => { gradeStats[k] = 0; });
-        epSections.forEach((section: any) => {
-          const gl = normalizeGradeLevel(section?.gradeLevel?.name);
+        allLearnerRows.forEach((row: any) => {
+          const gl = normalizeGradeLevel(
+            row?.gradeLevel?.name ?? row?.gradeLevelName ?? row?.learner?.gradeLevel,
+          );
           if (gl && gradeStats[gl] !== undefined) {
-            gradeStats[gl] += Number(section?.enrolledCount ?? 0);
+            gradeStats[gl] += 1;
           }
         });
       } catch (genderErr) {
@@ -642,8 +647,10 @@ router.get("/students", authenticateToken, async (req: AuthRequest, res: Respons
       return;
     }
 
-    const { schoolYear, gradeLevel, sectionId, search } = req.query;
+    const { schoolYear, gradeLevel, sectionId, search, includeInactive } = req.query;
     const currentSchoolYear = (schoolYear as string) || await resolveCurrentSchoolYearLabel();
+    const includeInactiveStudents =
+      includeInactive === "1" || includeInactive === "true";
 
     // Trigger sync if stale, similar to dashboard
     const syncStatus = getUnifiedSyncStatus();
@@ -653,10 +660,14 @@ router.get("/students", authenticateToken, async (req: AuthRequest, res: Respons
       triggerImmediateSync("registrar_students_load");
     }
 
-    // Build where clause for enrollments
+    // Build where clause for enrollments. Default stays ENROLLED-only so every
+    // existing caller (Student Records, SF1/SF5 pickers) is unchanged. The
+    // SF9/SF10 picker opts in with includeInactive=1 to print former learners.
     const enrollmentWhere: any = {
       schoolYear: currentSchoolYear,
-      status: "ENROLLED"
+      ...(includeInactiveStudents
+        ? { status: { in: ["ENROLLED", "DROPPED", "TRANSFERRED"] } }
+        : { status: "ENROLLED" }),
     };
 
     if (sectionId && sectionId !== "all") {
@@ -697,11 +708,17 @@ router.get("/students", authenticateToken, async (req: AuthRequest, res: Respons
       });
     }
 
-    // Deduplicate by studentId to prevent overcounting if stale enrollments exist
+    // Deduplicate by studentId to prevent overcounting if stale enrollments exist.
+    // When inactive rows are included, an ENROLLED row always wins over a
+    // DROPPED/TRANSFERRED row from the same school year (section move).
     const uniqueEnrollmentsMap = new Map<string, typeof filteredEnrollments[0]>();
     for (const e of filteredEnrollments) {
-      // Keep the most recent enrollment by simply overwriting (since they might not be sorted by date here)
-      uniqueEnrollmentsMap.set(e.studentId, e);
+      const existing = uniqueEnrollmentsMap.get(e.studentId);
+      if (!existing) {
+        uniqueEnrollmentsMap.set(e.studentId, e);
+      } else if (existing.status !== "ENROLLED" && e.status === "ENROLLED") {
+        uniqueEnrollmentsMap.set(e.studentId, e);
+      }
     }
     const uniqueFilteredEnrollments = Array.from(uniqueEnrollmentsMap.values());
 
@@ -725,6 +742,9 @@ router.get("/students", authenticateToken, async (req: AuthRequest, res: Respons
       program: e.section.program,
       schoolYear: e.schoolYear,
       status: e.status,
+      dropOutDate: e.dropOutDate,
+      dropOutReason: e.dropOutReason,
+      transferOutDate: e.transferOutDate,
       transferInDate: e.transferInDate,
       adviser: e.section.adviser ? `${e.section.adviser.user.firstName} ${e.section.adviser.user.lastName}` : null
     }));
@@ -744,21 +764,23 @@ router.get("/students", authenticateToken, async (req: AuthRequest, res: Respons
       ]
     });
 
-    // Stats
-    const missingBirthDate = students.filter(s => !s.birthDate).length;
-    const missingLrn = students.filter(s => !s.lrn || String(s.lrn).trim().length === 0).length;
+    // Stats stay active-only. includeInactive is a picker mode; it must not
+    // inflate Student Records counts or SF1/SF5 summaries.
+    const activeStudents = students.filter((s) => s.status === "ENROLLED");
+    const missingBirthDate = activeStudents.filter(s => !s.birthDate).length;
+    const missingLrn = activeStudents.filter(s => !s.lrn || String(s.lrn).trim().length === 0).length;
 
     const stats = {
-      total: students.length,
+      total: activeStudents.length,
       byGrade: {
-        GRADE_7: students.filter(s => s.gradeLevel === "GRADE_7").length,
-        GRADE_8: students.filter(s => s.gradeLevel === "GRADE_8").length,
-        GRADE_9: students.filter(s => s.gradeLevel === "GRADE_9").length,
-        GRADE_10: students.filter(s => s.gradeLevel === "GRADE_10").length
+        GRADE_7: activeStudents.filter(s => s.gradeLevel === "GRADE_7").length,
+        GRADE_8: activeStudents.filter(s => s.gradeLevel === "GRADE_8").length,
+        GRADE_9: activeStudents.filter(s => s.gradeLevel === "GRADE_9").length,
+        GRADE_10: activeStudents.filter(s => s.gradeLevel === "GRADE_10").length
       },
       byGender: {
-        male: students.filter(s => s.gender?.toLowerCase() === "male").length,
-        female: students.filter(s => s.gender?.toLowerCase() === "female").length
+        male: activeStudents.filter(s => s.gender?.toLowerCase() === "male").length,
+        female: activeStudents.filter(s => s.gender?.toLowerCase() === "female").length
       },
       dataCompleteness: {
         missingBirthDate,
@@ -767,10 +789,17 @@ router.get("/students", authenticateToken, async (req: AuthRequest, res: Respons
       }
     };
 
+    const statusCounts = {
+      enrolled: students.filter((s) => s.status === "ENROLLED").length,
+      dropped: students.filter((s) => s.status === "DROPPED").length,
+      transferred: students.filter((s) => s.status === "TRANSFERRED").length,
+    };
+
     res.json({
       students,
       sections,
       stats,
+      statusCounts,
       schoolYear: currentSchoolYear,
       source: "smart-db-fallback"
     });
@@ -1095,30 +1124,14 @@ router.get("/alumni", authenticateToken, async (req: AuthRequest, res: Response)
       }
     }
 
-    // Only include students who are NOT currently enrolled
-    // Also exclude promoted/retained students awaiting re-enrollment (not alumni)
+    // Only include students who are NOT currently enrolled.
+    // Also exclude promoted/retained students awaiting re-enrollment (not alumni).
+    // The predicate is exported and unit-tested; keep the route on it so the
+    // two copies cannot drift.
     let students = Array.from(studentMap.values())
-      .filter((enr: any) => {
-        if (currentlyEnrolled.has(enr.studentId)) return false;
-        // Students with PROMOTED/CONDITIONALLY_PROMOTED/RETAINED status and no current-year
-        // enrollment are awaiting re-enrollment, not alumni — unless they are JHS completers
-        // or have a later TRANSFERRED/DROPPED enrollment.
-        // Students with null promotionStatus + ENROLLED status are also awaiting
-        // re-enrollment (e.g. after EnrollPro rollover where EOSY wasn't finalized in SMART).
-        const ps = enr.promotionStatus;
-        const isContinuing = ps === 'PROMOTED' || ps === 'CONDITIONALLY_PROMOTED' || ps === 'RETAINED';
-        const isPendingPromotion = ps === null && enr.status === 'ENROLLED';
-        if ((isContinuing || isPendingPromotion) && ps !== 'JHS_COMPLETER') {
-          // Check if student has a newer enrollment with terminal status
-          const latestForStudent = allEnrollments.filter((e: any) => e.studentId === enr.studentId);
-          const hasTerminal = latestForStudent.some((e: any) =>
-            e.schoolYear > enr.schoolYear &&
-            (e.status === 'TRANSFERRED' || e.status === 'DROPPED')
-          );
-          if (!hasTerminal) return false;
-        }
-        return true;
-      })
+      .filter((enr: any) =>
+        isStudentAlumni(enr, allEnrollments, currentlyEnrolled, currentSchoolYear),
+      )
       .map((enr: any) => ({
         id: enr.student.id,
         enrollmentId: enr.id,
@@ -1133,6 +1146,9 @@ router.get("/alumni", authenticateToken, async (req: AuthRequest, res: Response)
         lastSchoolYear: enr.schoolYear,
         lastProgram: enr.section.program || 'REGULAR',
         enrollmentStatus: enr.status,
+        dropOutDate: enr.dropOutDate ?? null,
+        dropOutReason: enr.dropOutReason ?? null,
+        transferOutDate: enr.transferOutDate ?? null,
         birthDate: enr.student.birthDate,
         homeAddress: enr.student.address,
         guardianName: enr.student.guardianName,
@@ -1171,6 +1187,9 @@ router.get("/alumni", authenticateToken, async (req: AuthRequest, res: Response)
           lastSchoolYear: currentSchoolYear,
           lastProgram: l.program ?? 'REGULAR',
           enrollmentStatus: smartStatus,
+          dropOutDate: l.dropOutDate ?? record.dropOutDate ?? null,
+          dropOutReason: l.dropOutReason ?? record.dropOutReason ?? null,
+          transferOutDate: l.transferOutDate ?? record.transferOutDate ?? null,
           birthDate: l.birthdate ?? null,
           homeAddress: null,
           guardianName: null,
@@ -1209,6 +1228,9 @@ router.get("/alumni", authenticateToken, async (req: AuthRequest, res: Response)
             lastSchoolYear: s.schoolYear?.yearLabel ?? currentSchoolYear,
             lastProgram: s.section?.programType ?? 'REGULAR',
             enrollmentStatus: smartStatus,
+            dropOutDate: s.dropOutDate ?? null,
+            dropOutReason: s.dropOutReason ?? null,
+            transferOutDate: s.transferOutDate ?? null,
             birthDate: null,
             homeAddress: null,
             guardianName: null,
@@ -1250,6 +1272,9 @@ router.get("/alumni", authenticateToken, async (req: AuthRequest, res: Response)
             lastSchoolYear: record.schoolYear?.yearLabel ?? currentSchoolYear,
             lastProgram: record.section?.programType ?? 'REGULAR',
             enrollmentStatus: smartStatus,
+            dropOutDate: l.dropOutDate ?? record.dropOutDate ?? null,
+            dropOutReason: l.dropOutReason ?? record.dropOutReason ?? null,
+            transferOutDate: l.transferOutDate ?? record.transferOutDate ?? null,
             birthDate: l.birthdate ?? null,
             homeAddress: null,
             guardianName: null,
@@ -1279,16 +1304,20 @@ router.get("/alumni", authenticateToken, async (req: AuthRequest, res: Response)
       students = students.filter((s: any) => s.lastGradeLevel === gradeLevel);
     }
 
-    // Filter by status (graduated = GRADUATED or ENROLLED in latest year, transferred = TRANSFERRED, GRADUATED = EP Graduated)
+    // Filter by status (graduated = GRADUATED or ENROLLED in latest year,
+    // transferred = TRANSFERRED, GRADUATED = EP Graduated). The lowercase
+    // `graduated` tab value is preserved; everything else is case-insensitive
+    // so `status=DROPPED` and `status=dropped` behave the same.
     if (status && status !== 'all') {
       if (status === 'graduated') {
         // Graduated = students whose last enrollment was GRADUATED or ENROLLED (meaning they completed the year)
         students = students.filter((s: any) => s.enrollmentStatus === 'GRADUATED' || s.enrollmentStatus === 'ENROLLED');
-      } else if (status === 'GRADUATED') {
+      } else if (String(status).toUpperCase() === 'GRADUATED') {
         // EP Graduated = students explicitly marked as GRADUATED from EnrollPro
         students = students.filter((s: any) => s.enrollmentStatus === 'GRADUATED');
       } else {
-        students = students.filter((s: any) => s.enrollmentStatus === status);
+        const wantedStatus = String(status).toUpperCase();
+        students = students.filter((s: any) => s.enrollmentStatus === wantedStatus);
       }
     }
 
@@ -2120,8 +2149,10 @@ export function isStudentAlumni(
   currentlyEnrolled: Set<string>,
   currentSchoolYear: string,
 ): boolean {
-  // Currently enrolled students are never alumni
-  if (latestEnrollment.schoolYear === currentSchoolYear && latestEnrollment.status === "ENROLLED") {
+  // Currently enrolled students are never alumni. The route builds this set
+  // from any current-year ENROLLED row, so a same-year section move does not
+  // leak a superseded DROPPED row into the alumni list.
+  if (currentlyEnrolled.has(latestEnrollment.studentId)) {
     return false;
   }
   // JHS completers are always alumni

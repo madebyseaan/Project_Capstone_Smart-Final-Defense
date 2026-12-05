@@ -28,7 +28,9 @@ test("admin dashboard shows a partial sync, not a false 'fresh'", async ({ page 
 
   await page.goto("/admin");
   await expect(page.getByText(/Partial/)).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText(/EnrollPro offline/)).toBeVisible();
+  await expect(
+    page.getByText(/Partial\s*[\u2014\u2013-]\s*EnrollPro offline/),
+  ).toBeVisible();
   await page.screenshot({ path: `${SHOT_DIR}/07-admin-partial.png`, fullPage: false });
 
   const relevant = problems.filter(
@@ -60,7 +62,9 @@ test("registrar dashboard shows a partial sync, not a false 'Fresh'", async ({ p
 
   await page.goto("/registrar");
   await expect(page.getByText(/Partial/)).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText(/EnrollPro offline/)).toBeVisible();
+  await expect(
+    page.getByText(/Partial\s*[\u2014\u2013-]\s*EnrollPro offline/),
+  ).toBeVisible();
   await page.screenshot({ path: `${SHOT_DIR}/08-registrar-partial.png`, fullPage: false });
 
   const relevant = problems.filter(

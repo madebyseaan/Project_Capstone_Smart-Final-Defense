@@ -31,15 +31,17 @@
 ## Guardrail 1 — Block Rollover if Unresolved Remedial Exists
 
 **Requirement:** EnrollPro must NOT allow school year rollover if any student in the school has:
-- `promotionStatus = CONDITIONALLY_PROMOTED` (SMART Enrollment table), AND
-- At least one `RemedialClass` row with `status = PENDING`
+- an **open, unclaimed** remedial cycle in that year: at least one `RemedialClass` row with `status = PENDING`, AND
+- the learner is **not** enrolled in a later school year.
 
-**Why:** These students have not finished remedial. Their promotion is conditional. Rolling over before completion produces incorrect grade-level placement and breaks SF10 records.
+**Carried cycles do not block.** When a CP learner re-enrolls in the next school year, SMART carries the cycle forward (`status = DEFERRED`). The obligation follows the learner onto the new enrollment and is worked there; the outgoing year can then be archived. `GET /api/registrar/remedial/rollover-block` returns `blocked: true` only for `PENDING` rows, and reports carried ones separately as `deferredCount` / `deferredStudents`.
+
+**Why:** These students have not finished remedial. Rolling over before they either complete it or re-enroll produces incorrect grade-level placement and breaks SF10 records. Once they re-enroll, keeping the obligation on the archived year would hide it from the registrar — so it moves forward instead.
 
 **Implementation:**
 1. Before executing rollover, query SMART's database (or API) for enrollments matching the above criteria
 2. If count > 0, BLOCK rollover and return an error listing the affected students (name, LRN, grade level, failed subjects)
-3. The registrar must complete remedial for all pending students before rollover can proceed
+3. For learners who will never re-enroll (transferee/dropout), the registrar uses `POST /api/registrar/remedial/defer` — audited — to release the year without losing the record
 
 **Suggested API contract (SMART to provide):**
 

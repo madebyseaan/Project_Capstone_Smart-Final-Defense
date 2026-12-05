@@ -10,6 +10,12 @@ import { ensureSchoolYearFromEnrollPro } from "../lib/schoolYearResolver";
 import { listUnfinalizedSections, getSectionEosyStatus } from "../lib/promotion";
 import * as sseManager from "../lib/sseManager";
 
+vi.mock("../lib/sync/httpClient", () => ({
+  invalidateAtlasSchoolYearCache: vi.fn(),
+}));
+
+import { invalidateAtlasSchoolYearCache } from "../lib/sync/httpClient";
+
 // D1: Capture original SystemSettings BEFORE any test runs
 const originalSettingsPromise = prisma.systemSettings.findUnique({
   where: { id: "main" },
@@ -338,6 +344,8 @@ describe("T5 — Failure injection + FK revert + retry", () => {
     const settingsAfterFail = await prisma.systemSettings.findUnique({ where: { id: 'main' } });
     expect(settingsAfterFail?.schoolYearId).toBe(schoolYearAId);
     expect(settingsAfterFail?.currentSchoolYear).toBe(YEAR_A);
+    // A detected active-year change must drop the ATLAS active-year cache.
+    expect(invalidateAtlasSchoolYearCache).toHaveBeenCalled();
 
     // 4. Restore mock and retry — should succeed
     spy.mockRestore();

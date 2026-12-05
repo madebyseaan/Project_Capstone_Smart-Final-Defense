@@ -19,6 +19,7 @@ import { shouldLogCondition } from './auditThrottle';
 import { getEnrollProTeachers, getAllIntegrationV1Sections, resolveEnrollProSchoolYear } from './enrollproClient';
 import { syncAdvisoryWorkloadEntry } from './workload';
 import { setCachedAtlasFaculty, setCachedEffectiveTeachingLoad } from './syncCache';
+import { alignAtlasYearWithRuntime } from './atlasYearAlignment';
 import {
   atlasGet,
   ATLAS_SCHOOL_ID,
@@ -225,15 +226,33 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
     // Partial-rollover guard: ATLAS mirrors EnrollPro's numeric year id, so a
     // mismatch means one side has rolled and the other has not. Applying now
     // would file next year's load under the wrong label â€” fail closed instead.
-    const assertYearAlignment = (atlasId: number): void => {
+    const assertYearAlignment = async (atlasId: number): Promise<void> => {
       if (atlasId === enrollProSchoolYearId) return;
-      const message =
-        `ATLAS active year ${atlasId} != EnrollPro active year ${enrollProSchoolYearId} - ` +
-        `partial rollover; teaching load not applied`;
-      markTeachingLoadFailure('MISMATCH', atlasId, atlasYearSource, message);
-      throw new Error(message);
+
+      const alignment = await alignAtlasYearWithRuntime(
+        { id: atlasId, source: atlasYearSource },
+        enrollProSchoolYearId,
+      );
+
+      if (!alignment.aligned) {
+        const failed = alignment.year ?? { id: atlasId, source: atlasYearSource };
+        const message =
+          `ATLAS active year ${failed.id} != EnrollPro active year ${enrollProSchoolYearId} - ` +
+          `partial rollover; teaching load not applied`;
+        markTeachingLoadFailure('MISMATCH', failed.id, failed.source, message);
+        throw new Error(message);
+      }
+
+      if (alignment.refreshed) {
+        logger.warn(
+          `[AtlasSync] Stale ATLAS year ${atlasId} (source=${atlasYearSource}) - ` +
+          `re-resolved to ${alignment.year.id} (source=${alignment.year.source})`,
+        );
+        atlasSchoolYearId = alignment.year.id;
+        atlasYearSource = alignment.year.source;
+      }
     };
-    assertYearAlignment(atlasSchoolYearId);
+    await assertYearAlignment(atlasSchoolYearId);
 
     // Label â†” id consistency: the SMART label already has an EnrollPro numeric id
     // in SchoolYear.externalId. If they disagree, a stale env/local fallback is in
@@ -250,10 +269,12 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
       throw new Error(message);
     }
 
-    // 1. Get all faculty from ATLAS (with graceful degradation)
+    // 1. Get all faculty from ATLAS (with graceful degradation).
+    // `includeStale=true` is required: a teacher missing from the default feed is
+    // a sync gap, not a resignation, and their classes must stay intact.
     let atlasFaculty: any[] = [];
     try {
-      const facultyData = await atlasGet(`/faculty?schoolId=${ATLAS_SCHOOL_ID}`);
+      const facultyData = await atlasGet(`/faculty?schoolId=${ATLAS_SCHOOL_ID}&includeStale=true`);
       atlasFaculty = facultyData.faculty ?? [];
       // Populate the in-memory cache so teacherSync reads from cache on teacher login
       if (atlasFaculty.length > 0) setCachedAtlasFaculty(atlasFaculty);
@@ -285,6 +306,9 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
     });
     matched = facultyResolution.matched;
     const facultyIndex: AtlasFacultyIndex = facultyResolution.index;
+    // Missing from the feed is not a departure (contract 2026-12-05). Stale
+    // teachers keep their classes and contribute no load rows until they return.
+    const staleTeacherIds = new Set(facultyResolution.staleTeacherIds);
 
     // Teachers whose departure is already in effect. Their assignments are never
     // reactivated by the feed. A SCHEDULED (future) departure is not in effect yet,
@@ -574,7 +598,7 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
         );
         atlasSchoolYearId = reResolved.id;
         atlasYearSource = reResolved.source;
-        assertYearAlignment(atlasSchoolYearId);
+        await assertYearAlignment(atlasSchoolYearId);
         effectiveResult = await fetchEffectiveTeachingLoad(atlasSchoolYearId);
       }
     }
@@ -603,10 +627,15 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
       } else {
         // POPULATED: map effective assignments to SMART teacher loads
         let inactiveSubjectLoadRows = 0;
+        let staleTeacherLoadRows = 0;
         const inactiveSubjectIdsInLoad = new Set<number>();
         for (const assignment of effectiveLoad.assignments) {
           const smartTeacherId = facultyIndex.byAtlasId.get(assignment.facultyId);
           if (!smartTeacherId) continue;
+          if (staleTeacherIds.has(smartTeacherId)) {
+            staleTeacherLoadRows++;
+            continue;
+          }
 
           const subjectId = Number(assignment.subjectId);
           if (inactiveAtlasSubjectIds.has(subjectId)) {
@@ -643,6 +672,11 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
             .sort();
           logger.warn(
             `[AtlasSync] Excluding ${inactiveSubjectLoadRows} teaching-load row(s) for archived ATLAS subject(s): ${codes.join(', ')}`,
+          );
+        }
+        if (staleTeacherLoadRows > 0) {
+          logger.warn(
+            `[AtlasSync] Skipped ${staleTeacherLoadRows} teaching-load row(s) for ${staleTeacherIds.size} teacher(s) marked stale in ATLAS — classes preserved`,
           );
         }
       }
@@ -1099,6 +1133,13 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
         // Retired subjects keep their existing assignments: never archive or
         // reactivate them here (retirement is a catalog fact, not ownership).
         if (assignment.subject.retiredAt != null) {
+          preservedMissingCount++;
+          continue;
+        }
+
+        // Missing from feed is not a departure: preserve classes for teachers
+        // ATLAS marks stale until a complete feed returns (contract 2026-12-05).
+        if (staleTeacherIds.has(assignment.teacherId)) {
           preservedMissingCount++;
           continue;
         }

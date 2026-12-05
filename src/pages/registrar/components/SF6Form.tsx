@@ -120,6 +120,7 @@ function SubHeaderRow() {
 export default function SF6Form({ sf6Data, onBack }: SF6FormProps) {
   const printRef = useRef<HTMLDivElement | null>(null);
   const noGrades = sf6Data.summary.noGrades ?? 0;
+  const movement = sf6Data.summary.movement ?? { dropped: EMPTY, transferred: EMPTY };
 
   const grades = GRADE_LEVELS.map((grade) => sf6Data.byGradeLevel?.[grade.key]);
 
@@ -300,6 +301,42 @@ export default function SF6Form({ sf6Data, onBack }: SF6FormProps) {
               <CountRow label="TOTAL" values={[...gradeTotals, summaryTotal]} bold />
             </tbody>
           </table>
+
+          {/* Supplementary learner movement — intentionally outside the official
+              SF6 summary table, which only defines promotion outcomes. */}
+          <div className="mt-4">
+            <p className="text-[10px] font-bold">
+              LEARNER MOVEMENT <span className="font-normal">(not part of the promotion rate)</span>
+            </p>
+            <table className="w-full border-collapse mt-1 text-[10px] leading-tight">
+              <thead>
+                <tr className="bg-gray-200 font-semibold">
+                  <td className="border border-black px-1.5 py-1 text-left">CATEGORY</td>
+                  <td className="border border-black px-1 py-1 text-center">MALE</td>
+                  <td className="border border-black px-1 py-1 text-center">FEMALE</td>
+                  <td className="border border-black px-1 py-1 text-center">TOTAL</td>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td className="border border-black px-1.5 py-[3px] text-left">DROPPED</td>
+                  <td className="border border-black px-1 py-[3px] text-center">{movement.dropped.male}</td>
+                  <td className="border border-black px-1 py-[3px] text-center">{movement.dropped.female}</td>
+                  <td className="border border-black px-1 py-[3px] text-center">{movement.dropped.total}</td>
+                </tr>
+                <tr>
+                  <td className="border border-black px-1.5 py-[3px] text-left">TRANSFERRED</td>
+                  <td className="border border-black px-1 py-[3px] text-center">{movement.transferred.male}</td>
+                  <td className="border border-black px-1 py-[3px] text-center">{movement.transferred.female}</td>
+                  <td className="border border-black px-1 py-[3px] text-center">{movement.transferred.total}</td>
+                </tr>
+              </tbody>
+            </table>
+            <p className="sf6-note mt-1 text-[8px]">
+              Learners with DROPPED/TRANSFERRED enrollment are excluded from the promotion and
+              proficiency totals above.
+            </p>
+          </div>
 
           <div className="mt-6 grid grid-cols-3 gap-6 text-center text-[10px]">
             <div>

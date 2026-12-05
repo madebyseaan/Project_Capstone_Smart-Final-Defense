@@ -29,6 +29,7 @@ import { rolloverWebhookSchema, type RolloverWebhookPayload } from "../../schema
 import { getIntegrationV1ActiveSchoolYear } from "../../lib/enrollproClient";
 import { invalidateSchoolYearCache } from "../../lib/schoolYearResolver";
 import { invalidatePrefix } from "../../lib/syncCache";
+import { invalidateAtlasSchoolYearCache } from "../../lib/sync/httpClient";
 import { isUnifiedSyncRunning, runUnifiedSync } from "../../lib/syncCoordinator";
 import { createAuditLog } from "../../lib/audit";
 import { logger } from "../../lib/logger";
@@ -169,6 +170,8 @@ export async function processRolloverEvent(
   // below fails, no reader may keep serving the outgoing year.
   invalidateSchoolYearCache();
   invalidatePrefix("enrollpro:schoolYear:");
+  invalidateAtlasSchoolYearCache();
+  invalidatePrefix("atlas-teaching-load:");
 
   const delays = getRetryDelaysMs();
   let check: ActiveYearCheck | null = null;

@@ -17,6 +17,9 @@ export interface VaultStudent {
   lastSchoolYear: string;
   lastProgram: string;
   enrollmentStatus: string;
+  dropOutDate?: string | null;
+  dropOutReason?: string | null;
+  transferOutDate?: string | null;
   /** Optional identity fields — used by the School Forms Readiness checker. */
   birthDate?: string | null;
   homeAddress?: string | null;

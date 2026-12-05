@@ -669,19 +669,39 @@ export async function finalizeSectionEosy(opts: {
             })),
             skipDuplicates: true,
           });
+
+          // If the learner is already pre-enrolled for a later school year, the
+          // cycle is carried immediately: DEFERRED so it never blocks rollover
+          // and shows on the tracker under the year they are enrolled in.
+          const laterEnrollment = await tx.enrollment.findFirst({
+            where: { studentId: enrollment.studentId, schoolYear: { gt: opts.schoolYear } },
+            select: { id: true },
+          });
+          if (laterEnrollment) {
+            await tx.remedialClass.updateMany({
+              where: {
+                enrollmentId: enrollment.enrollmentId,
+                status: "PENDING",
+                remedialMark: null,
+                conductedFrom: null,
+                conductedTo: null,
+              },
+              data: { status: "DEFERRED" },
+            });
+          }
         }
       } else {
-        // Invariant: a never-conducted PENDING remedial row may only exist on a
-        // CONDITIONALLY_PROMOTED enrollment. Once the decision is PROMOTED /
-        // RETAINED / JHS_COMPLETER such rows can never be completed
-        // (completeRemedial requires CP) and would be invisible to the
+        // Invariant: a never-conducted open remedial row may only exist while the
+        // learner has no decision that invalidates it. Once the decision is
+        // PROMOTED / RETAINED / JHS_COMPLETER such rows can never be completed
+        // (completeRemedial rejects them) and would be invisible to the
         // tracker's Pending list while still showing in History. Rows with
         // remedial data entered (mark or conducted dates) are kept for the
         // registrar to resolve; COMPLETED rows are never touched.
         const orphaned = await tx.remedialClass.deleteMany({
           where: {
             enrollmentId: enrollment.enrollmentId,
-            status: "PENDING",
+            status: { in: ["PENDING", "DEFERRED"] },
             remedialMark: null,
             conductedFrom: null,
             conductedTo: null,

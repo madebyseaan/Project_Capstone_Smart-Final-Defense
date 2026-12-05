@@ -119,7 +119,7 @@ async function loadAtlasFaculty(): Promise<AtlasFacultyLoad> {
   const cached = getCachedAtlasFaculty();
   if (cached && cached.length > 0) return { ok: true, faculty: cached };
   try {
-    const data = await atlasGet(`/faculty?schoolId=${ATLAS_SCHOOL_ID}`);
+    const data = await atlasGet(`/faculty?schoolId=${ATLAS_SCHOOL_ID}&includeStale=true`);
     const faculty: any[] = data?.faculty ?? [];
     if (faculty.length > 0) setCachedAtlasFaculty(faculty);
     return { ok: true, faculty };

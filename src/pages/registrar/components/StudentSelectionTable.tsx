@@ -25,6 +25,9 @@ interface FormStudent {
   lastName: string;
   suffix?: string;
   gender?: string;
+  status?: string;
+  dropOutDate?: string | null;
+  dropOutReason?: string | null;
 }
 
 interface StudentSelectionTableProps {
@@ -65,7 +68,7 @@ export function StudentSelectionTable({
   totalStudents,
   isLoading = false,
 }: StudentSelectionTableProps) {
-  const columnCount = 5;
+  const columnCount = 6;
   const form = FORM_LABELS[studentForm];
   const selectAllRef = useRef<HTMLInputElement | null>(null);
 
@@ -147,6 +150,9 @@ export function StudentSelectionTable({
                   <TableHead className="hidden w-[14%] px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground sm:table-cell">
                     Gender
                   </TableHead>
+                  <TableHead className="hidden w-[12%] px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground sm:table-cell">
+                    Status
+                  </TableHead>
                   <TableHead className="w-[112px] px-3 py-2 text-right text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                     Actions
                   </TableHead>
@@ -165,6 +171,9 @@ export function StudentSelectionTable({
                 ) : (
                   filteredStudents.map((student) => {
                     const isSelected = selectedStudentIds.includes(student.id);
+                    const status = student.status ?? "ENROLLED";
+                    const statusLabel =
+                      status === "DROPPED" ? "Dropped" : status === "TRANSFERRED" ? "Transferred" : "Enrolled";
                     return (
                       <TableRow
                         key={student.id}
@@ -180,7 +189,7 @@ export function StudentSelectionTable({
                           <Checkbox
                             checked={isSelected}
                             onChange={() => onToggleStudent(student.id)}
-                            aria-label={`Select ${student.lastName}, ${student.firstName}`}
+                            aria-label={`Select ${student.lastName}, ${student.firstName} (${statusLabel})`}
                           />
                         </TableCell>
                         <TableCell className="hidden px-3 py-2 font-mono text-[13px] tabular-nums text-muted-foreground sm:table-cell">
@@ -218,6 +227,25 @@ export function StudentSelectionTable({
                             <Dash />
                           )}
                         </TableCell>
+                        <TableCell className="hidden px-3 py-2 sm:table-cell">
+                          <Badge
+                            variant="outline"
+                            className={`text-[11px] font-medium ${
+                              status === "DROPPED"
+                                ? "border-destructive/20 bg-destructive/10 text-destructive"
+                                : status === "TRANSFERRED"
+                                  ? "border-border bg-muted text-muted-foreground"
+                                  : "border-primary/20 bg-primary/10 text-primary"
+                            }`}
+                          >
+                            {statusLabel}
+                          </Badge>
+                          {status === "DROPPED" && student.dropOutDate && (
+                            <p className="mt-0.5 text-[10px] text-muted-foreground">
+                              {new Date(student.dropOutDate).toLocaleDateString()}
+                            </p>
+                          )}
+                        </TableCell>
                         <TableCell
                           className="px-3 py-2 text-right"
                           onClick={(event) => event.stopPropagation()}
@@ -227,7 +255,7 @@ export function StudentSelectionTable({
                             size="sm"
                             className="h-8 text-xs"
                             onClick={() => onPreview(student.id)}
-                            aria-label={`Preview ${form.code} for ${student.lastName}, ${student.firstName}`}
+                            aria-label={`Preview ${form.code} for ${student.lastName}, ${student.firstName} (${statusLabel})`}
                             title={`Preview ${form.code}`}
                           >
                             <Eye className="h-3.5 w-3.5" aria-hidden="true" />

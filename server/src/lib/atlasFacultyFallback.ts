@@ -47,6 +47,7 @@ export interface FacultyResolutionInput {
     employeeId?: string | null;
     contactInfo?: string | null;
     name?: string | null;
+    isStale?: boolean | null;
   }>;
   smartTeachers: Array<{ id: string; employeeId: string; email: string | null }>;
   enrollProTeachers: Array<{ id: number | string; employeeId: string }>;
@@ -63,6 +64,12 @@ export interface FacultyResolutionResult {
   candidates: number;
   prefetchedActivePayload: AtlasPublishedPayload | null;
   errors: string[];
+  /**
+   * SMART Teacher.id values whose ATLAS directory row is marked `isStale`.
+   * ATLAS sets this when a teacher is missing from a complete EnrollPro sync —
+   * a feed gap, not a departure. Their classes must be preserved.
+   */
+  staleTeacherIds: string[];
 }
 
 /**
@@ -118,6 +125,17 @@ export async function resolveAtlasFacultyIndex(
     input.enrollProTeachers,
   );
 
+  // `isStale` is a feed-freshness marker, never a departure signal. Resolve the
+  // affected SMART teachers so the sync can preserve their classes.
+  const staleTeacherIds = new Set<string>();
+  for (const faculty of atlasFaculty) {
+    if (faculty.isStale !== true) continue;
+    const atlasId = Number(faculty.id ?? faculty.atlasId);
+    if (!Number.isFinite(atlasId)) continue;
+    const smartTeacherId = resolution.index.byAtlasId.get(atlasId);
+    if (smartTeacherId) staleTeacherIds.add(smartTeacherId);
+  }
+
   if (source === 'published-schedule' && resolution.matched === 0) {
     errors.push('Faculty directory unavailable and published-schedule fallback resolved 0 teachers');
   }
@@ -128,5 +146,6 @@ export async function resolveAtlasFacultyIndex(
     candidates: identities.length,
     prefetchedActivePayload,
     errors,
+    staleTeacherIds: [...staleTeacherIds],
   };
 }

@@ -207,6 +207,45 @@ describe("finalizeSectionEosy — remedial row cleanup", () => {
     expect(updated?.promotionStatus).toBe("PROMOTED");
     expect(await prisma.remedialClass.count({ where: { enrollmentId: enrollment.id } })).toBe(0);
   });
+
+  it("clears a never-conducted DEFERRED row when a re-finalize resolves to PROMOTED", async () => {
+    const { section, enrollment } = await createEnrollmentWithGrades({ t1: 71, t2: 71, t3: 71 });
+
+    const first = await finalizeSectionEosy({
+      sectionId: section.id,
+      schoolYear: YEAR,
+      actor: { id: "test", name: "Test", role: "REGISTRAR" },
+    });
+    expect(first.ok).toBe(true);
+
+    // Simulate carry-forward for a learner who pre-enrolled next year.
+    await prisma.remedialClass.updateMany({
+      where: { enrollmentId: enrollment.id },
+      data: { status: "DEFERRED" },
+    });
+
+    // Every strand passes → merged TLE passes.
+    for (const term of ["T1", "T2", "T3"] as const) {
+      const ca = await prisma.classAssignment.findFirst({
+        where: { sectionId: section.id, subjectId: subjectIds[term] },
+      });
+      await prisma.grade.updateMany({
+        where: { classAssignmentId: ca!.id },
+        data: { quarterlyGrade: 85 },
+      });
+    }
+
+    const second = await finalizeSectionEosy({
+      sectionId: section.id,
+      schoolYear: YEAR,
+      actor: { id: "test", name: "Test", role: "REGISTRAR" },
+    });
+
+    expect(second.ok).toBe(true);
+    if (!second.ok) return;
+    expect(second.remedialRowsCleared).toBe(1);
+    expect(await prisma.remedialClass.count({ where: { enrollmentId: enrollment.id } })).toBe(0);
+  });
 });
 
 describe("normalizeRemedialSubjectNames — legacy name cleanup", () => {

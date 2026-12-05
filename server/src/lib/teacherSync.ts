@@ -37,6 +37,7 @@ import {
   normalizeSubjectLabel,
 } from './atlasUtils';
 import { atlasGet, ATLAS_SCHOOL_ID, resolveAtlasSchoolYear, DEFAULT_ATLAS_SCHOOL_YEAR_ID, invalidateAtlasSchoolYearCache, ATLAS_REQUEST_TIMEOUT_MS, ATLAS_REQUEST_RETRIES } from './sync/httpClient';
+import { alignAtlasYearWithRuntime } from './atlasYearAlignment';
 import { upsertLearner, dropStaleEnrollments, upsertSection } from './sync/utils';
 
 import { getActiveSchoolYearLabel } from './schoolYearResolver';
@@ -157,12 +158,45 @@ export async function syncTeacherOnLogin(
 
   // Resolve Atlas school year dynamically (runtime/context → env fallback)
   let atlasSchoolYearId = DEFAULT_ATLAS_SCHOOL_YEAR_ID;
+  let atlasYearSource = 'env-fallback';
   try {
     const resolvedAtlasSY = await resolveAtlasSchoolYear(undefined, { retries: ATLAS_REQUEST_RETRIES, timeoutMs: ATLAS_REQUEST_TIMEOUT_MS });
     atlasSchoolYearId = resolvedAtlasSY.id;
-    logger.debug(`[TeacherSync] Using Atlas SY id=${atlasSchoolYearId} (source=${resolvedAtlasSY.source})`);
+    atlasYearSource = resolvedAtlasSY.source;
+    logger.debug(`[TeacherSync] Using Atlas SY id=${atlasSchoolYearId} (source=${atlasYearSource})`);
   } catch {
     logger.warn('[TeacherSync] Could not resolve Atlas school year, using env default');
+  }
+
+  // Fail closed if ATLAS and EnrollPro disagree on the active year. This mirrors
+  // the global sync guard and prevents a warm old-year load cache from being
+  // written under the new-year label.
+  let atlasYearAligned = false;
+  try {
+    const atlasYearAlignment = await alignAtlasYearWithRuntime(
+      { id: atlasSchoolYearId, source: atlasYearSource },
+      schoolYearId,
+    );
+    if (atlasYearAlignment.aligned) {
+      atlasYearAligned = true;
+      atlasSchoolYearId = atlasYearAlignment.year.id;
+      atlasYearSource = atlasYearAlignment.year.source;
+    } else {
+      const failed = atlasYearAlignment.year ?? { id: atlasSchoolYearId, source: atlasYearSource };
+      result.errors.push(
+        `ATLAS active year ${failed.id} != EnrollPro active year ${schoolYearId} - teaching load not applied`,
+      );
+      logger.warn(
+        `[TeacherSync] ATLAS year mismatch (ATLAS ${failed.id}, EnrollPro ${schoolYearId}) - ` +
+        `skipping ATLAS teaching load (fail-closed)`,
+      );
+    }
+  } catch (alignmentErr: any) {
+    result.errors.push('ATLAS year alignment check failed - teaching load not applied');
+    logger.warn(
+      `[TeacherSync] ATLAS year alignment check failed: ${alignmentErr.message} - ` +
+      `skipping ATLAS teaching load (fail-closed)`,
+    );
   }
 
   // epTeacherId is the EnrollPro integer teacherId — used to match Atlas externalId
@@ -423,7 +457,7 @@ export async function syncTeacherOnLogin(
         // Fall back to a live fetch on cache miss so login always works.
         let atlasFaculty: any[] = getCachedAtlasFaculty() ?? [];
         if (atlasFaculty.length === 0) {
-          const facultyData = await atlasGet(`/faculty?schoolId=${ATLAS_SCHOOL_ID}`, ATLAS_REQUEST_RETRIES, ATLAS_REQUEST_TIMEOUT_MS);
+          const facultyData = await atlasGet(`/faculty?schoolId=${ATLAS_SCHOOL_ID}&includeStale=true`, ATLAS_REQUEST_RETRIES, ATLAS_REQUEST_TIMEOUT_MS);
           atlasFaculty = facultyData?.faculty ?? [];
           if (atlasFaculty.length > 0) setCachedAtlasFaculty(atlasFaculty);
         }
@@ -455,7 +489,9 @@ export async function syncTeacherOnLogin(
       logger.debug(`[TeacherSync] Atlas: matched via externalId=${epTeacherId} -> atlas.id=${atlasByExternalId.id}`);
     }
 
-    if (!atlasMember) {
+    if (!atlasYearAligned) {
+      logger.warn('[TeacherSync] ATLAS teaching load skipped - year mismatch (fail-closed)');
+    } else if (!atlasMember) {
       logger.debug(`[TeacherSync] Atlas: no faculty match for employeeId=${maskId(employeeId)} email=${maskEmail(email)}`);
     } else {
       logger.debug(`[TeacherSync] Atlas: matched faculty id=${atlasMember.id}`);

@@ -15,6 +15,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
   SelectContent,
@@ -121,6 +122,8 @@ interface SFListViewProps {
   filteredSectionsForDropdown: Section[];
   students: FormStudent[];
   studentsLoading: boolean;
+  includeInactive: boolean;
+  onIncludeInactiveChange: (value: boolean) => void;
   filteredStudents: FormStudent[];
   selectedStudentIds: string[];
   searchQuery: string;
@@ -161,6 +164,8 @@ export default function SFListView({
   filteredSectionsForDropdown,
   students,
   studentsLoading,
+  includeInactive,
+  onIncludeInactiveChange,
   filteredStudents,
   selectedStudentIds,
   searchQuery,
@@ -480,22 +485,37 @@ export default function SFListView({
               </CardContent>
             </Card>
           ) : (
-            <StudentSelectionTable
-              filteredStudents={filteredStudents}
-              selectedStudentIds={selectedStudentIds}
-              searchQuery={searchQuery}
-              onSearchChange={onSearchChange}
-              onToggleAll={onToggleAll}
-              onToggleStudent={onToggleStudent}
-              onClearSelection={onClearSelection}
-              studentForm={studentForm}
-              program={selectedSectionProgram}
-              onPreview={previewStudent}
-              onBulkPrint={onBulkPrint}
-              onBulkPrintAll={onBulkPrintAll}
-              totalStudents={students.length}
-              isLoading={studentsLoading}
-            />
+            <>
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Checkbox
+                  checked={includeInactive}
+                  onChange={() => onIncludeInactiveChange(!includeInactive)}
+                  aria-label="Include dropped and transferred learners"
+                />
+                <span>
+                  Include dropped/transferred learners
+                  <span className="ml-1 text-[11px] text-muted-foreground/80">
+                    (needed for SF9/SF10 printing of former learners)
+                  </span>
+                </span>
+              </label>
+              <StudentSelectionTable
+                filteredStudents={filteredStudents}
+                selectedStudentIds={selectedStudentIds}
+                searchQuery={searchQuery}
+                onSearchChange={onSearchChange}
+                onToggleAll={onToggleAll}
+                onToggleStudent={onToggleStudent}
+                onClearSelection={onClearSelection}
+                studentForm={studentForm}
+                program={selectedSectionProgram}
+                onPreview={previewStudent}
+                onBulkPrint={onBulkPrint}
+                onBulkPrintAll={onBulkPrintAll}
+                totalStudents={students.length}
+                isLoading={studentsLoading}
+              />
+            </>
           )}
         </TabsContent>
         </FilterTabs>

@@ -554,9 +554,15 @@ export interface AtlasRuntimeContext {
   } | null;
 }
 
-export async function getAtlasRuntimeContext(): Promise<AtlasRuntimeContext | null> {
+export async function getAtlasRuntimeContext(
+  opts?: { retries?: number; timeoutMs?: number },
+): Promise<AtlasRuntimeContext | null> {
   try {
-    const data = await atlasGet(`/runtime/context?schoolId=${ATLAS_SCHOOL_ID}&verifyUpstream=true`);
+    const data = await atlasGet(
+      `/runtime/context?schoolId=${ATLAS_SCHOOL_ID}&verifyUpstream=true`,
+      opts?.retries,
+      opts?.timeoutMs,
+    );
     if (data?.activeSchoolYearId != null) return data;
   } catch { /* ATLAS unreachable or no runtime context */ }
   return null;

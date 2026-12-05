@@ -1121,6 +1121,9 @@ export interface RegistrarStudent {
   program?: string | null;
   schoolYear: string;
   status: string;
+  dropOutDate?: string | null;
+  dropOutReason?: string | null;
+  transferOutDate?: string | null;
   transferInDate?: string | null;
   adviser?: string | null;
 }
@@ -1668,6 +1671,17 @@ export interface Sf6StatusCounts {
   noGrades: number;
 }
 
+export interface Sf6CountTriple {
+  male: number;
+  female: number;
+  total: number;
+}
+
+export interface Sf6Movement {
+  dropped: Sf6CountTriple;
+  transferred: Sf6CountTriple;
+}
+
 export interface Sf6DescriptorCounts {
   male: number;
   female: number;
@@ -1688,6 +1702,7 @@ export interface Sf6SectionResult {
   retained: number;
   dropped: number;
   transferred: number;
+  movement: Sf6Movement;
   noGrades: number;
   promotionRate: number;
   male: Sf6StatusCounts;
@@ -1702,6 +1717,7 @@ export interface Sf6GradeAggregate {
   retained: number;
   dropped: number;
   transferred: number;
+  movement: Sf6Movement;
   noGrades: number;
   male: Sf6StatusCounts;
   female: Sf6StatusCounts;
@@ -1726,6 +1742,7 @@ export interface Sf6Data {
     retained: number;
     dropped: number;
     transferred: number;
+    movement: Sf6Movement;
     noGrades: number;
     gradedStudents: number;
     overallPromotionRate: number;
@@ -1922,7 +1939,7 @@ export const registrarApi = {
 
   getSchoolYears: () => api.get<{ schoolYears: string[]; activeSchoolYear: string | null }>("/registrar/school-years"),
 
-  getStudents: (params?: { schoolYear?: string; gradeLevel?: string; sectionId?: string; search?: string }) =>
+  getStudents: (params?: { schoolYear?: string; gradeLevel?: string; sectionId?: string; search?: string; includeInactive?: boolean }) =>
     api.get<{
       students: RegistrarStudent[];
       sections: Section[];
@@ -1932,6 +1949,7 @@ export const registrarApi = {
         byGender: { male: number; female: number };
         dataCompleteness: { missingBirthDate: number; missingLrn: number; totalIssues: number };
       };
+      statusCounts: { enrolled: number; dropped: number; transferred: number };
       schoolYear: string;
       source?: "smart-db-fallback";
     }>("/registrar/students", { params }),
@@ -1955,6 +1973,9 @@ export const registrarApi = {
         lastSchoolYear: string;
         lastProgram: string;
         enrollmentStatus: string;
+        dropOutDate?: string | null;
+        dropOutReason?: string | null;
+        transferOutDate?: string | null;
       }>;
       total: number;
     }>("/registrar/alumni", { params }),
@@ -2011,11 +2032,14 @@ export const registrarApi = {
   updateRemedialRow: (id: string, data: { remedialMark?: number; conductedFrom?: string; conductedTo?: string }) =>
     api.patch(`/registrar/remedial/${id}`, data),
 
-  completeRemedial: (enrollmentId: string, opts?: { retentionOverride?: boolean; conductedFrom?: string; conductedTo?: string }) =>
+  completeRemedial: (enrollmentId: string, opts?: { retentionOverride?: boolean; conductedFrom?: string; conductedTo?: string; cycleSchoolYear?: string }) =>
     api.post(`/registrar/remedial/${enrollmentId}/complete`, opts ?? {}),
 
   syncRemedialFromEnrollPro: (schoolYear?: string) =>
     api.post("/registrar/remedial/sync-from-enrollpro", { schoolYear }),
+
+  deferRemedialCycles: (schoolYear?: string, studentIds?: string[]) =>
+    api.post("/registrar/remedial/defer", { schoolYear, studentIds }),
 
   getRemedialCertificate: (enrollmentId: string) =>
     api.get(`/registrar/remedial/${enrollmentId}/certificate`),

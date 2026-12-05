@@ -194,8 +194,11 @@ export async function runPrune(inputs: PruneInputs): Promise<PruneResult> {
   );
 
   // Phase D — Students to delete
+  // Only ENROLLED rows are in scope. DROPPED/TRANSFERRED rows are terminal
+  // history owned by the EOSY reconciliation; they are deliberately absent
+  // from the active learner feed and must never be treated as stale.
   const activeEnrollments = await prisma.enrollment.findMany({
-    where: { schoolYear: activeYearLabel },
+    where: { schoolYear: activeYearLabel, status: 'ENROLLED' },
     select: { id: true, studentId: true, sectionId: true },
   });
 

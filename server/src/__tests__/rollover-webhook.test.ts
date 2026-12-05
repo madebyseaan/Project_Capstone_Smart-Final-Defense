@@ -22,6 +22,9 @@ vi.mock("../lib/schoolYearResolver", () => ({
 vi.mock("../lib/syncCache", () => ({
   invalidatePrefix: vi.fn(),
 }));
+vi.mock("../lib/sync/httpClient", () => ({
+  invalidateAtlasSchoolYearCache: vi.fn(),
+}));
 vi.mock("../lib/audit", () => ({
   createAuditLog: vi.fn(),
 }));
@@ -37,6 +40,7 @@ import { isUnifiedSyncRunning, runUnifiedSync } from "../lib/syncCoordinator";
 import type { UnifiedSyncResult } from "../lib/syncCoordinator";
 import { invalidateSchoolYearCache } from "../lib/schoolYearResolver";
 import { invalidatePrefix } from "../lib/syncCache";
+import { invalidateAtlasSchoolYearCache } from "../lib/sync/httpClient";
 import { createAuditLog } from "../lib/audit";
 
 const KEY = "rollover-secret";
@@ -169,6 +173,8 @@ describe("POST /api/integration/rollover-webhook — processing", () => {
 
     expect(invalidateSchoolYearCache).toHaveBeenCalled();
     expect(invalidatePrefix).toHaveBeenCalledWith("enrollpro:schoolYear:");
+    expect(invalidateAtlasSchoolYearCache).toHaveBeenCalled();
+    expect(invalidatePrefix).toHaveBeenCalledWith("atlas-teaching-load:");
     expect(unifiedSync).toHaveBeenCalledWith(
       expect.objectContaining({ source: "enrollpro-rollover", forceBranding: true }),
     );

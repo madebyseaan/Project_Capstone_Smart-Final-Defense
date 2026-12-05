@@ -24,10 +24,16 @@ export interface RemedialRecord {
   status: string;
   conductedFrom: string | null;
   conductedTo: string | null;
+  cycleEnrollmentId?: string;
+  cycleSchoolYear?: string;
 }
 
 export interface RemedialStudent {
+  /** Current-year enrollment (row identity + grade/section shown). */
   enrollmentId: string;
+  /** Enrollment that owns the rows — the year the subject was failed. */
+  cycleEnrollmentId?: string;
+  cycleSchoolYear?: string;
   studentId: string;
   lrn: string;
   firstName: string;
@@ -45,7 +51,8 @@ interface StudentRowProps {
   student: RemedialStudent;
   isExpanded: boolean;
   primaryColor: string;
-  onExpand: (enrollmentId: string) => void;
+  onExpand: (key: string) => void;
+  rowKey: string;
 }
 
 export const RemedialStudentRow = memo(function RemedialStudentRow({
@@ -53,13 +60,16 @@ export const RemedialStudentRow = memo(function RemedialStudentRow({
   isExpanded,
   primaryColor,
   onExpand,
+  rowKey,
 }: StudentRowProps) {
-  const pendingCount = student.remedialClasses.filter((r) => r.status === "PENDING").length;
+  const openCount = student.remedialClasses.filter((r) => r.status === "PENDING" || r.status === "DEFERRED").length;
+  const carriedCount = student.remedialClasses.filter((r) => r.status === "DEFERRED").length;
+  const carried = carriedCount > 0;
 
   return (
     <TableRow
       className={`border-b border-border hover:bg-muted/50 transition-colors cursor-pointer ${isExpanded ? "bg-muted" : ""}`}
-      onClick={() => onExpand(student.enrollmentId)}
+      onClick={() => onExpand(rowKey)}
     >
       <TableCell className="py-3.5 px-4 text-left align-middle">
         {isExpanded ? (
@@ -86,13 +96,18 @@ export const RemedialStudentRow = memo(function RemedialStudentRow({
               {student.middleName ?? ""}
             </p>
             <p className="text-[11px] text-muted-foreground truncate">
-              SY {student.schoolYear}
+              Enrolled SY {student.schoolYear}
             </p>
           </div>
         </div>
       </TableCell>
       <TableCell className="text-sm text-muted-foreground py-3.5 px-4 text-left align-middle whitespace-nowrap">
         {student.gradeLevel?.replace("GRADE_", "Grade ")} &middot; {student.section?.name}
+      </TableCell>
+      <TableCell className="text-sm py-3.5 px-4 text-left align-middle whitespace-nowrap">
+        <span className="inline-flex items-center rounded-full border border-border bg-muted/60 px-2 py-0.5 text-[11px] font-medium text-foreground tabular-nums">
+          SY {student.cycleSchoolYear ?? student.schoolYear}
+        </span>
       </TableCell>
       <TableCell className="py-3.5 px-4 text-left align-middle">
         <div className="flex flex-wrap gap-1">
@@ -117,12 +132,12 @@ export const RemedialStudentRow = memo(function RemedialStudentRow({
         <Badge
           variant="outline"
           className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full whitespace-nowrap ${
-            pendingCount > 0
-              ? "bg-amber-50 text-amber-700 border-amber-200"
-              : "bg-emerald-50 text-emerald-700 border-emerald-200"
+            carried
+              ? "bg-sky-50 text-sky-700 border-sky-200"
+              : "bg-amber-50 text-amber-700 border-amber-200"
           }`}
         >
-          {pendingCount > 0 ? `${pendingCount} pending` : "All completed"}
+          {carried ? `${carriedCount} carried` : `${openCount} pending`}
         </Badge>
       </TableCell>
     </TableRow>
@@ -150,13 +165,14 @@ export const RemedialExpandedPanel = memo(function RemedialExpandedPanel({
   validate,
   onOpenConfirm,
 }: ExpandedPanelProps) {
-  const pendingCount = student.remedialClasses.filter((r) => r.status === "PENDING").length;
+  const openSubjects = student.remedialClasses.filter((r) => r.status !== "COMPLETED");
+  const pendingCount = openSubjects.length;
   const completedCount = student.remedialClasses.filter((r) => r.status === "COMPLETED").length;
   const validation = validate(student);
 
   return (
     <TableRow>
-      <TableCell colSpan={6} className="p-0 bg-muted/50">
+      <TableCell colSpan={7} className="p-0 bg-muted/50">
         <div className="p-6 space-y-4 border-b border-border">
           {/* Subjects Table */}
           <div className="bg-card rounded-xl border border-border overflow-hidden">

@@ -24,6 +24,8 @@ import {
   getAllIntegrationV1Learners,
   getEnrollProTeachers,
   getEnrollProSectionStudents,
+  getEnrollProEosySections,
+  getEnrollProEosySectionRecords,
   resolveEnrollProSchoolYear,
 } from './enrollproClient';
 import { ensureSchoolYearFromEnrollPro } from './schoolYearResolver';
@@ -35,10 +37,12 @@ import { type GradeLevel, AuditAction, AuditSeverity, type Prisma } from '@prism
 import { broadcastSyncStatus } from './sseManager';
 import { syncAdvisoryWorkloadEntry } from './workload';
 import { resolveAdviserInheritance } from './adviserInheritance';
-import { snapshotForDb } from './studentSnapshot';
+import { snapshotForDb, createProfileSnapshot } from './studentSnapshot';
 import { createAuditLog } from './audit';
 import { shouldLogCondition } from './auditThrottle';
 import { isConfidentData, exceedsRatio, MAX_DEACTIVATION_RATIO } from './syncGuard';
+import { carryForwardRemedialCyclesForStudents } from './remedial';
+import { recordDeparture, type DepartureReason } from './departure';
 import { isValidLrn, normalizeLrn, isOfficiallyEnrolled, mapGradeLevelToEnum, sanitizeSf9EligibilityStatus, sanitizeConditionalSubjectCodes, sanitizeOptionalBoolean, sanitizeOptionalNumber, sanitizeOptionalText, type Sf9EligibilityStatusValue } from './transfereeValidation';
 import { normalizeProgramCode } from './programCode';
 import { createHash } from 'crypto';
@@ -121,6 +125,38 @@ let lastSyncResult: {
 
 const DELTA_SYNC_ENABLED = process.env.ENROLLPRO_DELTA_SYNC_ENABLED === 'true';
 
+// ---------------------------------------------------------------------------
+// Personnel service status → departure (EnrollPro 2026-12-05 contract)
+// ---------------------------------------------------------------------------
+
+const PERMANENT_SEPARATION_STATUSES = new Set([
+  'SEPARATED',
+  'RETIRED_RESIGNED',
+  'DROPPED_FROM_ROLLS',
+  'TRANSFERRED',
+]);
+
+export function isPermanentSeparationStatus(value: unknown): boolean {
+  return PERMANENT_SEPARATION_STATUSES.has(String(value ?? '').toUpperCase());
+}
+
+export function mapEpServiceReason(serviceStatus: unknown, serviceReason: unknown): DepartureReason {
+  const status = String(serviceStatus ?? '').toUpperCase();
+  const reason = String(serviceReason ?? '').toUpperCase();
+  if (reason === 'DECEASED') return 'DECEASED';
+  if (status === 'RETIRED_RESIGNED') return 'RESIGNED';
+  if (status === 'TRANSFERRED') return 'TRANSFERRED';
+  if (status === 'DROPPED_FROM_ROLLS') return 'LEFT';
+  if (reason === 'LEFT') return 'LEFT';
+  return 'OTHER';
+}
+
+export function parseServiceEffectiveDate(value: unknown): Date | null {
+  if (!value) return null;
+  const date = new Date(String(value));
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
 export function getEnrollProSyncStatus() {
   return { syncRunning, lastSyncAt, lastSyncResult };
 }
@@ -186,7 +222,9 @@ export async function runEnrollProSync() {
     }
 
     // 2. Fetch EnrollPro teachers + integration sections.
-    const epTeachers = await getEnrollProTeachers();
+    // Include separated personnel so `serviceStatus` / `serviceReason` are visible;
+    // the default faculty feed is active-only.
+    const epTeachers = await getEnrollProTeachers({ includeInactive: true });
     const epTeacherIdToEmpId = new Map<number, string>(
       epTeachers.map((t: any) => [Number(t.id ?? t.teacherId), String(t.employeeId)])
     );
@@ -218,11 +256,18 @@ export async function runEnrollProSync() {
       if (!epTeacher.employeeId) continue;
       try {
         const empId = String(epTeacher.employeeId).trim();
-        const userEmail = epTeacher.email ?? `${empId}@deped.gov.ph`;
+        const userEmail = epTeacher.email?.trim() || `${empId}@deped.gov.ph`;
         const firstName = epTeacher.firstName ?? '';
         const lastName = epTeacher.lastName ?? '';
 
         const existingUser = userByUsername.get(empId) ?? userByEmail.get(userEmail);
+
+        // Never create a new SMART account for personnel who are already
+        // permanently separated upstream. Existing accounts are kept so the
+        // departure can be recorded against them.
+        if (!existingUser && isPermanentSeparationStatus(epTeacher.serviceStatus)) {
+          continue;
+        }
 
         let targetUserId = existingUser?.id;
         if (!existingUser) {
@@ -313,13 +358,87 @@ export async function runEnrollProSync() {
     }
     logger.debug(`[EnrollProSync] Synced ${empIdToSmartTeacherId.size} SMART teachers`);
 
+    // 3a. Explicit personnel separations from EnrollPro.
+    // `serviceStatus` is the event; absence from the feed is never a departure.
+    // This records the reason and effective date through the same departure
+    // engine used by ATLAS and the admin action.
+    const explicitSeparations = epTeachers.filter(
+      (t) => t.employeeId && isPermanentSeparationStatus(t.serviceStatus),
+    );
+    if (explicitSeparations.length > 0) {
+      const candidateEmpIds = [...new Set(explicitSeparations.map((t) => String(t.employeeId).trim()))];
+      const localSeparated = await prisma.teacher.findMany({
+        where: { employeeId: { in: candidateEmpIds } },
+        include: { user: true },
+      });
+      const localByEmployeeId = new Map(localSeparated.map((t) => [t.employeeId, t]));
+
+      for (const epTeacher of explicitSeparations) {
+        const empId = String(epTeacher.employeeId).trim();
+        const local = localByEmployeeId.get(empId);
+        if (!local) continue;
+
+        const reason = mapEpServiceReason(epTeacher.serviceStatus, epTeacher.serviceReason);
+
+        // A recorded departure is never undone by this sync. If it has no
+        // reason yet, enrich it; an explicit DECEASED reason wins over generic.
+        if (local.user.departureEffectiveAt) {
+          const shouldEnrich =
+            !local.user.departureReason ||
+            (reason === 'DECEASED' && local.user.departureReason !== 'DECEASED');
+          if (shouldEnrich) {
+            await prisma.user.update({
+              where: { id: local.userId },
+              data: { departureReason: reason, departureSource: 'ENROLLPRO' },
+            }).catch((err: any) => {
+              errors.push(`EnrollPro departure reason update failed for ${empId}: ${err.message}`);
+            });
+          }
+          continue;
+        }
+
+        const effectiveDate = parseServiceEffectiveDate(epTeacher.serviceEffectiveDate);
+        if (!effectiveDate) {
+          const message = `EnrollPro separation for ${empId} has no serviceEffectiveDate — departure skipped`;
+          errors.push(message);
+          logger.warn(`[EnrollProSync] ${message}`);
+          continue;
+        }
+
+        try {
+          const result = await recordDeparture({
+            teacherId: local.id,
+            effectiveDate,
+            reason,
+            source: 'ENROLLPRO',
+            actor: { id: 'enrollpro-sync', name: 'EnrollPro' },
+          });
+          logger.info(
+            `[EnrollProSync] Departure ${reason} for ${empId} on ${effectiveDate.toISOString().slice(0, 10)} ` +
+              `mode=${result.mode} archived=${result.archived} needsTeacher=${result.needsTeacher}`,
+          );
+        } catch (err: any) {
+          if (!String(err.message).includes('DEPARTURE_ALREADY_RECORDED')) {
+            errors.push(`EnrollPro departure failed for ${empId}: ${err.message}`);
+            logger.warn(`[EnrollProSync] Departure failed for ${empId}: ${err.message}`);
+          }
+        }
+      }
+    }
+
     // 3b. Deactivate teachers no longer in EnrollPro (batch)
     // SAFEGUARD: Only deactivate if EnrollPro returned a non-empty teacher list
     // If EnrollPro is offline/error, epTeachers will be empty - don't archive anything
     const epEmpIds = new Set(epTeachers.map((t: any) => String(t.employeeId).trim()).filter(Boolean));
-    
+    const rosterHasServiceStatus = epTeachers.some((t: any) => Boolean(t.serviceStatus));
+
     if (epEmpIds.size === 0) {
       logger.warn(`[EnrollProSync] EnrollPro returned 0 teachers - skipping teacher deactivation to prevent false archival`);
+    } else if (!rosterHasServiceStatus) {
+      logger.warn(
+        '[EnrollProSync] Faculty service status unavailable — skipping absence-based teacher deactivation. ' +
+          'A missing teacher is not proof of separation.',
+      );
     } else {
       const localTeachers = await prisma.teacher.findMany({
         where: { user: { role: 'TEACHER', status: 'ACTIVE' } },
@@ -950,6 +1069,24 @@ export async function runEnrollProSync() {
       }
     }
 
+    // --- Carry forward open remedial cycles for learners enrolled this year ---
+    // PENDING → DEFERRED: the failed year stops being blocked by this learner and
+    // the tracker shows the obligation under the year they are now enrolled in.
+    // Idempotent, one UPDATE for the whole batch. Never fatal to the sync.
+    if (validUpserts.length > 0) {
+      try {
+        const carried = await carryForwardRemedialCyclesForStudents({
+          studentIds: [...new Set(validUpserts.map((op) => op.studentId))],
+          newSchoolYear: schoolYearLabel,
+        });
+        if (carried > 0) {
+          logger.info(`[EnrollProSync] Carried ${carried} remedial row(s) forward into SY ${schoolYearLabel}`);
+        }
+      } catch (err: any) {
+        logger.warn(`[EnrollProSync] Remedial carry-forward skipped: ${err.message}`);
+      }
+    }
+
     // --- Snapshot: Create profile snapshots for new enrollments ---
     try {
       const snapshotBatch = validUpserts.filter(op => !op.studentId.startsWith('__pending__'));
@@ -1176,6 +1313,38 @@ export async function runEnrollProSync() {
       logger.warn(`[EnrollProSync] Lifecycle feed failed (non-fatal): ${err.message}`);
     }
 
+    // The integration learners/SMART feeds exclude applications once they are
+    // DROPPED/TRANSFERRED. Reconcile terminal EOSY records separately so those
+    // learners are not invisible to SMART. Runs after the stale pass so it can
+    // correct a stale TRANSFERRED back to DROPPED.
+    try {
+      const eosyResult = await reconcileEosyLifecycle({
+        schoolYearId,
+        schoolYearLabel,
+      });
+      if (
+        eosyResult.updatedEnrollments > 0 ||
+        eosyResult.createdEnrollments > 0 ||
+        eosyResult.createdStudents > 0 ||
+        eosyResult.errors.length > 0
+      ) {
+        logger.info(
+          `[EnrollProSync] EOSY lifecycle: ${eosyResult.terminalRecords} terminal record(s), ` +
+            `${eosyResult.updatedEnrollments} updated, ${eosyResult.createdEnrollments} enrollment(s) created, ` +
+            `${eosyResult.createdStudents} student(s) created, ${eosyResult.skippedNoSection} no section, ` +
+            `${eosyResult.errors.length} error(s)`,
+        );
+      }
+      if (eosyResult.errors.length > 0) {
+        logger.warn(
+          `[EnrollProSync] EOSY lifecycle: ${eosyResult.errors.length} non-fatal error(s): ` +
+            eosyResult.errors.slice(0, 3).join(" | "),
+        );
+      }
+    } catch (err: any) {
+      logger.warn(`[EnrollProSync] EOSY lifecycle reconcile failed (non-fatal): ${err.message}`);
+    }
+
     studentsFetched = allLearners.length;
     studentsEnrolled = allLearners.filter((row: any) => String(row?.status ?? '').toUpperCase() === 'ENROLLED').length;
 
@@ -1244,6 +1413,307 @@ export async function runEnrollProSync() {
   } finally {
     syncRunning = false;
   }
+}
+
+// ---------------------------------------------------------------------------
+// EOSY terminal-status reconciliation (fallback for feed omissions)
+// ---------------------------------------------------------------------------
+
+export interface EosyLifecycleReconcileResult {
+  sectionsScanned: number;
+  recordsScanned: number;
+  terminalRecords: number;
+  updatedEnrollments: number;
+  createdEnrollments: number;
+  createdStudents: number;
+  skippedDraft: number;
+  skippedNoLrn: number;
+  skippedPendingLrn: number;
+  skippedNoName: number;
+  skippedNoSection: number;
+  errors: string[];
+}
+
+function parseEosyDate(value: unknown): Date | null {
+  if (!value) return null;
+  const date = new Date(String(value));
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/**
+ * EnrollPro's public integration feeds only include active applications.
+ * Once a learner is DROPPED/TRANSFERRED, they disappear from those feeds, so
+ * the normal sync never sees the terminal state. This pass reads the
+ * authenticated EOSY records (the same source the registrar EOSY page uses)
+ * and reconciles terminal statuses into SMART.
+ *
+ * Safe by construction:
+ *  - only non-draft terminal records;
+ *  - only valid 12-digit LRNs and non-pending LRNs;
+ *  - only sections that already exist in SMART (never creates sections);
+ *  - idempotent (updates only when status/date/reason differ);
+ *  - non-fatal (errors are returned to the caller, not thrown).
+ */
+export async function reconcileEosyLifecycle(opts: {
+  schoolYearId: number;
+  schoolYearLabel: string;
+  fetchSections?: (schoolYearId?: number) => Promise<any>;
+  fetchRecords?: (sectionId: number) => Promise<any>;
+}): Promise<EosyLifecycleReconcileResult> {
+  const result: EosyLifecycleReconcileResult = {
+    sectionsScanned: 0,
+    recordsScanned: 0,
+    terminalRecords: 0,
+    updatedEnrollments: 0,
+    createdEnrollments: 0,
+    createdStudents: 0,
+    skippedDraft: 0,
+    skippedNoLrn: 0,
+    skippedPendingLrn: 0,
+    skippedNoName: 0,
+    skippedNoSection: 0,
+    errors: [],
+  };
+
+  const fetchSections = opts.fetchSections ?? getEnrollProEosySections;
+  const fetchRecords = opts.fetchRecords ?? getEnrollProEosySectionRecords;
+
+  const sectionsPayload = await fetchSections(opts.schoolYearId);
+  const sections: any[] = Array.isArray(sectionsPayload)
+    ? sectionsPayload
+    : sectionsPayload?.sections ?? sectionsPayload?.data ?? [];
+
+  for (const section of sections) {
+    result.sectionsScanned += 1;
+    const sectionId = Number(section?.id ?? section?.sectionId);
+    if (!Number.isFinite(sectionId)) {
+      result.errors.push(`EOSY section has no numeric id`);
+      continue;
+    }
+
+    let recordsPayload: any;
+    try {
+      recordsPayload = await fetchRecords(sectionId);
+    } catch (err: any) {
+      result.errors.push(`EOSY records failed for section ${sectionId}: ${err.message}`);
+      continue;
+    }
+
+    const records: any[] = Array.isArray(recordsPayload)
+      ? recordsPayload
+      : recordsPayload?.records ?? recordsPayload?.data ?? [];
+
+    for (const record of records) {
+      result.recordsScanned += 1;
+      const application = record?.enrollmentApplication ?? {};
+      const learner = application.learner ?? record?.learner ?? {};
+      const rawStatus = String(record?.eosyStatus ?? application.status ?? '');
+      const mapped = mapEpEnrollmentStatus(rawStatus);
+      const hasDropDate = Boolean(record?.dropOutDate);
+      const hasTransferDate = Boolean(record?.transferOutDate);
+
+      if (mapped !== 'DROPPED' && mapped !== 'TRANSFERRED' && !hasDropDate && !hasTransferDate) {
+        continue;
+      }
+      if (record?.isDraft === true) {
+        result.skippedDraft += 1;
+        continue;
+      }
+
+      result.terminalRecords += 1;
+      const lrn = normalizeLrn(learner.lrn ?? application.lrn ?? record?.lrn);
+      if (!isValidLrn(lrn)) {
+        result.skippedNoLrn += 1;
+        continue;
+      }
+      if (learner.isPendingLrnCreation === true) {
+        result.skippedPendingLrn += 1;
+        continue;
+      }
+
+      const firstName = String(learner.firstName ?? '').trim();
+      const lastName = String(learner.lastName ?? '').trim();
+      if (!firstName || !lastName) {
+        result.skippedNoName += 1;
+        continue;
+      }
+
+      const smartSectionName = String(section?.name ?? record?.section?.name ?? '').trim();
+      const gradeLevel = mapGradeLevelToEnum(
+        section?.gradeLevel ?? record?.gradeLevel ?? application.gradeLevel,
+      );
+      if (!smartSectionName || !gradeLevel) {
+        result.skippedNoSection += 1;
+        continue;
+      }
+
+      const smartSection = await prisma.section.findFirst({
+        where: {
+          name: smartSectionName,
+          gradeLevel: gradeLevel as GradeLevel,
+          schoolYear: opts.schoolYearLabel,
+        },
+        select: { id: true },
+      });
+      if (!smartSection) {
+        result.skippedNoSection += 1;
+        continue;
+      }
+
+      const terminalStatus: 'DROPPED' | 'TRANSFERRED' =
+        mapped === 'TRANSFERRED' || (hasTransferDate && !hasDropDate)
+          ? 'TRANSFERRED'
+          : 'DROPPED';
+      const dropOutDate = parseEosyDate(record?.dropOutDate);
+      const dropOutReason = record?.dropOutReason ? String(record.dropOutReason) : null;
+      const transferOutDate = parseEosyDate(record?.transferOutDate);
+
+      let student = await prisma.student.findUnique({
+        where: { lrn },
+        select: { id: true },
+      });
+
+      if (!student) {
+        const birthDate = parseEosyDate(learner.birthdate);
+        const enrollproId = Number(learner.id);
+        try {
+          student = await prisma.student.create({
+            data: {
+              lrn,
+              enrollproId: Number.isFinite(enrollproId) ? enrollproId : null,
+              firstName,
+              middleName: learner.middleName ?? null,
+              lastName,
+              suffix: learner.extensionName ?? null,
+              birthDate,
+              gender: learner.sex ?? null,
+            },
+            select: { id: true },
+          });
+          result.createdStudents += 1;
+        } catch (err: any) {
+          result.errors.push(`student create failed for LRN ${lrn}: ${err.message}`);
+          continue;
+        }
+      }
+
+      const existingEnrollments = await prisma.enrollment.findMany({
+        where: { studentId: student.id, schoolYear: opts.schoolYearLabel },
+        select: {
+          id: true,
+          sectionId: true,
+          status: true,
+          dropOutDate: true,
+          dropOutReason: true,
+          transferOutDate: true,
+        },
+      });
+      const existing =
+        existingEnrollments.find((row) => row.sectionId === smartSection.id) ??
+        existingEnrollments.find((row) => row.status === 'ENROLLED') ??
+        existingEnrollments[0];
+
+      if (existing) {
+        const updateData: Record<string, any> = {};
+        if (existing.status !== terminalStatus) updateData.status = terminalStatus;
+        if (terminalStatus === 'DROPPED') {
+          if (
+            dropOutDate &&
+            (!existing.dropOutDate || existing.dropOutDate.getTime() !== dropOutDate.getTime())
+          ) {
+            updateData.dropOutDate = dropOutDate;
+          }
+          if (dropOutReason && dropOutReason !== existing.dropOutReason) {
+            updateData.dropOutReason = dropOutReason;
+          }
+        } else if (
+          transferOutDate &&
+          (!existing.transferOutDate || existing.transferOutDate.getTime() !== transferOutDate.getTime())
+        ) {
+          updateData.transferOutDate = transferOutDate;
+        }
+
+        if (Object.keys(updateData).length > 0) {
+          try {
+            await prisma.enrollment.update({ where: { id: existing.id }, data: updateData });
+            result.updatedEnrollments += 1;
+          } catch (err: any) {
+            result.errors.push(`enrollment update failed for LRN ${lrn}: ${err.message}`);
+          }
+        }
+        continue;
+      }
+
+      const snapshotSource = {
+        lrn,
+        firstName,
+        middleName: learner.middleName ?? null,
+        lastName,
+        suffix: learner.extensionName ?? null,
+        birthDate: learner.birthdate ?? null,
+        gender: learner.sex ?? null,
+        address: null,
+        barangay: null,
+        city: null,
+        province: null,
+        guardianName: null,
+        guardianContact: null,
+        fatherName: null,
+        fatherContact: null,
+        motherName: null,
+        motherContact: null,
+        religion: null,
+        motherTongue: null,
+        ipCommunity: null,
+        is4PsBeneficiary: null,
+        disability: null,
+        isBalikAral: null,
+        previousSchool: application.previousSchool ?? null,
+        lastGradeCompleted: learner.lastGradeLevel ?? null,
+        transferCertNo: null,
+        originatingSchoolId: null,
+        previousGenAve: learner.previousGenAve ?? null,
+        hasPsa: learner.hasPsaBirthCertificate ?? null,
+      };
+
+      try {
+        await prisma.enrollment.create({
+          data: {
+            studentId: student.id,
+            sectionId: smartSection.id,
+            schoolYear: opts.schoolYearLabel,
+            status: terminalStatus,
+            dropOutDate: terminalStatus === 'DROPPED' ? dropOutDate : null,
+            dropOutReason: terminalStatus === 'DROPPED' ? dropOutReason : null,
+            transferOutDate: terminalStatus === 'TRANSFERRED' ? transferOutDate : null,
+            profileSnapshot: createProfileSnapshot(snapshotSource) as any,
+          },
+        });
+        result.createdEnrollments += 1;
+      } catch (err: any) {
+        result.errors.push(`enrollment create failed for LRN ${lrn}: ${err.message}`);
+      }
+    }
+  }
+
+  if (
+    result.updatedEnrollments > 0 ||
+    result.createdEnrollments > 0 ||
+    result.createdStudents > 0
+  ) {
+    await createAuditLog(
+      AuditAction.UPDATE,
+      { id: null, role: 'SYSTEM', firstName: 'EnrollPro', lastName: 'EOSY' },
+      'Enrollment',
+      'SYNC',
+      `EOSY lifecycle reconcile ${opts.schoolYearLabel}: ${result.updatedEnrollments} updated, ` +
+        `${result.createdEnrollments} enrollment(s) created, ${result.createdStudents} student(s) created`,
+      undefined,
+      AuditSeverity.WARNING,
+    ).catch(() => {});
+  }
+
+  return result;
 }
 
 // ---------------------------------------------------------------------------

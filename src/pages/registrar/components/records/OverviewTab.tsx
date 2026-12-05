@@ -143,6 +143,15 @@ export default function OverviewTab({ student, entry, loading, onSelectTab, onOp
         <Row label="Last Section" value={student.lastSection || "—"} />
         <Row label="Last School Year" value={student.lastSchoolYear || "—"} />
         <Row label="Program" value={student.lastProgram || "—"} />
+        {student.enrollmentStatus === "DROPPED" && (
+          <>
+            <Row
+              label="Dropout Date"
+              value={student.dropOutDate ? new Date(student.dropOutDate).toLocaleDateString() : "—"}
+            />
+            <Row label="Dropout Reason" value={student.dropOutReason || "—"} />
+          </>
+        )}
       </section>
 
       <section className="rounded-xl border border-border bg-card p-4">

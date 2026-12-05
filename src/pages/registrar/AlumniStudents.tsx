@@ -8,6 +8,7 @@ import {
   RefreshCw,
   CloudDownload,
   FolderOpen,
+  UserX,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -64,12 +65,14 @@ const statusStyles: Record<string, { bg: string; text: string; border: string }>
   "ENROLLED": { bg: "bg-emerald-50", text: "text-emerald-700", border: "border-emerald-200" },
   "TRANSFERRED": { bg: "bg-blue-50", text: "text-blue-700", border: "border-blue-200" },
   "GRADUATED": { bg: "bg-violet-50", text: "text-violet-700", border: "border-violet-200" },
+  "DROPPED": { bg: "bg-destructive/10", text: "text-destructive", border: "border-destructive/20" },
 };
 
 const statusLabels: Record<string, string> = {
   "ENROLLED": "Enrolled",
   "TRANSFERRED": "Transferred",
   "GRADUATED": "Graduated",
+  "DROPPED": "Dropped",
 };
 
 /** Former-student rows with an ENROLLED last status are JHS completers. */
@@ -80,6 +83,7 @@ const tabConfig = [
   { key: "all", label: "All", icon: Users },
   { key: "graduated", label: "Graduated", icon: GraduationCap },
   { key: "TRANSFERRED", label: "Transferred", icon: ArrowRightLeft },
+  { key: "DROPPED", label: "Dropped", icon: UserX },
 ];
 
 export default function AlumniStudents() {
@@ -92,7 +96,7 @@ export default function AlumniStudents() {
   const [activeTab, setActiveTab] = useState("all");
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(15);
-  const [counts, setCounts] = useState<Record<string, number>>({ all: 0, graduated: 0, TRANSFERRED: 0 });
+  const [counts, setCounts] = useState<Record<string, number>>({ all: 0, graduated: 0, TRANSFERRED: 0, DROPPED: 0 });
 
   // Records vault
   const [vaultStudent, setVaultStudent] = useState<AlumniStudent | null>(null);
@@ -113,15 +117,17 @@ export default function AlumniStudents() {
 
   const loadCounts = async () => {
     try {
-      const [allRes, gradRes, transRes] = await Promise.all([
+      const [allRes, gradRes, transRes, dropRes] = await Promise.all([
         registrarApi.getAlumni({ limit: 1 }),
         registrarApi.getAlumni({ status: 'graduated', limit: 1 }),
         registrarApi.getAlumni({ status: 'TRANSFERRED', limit: 1 }),
+        registrarApi.getAlumni({ status: 'DROPPED', limit: 1 }),
       ]);
       setCounts({
         all: allRes.data.total || 0,
         graduated: gradRes.data.total || 0,
         TRANSFERRED: transRes.data.total || 0,
+        DROPPED: dropRes.data.total || 0,
       });
     } catch (err) {
       console.error("Failed to load counts:", err);
@@ -241,10 +247,10 @@ export default function AlumniStudents() {
               className="border border-border bg-muted/30 shadow-none"
             />
             <StatCard
-              label="Other"
-              value={Math.max(0, counts.all - counts.graduated - counts.TRANSFERRED)}
-              numericValue={Math.max(0, counts.all - counts.graduated - counts.TRANSFERRED)}
-              icon={<FileText className="w-5 h-5 text-primary" />}
+              label="Dropped"
+              value={counts.DROPPED}
+              numericValue={counts.DROPPED}
+              icon={<UserX className="w-5 h-5 text-primary" />}
               iconClassName="bg-primary/10"
               className="border border-border bg-muted/30 shadow-none"
             />
@@ -396,6 +402,17 @@ export default function AlumniStudents() {
                         >
                           {statusLabels[alumniDisplayStatus(student)] || alumniDisplayStatus(student)}
                         </Badge>
+                        {student.enrollmentStatus === "DROPPED" && (student.dropOutDate || student.dropOutReason) && (
+                          <p
+                            className="mt-1 max-w-[140px] truncate text-[10px] text-muted-foreground"
+                            title={[student.dropOutDate ? new Date(student.dropOutDate).toLocaleDateString() : null, student.dropOutReason].filter(Boolean).join(" · ")}
+                          >
+                            {[
+                              student.dropOutDate ? new Date(student.dropOutDate).toLocaleDateString() : null,
+                              student.dropOutReason,
+                            ].filter(Boolean).join(" · ")}
+                          </p>
+                        )}
                       </TableCell>
                       <TableCell className="text-left py-3.5 px-4 align-middle">
                         <div className="flex items-center gap-1 -ml-2">

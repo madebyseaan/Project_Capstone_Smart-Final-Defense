@@ -157,6 +157,18 @@ export async function ensureSchoolYearFromEnrollPro(
   });
 
   if (prevSettings?.schoolYearId && prevSettings.schoolYearId !== year.id) {
+    // A real active-year change was detected. The ATLAS active-year resolution
+    // is a separate 5-minute module cache; drop it before any ATLAS step reads
+    // it. Fail-soft: the mismatch guard is the backstop.
+    try {
+      const { invalidateAtlasSchoolYearCache } = await import('./sync/httpClient');
+      invalidateAtlasSchoolYearCache();
+    } catch (cacheErr: any) {
+      logger.warn(
+        `[SchoolYearResolver] Could not clear ATLAS year cache: ${cacheErr.message}`,
+      );
+    }
+
     let prevYearLabel: string | null = null;
     try {
       const { handleYearChangeRollover } = await import('./rollover');

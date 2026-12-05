@@ -15,17 +15,23 @@ import {
   remedialManualCreateSchema,
   remedialPendingQuerySchema,
   remedialSyncSchema,
+  remedialDeferSchema,
   remedialHistoryQuerySchema,
 } from "../../schemas/remedial";
 import { prisma } from "../../lib/prisma";
 import { createAuditLog } from "../../lib/audit";
 import { AuditAction, AuditSeverity } from "@prisma/client";
-import { completeRemedial, buildCertificate, computeRfg, determineOutcome, syncBackSubjectsFromEnrollPro, reconcileRemedialRows, getRemedialRolloverBlock } from "../../lib/remedial";
+import { completeRemedial, buildCertificate, computeRfg, determineOutcome, syncBackSubjectsFromEnrollPro, deferRemedialCycles, reconcileRemedialRows, getRemedialRolloverBlock } from "../../lib/remedial";
 import { logger } from "../../lib/logger";
 
 export default function registerRemedialRoutes(router: Router): void {
 
-// GET /registrar/remedial/pending — students with CONDITIONALLY_PROMOTED + their remedial rows
+// GET /registrar/remedial/pending — open remedial cycles for learners enrolled
+// in the selected school year.
+//
+// Enrollment-gated (rule R1/R2): a learner only appears once they are enrolled
+// in the selected SY. Rows stay owned by the failed-year enrollment (SF10), so
+// the response carries both ids plus the cycle year.
 router.get("/remedial/pending", authenticateToken, validate(remedialPendingQuerySchema), async (req: AuthRequest, res: Response): Promise<void> => {
   const user = req.user;
   if (!user || user.role !== "REGISTRAR") {
@@ -46,57 +52,123 @@ router.get("/remedial/pending", authenticateToken, validate(remedialPendingQuery
       effectiveSY = await getActiveSchoolYearLabel();
     }
 
-    const where: any = {
-      promotionStatus: "CONDITIONALLY_PROMOTED",
-      remedialClasses: { some: { status: "PENDING" } },
-    };
-    if (effectiveSY) where.schoolYear = effectiveSY;
-    if (gradeLevel) where.gradeLevel = gradeLevel;
-
     const pageNum = Math.max(1, parseInt(page || "1", 10));
-    const pageSize = Math.min(100, Math.max(1, parseInt(limit || "25", 10)));
+    const pageSize = Math.min(500, Math.max(1, parseInt(limit || "25", 10)));
     const skip = (pageNum - 1) * pageSize;
 
-    const [enrollments, total] = await Promise.all([
+    // Students with at least one open cycle anywhere. Rows stay owned by the
+    // failed-year enrollment, so this is a learner-level lookup, not a
+    // relation filter on the current enrollment.
+    const openRows = await prisma.remedialClass.findMany({
+      where: { status: { in: ["PENDING", "DEFERRED"] } },
+      select: { enrollment: { select: { studentId: true } } },
+    });
+    const openStudentIds = [...new Set(openRows.map((r) => r.enrollment.studentId))];
+
+    const where: any = {
+      schoolYear: effectiveSY,
+      status: "ENROLLED",
+      studentId: { in: openStudentIds },
+    };
+    if (gradeLevel) where.section = { gradeLevel };
+
+    const [enrollments, total, cycleStudentRows] = await Promise.all([
       prisma.enrollment.findMany({
         where,
-        include: {
-          student: true,
-          section: true,
-          remedialClasses: { orderBy: { subjectName: "asc" } },
-        },
+        include: { section: true, student: true },
         orderBy: { student: { lastName: "asc" } },
         skip,
         take: pageSize,
       }),
       prisma.enrollment.count({ where }),
+      // Every learner in scope (not just this page) for server-side stats.
+      prisma.enrollment.findMany({ where, select: { studentId: true } }),
     ]);
 
-    const items = enrollments.map((e) => ({
-      enrollmentId: e.id,
-      studentId: e.studentId,
-      lrn: e.student.lrn,
-      firstName: e.student.firstName,
-      lastName: e.student.lastName,
-      middleName: e.student.middleName,
-      sex: e.student.gender,
-      gradeLevel: e.section.gradeLevel,
-      section: { name: e.section.name },
-      schoolYear: e.schoolYear,
-      promotionStatus: e.promotionStatus,
-      remedialClasses: e.remedialClasses.map((rc) => ({
-        id: rc.id,
-        subjectCode: rc.subjectCode,
-        subjectName: rc.subjectName,
-        originalGrade: rc.originalGrade,
-        remedialMark: rc.remedialMark,
-        recomputedGrade: rc.recomputedGrade,
-        outcome: rc.outcome,
-        status: rc.status,
-        conductedFrom: rc.conductedFrom,
-        conductedTo: rc.conductedTo,
-      })),
-    }));
+    const inScopeStudentIds = [...new Set(cycleStudentRows.map((e) => e.studentId))];
+
+    const remedialRows = inScopeStudentIds.length === 0 ? [] : await prisma.remedialClass.findMany({
+      where: {
+        status: { in: ["PENDING", "DEFERRED"] },
+        enrollment: { studentId: { in: inScopeStudentIds } },
+      },
+      include: {
+        enrollment: { select: { id: true, studentId: true, schoolYear: true, promotionStatus: true } },
+      },
+      orderBy: { subjectName: "asc" },
+    });
+
+    const rowsByStudent = new Map<string, typeof remedialRows>();
+    for (const rc of remedialRows) {
+      const list = rowsByStudent.get(rc.enrollment.studentId) ?? [];
+      list.push(rc);
+      rowsByStudent.set(rc.enrollment.studentId, list);
+    }
+
+    const items: any[] = [];
+    for (const e of enrollments) {
+      const studentRows = rowsByStudent.get(e.studentId) ?? [];
+      const byCycle = new Map<string, typeof remedialRows>();
+      for (const rc of studentRows) {
+        const list = byCycle.get(rc.schoolYear) ?? [];
+        list.push(rc);
+        byCycle.set(rc.schoolYear, list);
+      }
+
+      for (const [cycleSchoolYear, rows] of byCycle) {
+        const owner = rows[0].enrollment;
+        items.push({
+          enrollmentId: e.id,
+          cycleEnrollmentId: owner.id,
+          cycleSchoolYear,
+          studentId: e.studentId,
+          lrn: e.student.lrn,
+          firstName: e.student.firstName,
+          lastName: e.student.lastName,
+          middleName: e.student.middleName,
+          sex: e.student.gender,
+          gradeLevel: e.section.gradeLevel,
+          section: { name: e.section.name },
+          schoolYear: e.schoolYear,
+          promotionStatus: owner.promotionStatus,
+          remedialClasses: rows.map((rc) => ({
+            id: rc.id,
+            cycleEnrollmentId: rc.enrollment.id,
+            cycleSchoolYear: rc.schoolYear,
+            subjectCode: rc.subjectCode,
+            subjectName: rc.subjectName,
+            originalGrade: rc.originalGrade,
+            remedialMark: rc.remedialMark,
+            recomputedGrade: rc.recomputedGrade,
+            outcome: rc.outcome,
+            status: rc.status,
+            conductedFrom: rc.conductedFrom,
+            conductedTo: rc.conductedTo,
+          })),
+        });
+      }
+    }
+
+    const cycleKeys = new Set(remedialRows.map((rc) => `${rc.enrollment.studentId}::${rc.schoolYear}`));
+
+    // Rule R1 surface: learners EnrollPro/previous year says are CP but who are
+    // NOT enrolled in this SY. Hidden from the table, reported as a count only.
+    const [enrolledInSelected, pendingBefore] = await Promise.all([
+      prisma.enrollment.findMany({
+        where: { schoolYear: effectiveSY, status: "ENROLLED" },
+        select: { studentId: true },
+      }),
+      prisma.remedialClass.findMany({
+        where: { status: "PENDING", schoolYear: { lt: effectiveSY } },
+        select: { enrollment: { select: { studentId: true } } },
+      }),
+    ]);
+    const enrolledSet = new Set(enrolledInSelected.map((e) => e.studentId));
+    const awaitingEnrollment = new Set(
+      pendingBefore
+        .filter((rc) => !enrolledSet.has(rc.enrollment.studentId))
+        .map((rc) => rc.enrollment.studentId),
+    ).size;
 
     res.json({
       items,
@@ -105,6 +177,14 @@ router.get("/remedial/pending", authenticateToken, validate(remedialPendingQuery
         page: pageNum,
         limit: pageSize,
         totalPages: Math.ceil(total / pageSize),
+        schoolYear: effectiveSY,
+        stats: {
+          learners: inScopeStudentIds.length,
+          cycles: cycleKeys.size,
+          pendingRows: remedialRows.filter((rc) => rc.status === "PENDING").length,
+          deferredRows: remedialRows.filter((rc) => rc.status === "DEFERRED").length,
+          awaitingEnrollment,
+        },
       },
     });
   } catch (err: any) {
@@ -239,8 +319,48 @@ router.post("/remedial/sync-from-enrollpro", authenticateToken, validate(remedia
       ...result,
     });
   } catch (err: any) {
+    // Never report a transport/auth failure as "0 conditionally promoted".
+    if (String(err?.message ?? "").startsWith("EnrollPro remedial feed unavailable")) {
+      res.status(503).json({
+        message: "EnrollPro is unreachable right now — the CP list could not be read. Nothing was changed.",
+        detail: err.message,
+      });
+      return;
+    }
     logger.error("[registrar/remedial/sync-from-enrollpro]", err.message);
     res.status(500).json({ message: "Failed to sync back-subjects from EnrollPro" });
+  }
+});
+
+// POST /registrar/remedial/defer — carry open cycles to the next SY without
+// completing them (escape hatch for learners who will not re-enroll).
+router.post("/remedial/defer", authenticateToken, validate(remedialDeferSchema), async (req: AuthRequest, res: Response): Promise<void> => {
+  const user = req.user;
+  if (!user || user.role !== "REGISTRAR") {
+    res.status(403).json({ message: "Access denied. Registrar only." });
+    return;
+  }
+  try {
+    const { schoolYear, studentIds } = req.body as { schoolYear?: string; studentIds?: string[] };
+    let effectiveSY = schoolYear;
+    if (!effectiveSY) {
+      const { getActiveSchoolYearLabel } = await import("../../lib/schoolYearResolver");
+      effectiveSY = await getActiveSchoolYearLabel();
+    }
+
+    const result = await deferRemedialCycles({
+      schoolYear: effectiveSY,
+      actor: { id: user.id, name: [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username, role: user.role },
+      studentIds,
+    });
+
+    res.json({
+      message: `Deferred ${result.rowsDeferred} remedial row(s) for ${result.studentsDeferred} learner(s)`,
+      ...result,
+    });
+  } catch (err: any) {
+    logger.error("[registrar/remedial/defer]", err.message);
+    res.status(500).json({ message: "Failed to defer remedial cycles" });
   }
 });
 
@@ -327,12 +447,17 @@ router.post("/remedial/:enrollmentId/complete", authenticateToken, validate(reme
   }
   try {
     const enrollmentId = req.params.enrollmentId as string;
-    const { retentionOverride, conductedFrom, conductedTo } = req.body;
+    const { retentionOverride, conductedFrom, conductedTo, cycleSchoolYear } = req.body as {
+      retentionOverride?: boolean;
+      conductedFrom?: string;
+      conductedTo?: string;
+      cycleSchoolYear?: string;
+    };
 
     const result = await completeRemedial(
       enrollmentId,
       { id: user.id, name: [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username, role: user.role },
-      { retentionOverride, conductedFrom, conductedTo }
+      { retentionOverride, conductedFrom, conductedTo, cycleSchoolYear }
     );
 
     res.json({
@@ -350,6 +475,10 @@ router.post("/remedial/:enrollmentId/complete", authenticateToken, validate(reme
     }
     if (err.message === "NO_PENDING_REMEDIAL_RECORDS") {
       res.status(400).json({ message: "No pending remedial records for this enrollment" });
+      return;
+    }
+    if (err.message === "AMBIGUOUS_REMEDIAL_CYCLE") {
+      res.status(409).json({ message: "This learner has open remedial cycles in more than one school year — specify the cycle year." });
       return;
     }
     logger.error("[registrar/remedial/complete]", err.message);

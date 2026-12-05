@@ -7,7 +7,7 @@ import {
 } from "../../lib/departure";
 
 // ATLAS domain: RESIGNED or LEFT. OTHER is the honest fallback for an admin note.
-const REASONS = new Set(["RESIGNED", "LEFT", "OTHER"]);
+const REASONS = new Set(["RESIGNED", "LEFT", "DECEASED", "TRANSFERRED", "OTHER"]);
 
 function parseDate(value: unknown): Date | null {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
@@ -68,7 +68,7 @@ export default function registerDeparture(router: Router): void {
         const result = await recordDeparture({
           teacherId: req.params.id as string,
           effectiveDate,
-          reason: reason as "RESIGNED" | "LEFT" | "OTHER",
+          reason: reason as "RESIGNED" | "LEFT" | "DECEASED" | "TRANSFERRED" | "OTHER",
           successors,
           actor: { id: req.user?.id as string, name: actorName },
         });

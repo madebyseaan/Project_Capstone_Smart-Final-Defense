@@ -15,9 +15,9 @@
  *   }]
  */
 
-export type DepartureReason = "RESIGNED" | "LEFT" | "OTHER";
+export type DepartureReason = "RESIGNED" | "LEFT" | "DECEASED" | "TRANSFERRED" | "OTHER";
 export type DepartureState = "SCHEDULED" | "ACTIVE";
-export type DepartureSource = "ATLAS" | "ADMIN";
+export type DepartureSource = "ATLAS" | "ADMIN" | "ENROLLPRO";
 
 export interface DepartureClass {
   subjectId: number | null;

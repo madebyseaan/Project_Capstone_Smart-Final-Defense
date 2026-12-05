@@ -9,6 +9,7 @@ import { prisma } from '../prisma';
 import type { GradeLevel } from '@prisma/client';
 import { snapshotForDb } from '../studentSnapshot';
 import { logger } from '../logger';
+import { carryForwardRemedialCyclesForStudents } from '../remedial';
 
 // Re-export everything from atlasUtils (the canonical source)
 export {
@@ -135,6 +136,16 @@ export async function upsertLearner(
       profileSnapshot: snapshotForDb(student) as any,
     },
   });
+
+  // A learner re-enrolled in a later year carries their open remedial cycle:
+  // PENDING → DEFERRED so the failed year can archive and the tracker shows
+  // the obligation under the year they are now enrolled in.
+  try {
+    await carryForwardRemedialCyclesForStudents({ studentIds: [student.id], newSchoolYear: schoolYear });
+  } catch (err: any) {
+    logger.warn(`[sync/utils] Remedial carry-forward skipped for ${student.lrn}: ${err.message}`);
+  }
+
   return true;
 }
 

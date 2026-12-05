@@ -319,6 +319,42 @@ describe("runPrune", () => {
     expect(await prisma.student.findUnique({ where: { lrn: LRN_STALE } })).toBeNull();
   });
 
+  it("terminal DROPPED enrollment survives prune even when absent from the active feed", async () => {
+    await cleanup();
+    await seedBase();
+
+    const droppedLrn = `LRN-PRUNE-DROPPED-${Date.now() + 3}`;
+    const droppedStudent = await prisma.student.create({
+      data: { lrn: droppedLrn, firstName: "Dropped", lastName: "Terminal", gender: "Female" },
+    });
+    const droppedEnrollment = await prisma.enrollment.create({
+      data: {
+        studentId: droppedStudent.id,
+        sectionId,
+        schoolYear: YEAR,
+        status: "DROPPED",
+        dropOutDate: new Date("2026-12-05T00:00:00.000Z"),
+        dropOutReason: "LACK_OF_INTEREST",
+      },
+    });
+
+    const result = await runPrune({
+      activeYearLabel: YEAR,
+      epFacultyEmployeeIds: new Set([EMP_ACTIVE]),
+      epLearnerLrns: new Set([LRN_ACTIVE]), // dropped LRN deliberately absent
+      epSectionKeys: new Set(["Prune Section:GRADE_7"]),
+      epEnrollmentPairs: new Set([`${LRN_ACTIVE}:Prune Section:GRADE_7`]),
+      dryRun: false,
+      maxDeletionRatio: 1.0,
+    });
+
+    expect(result.aborted).toBe(false);
+    expect(await prisma.student.findUnique({ where: { lrn: droppedLrn } })).toBeTruthy();
+    expect(
+      await prisma.enrollment.findUnique({ where: { id: droppedEnrollment.id } }),
+    ).toBeTruthy();
+  });
+
   it("stale student WITH history → active-year data deleted, student kept", async () => {
     await cleanup();
     await seedBase();

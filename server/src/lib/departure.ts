@@ -48,6 +48,10 @@ function atMidnight(value: Date): Date {
 function reasonLabel(reason: DepartureReason | string | null | undefined): string {
   const value = String(reason ?? "").toUpperCase();
   if (value === "RESIGNED") return "Resigned";
+  if (value === "DECEASED") return "Deceased";
+  if (value === "TRANSFERRED") return "Transferred";
+  if (value === "LEFT") return "Left";
+  if (value === "OTHER") return "Other";
   return "Departed";
 }
 

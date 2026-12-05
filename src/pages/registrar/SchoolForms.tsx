@@ -29,6 +29,9 @@ interface FormStudent {
   lastName: string;
   suffix?: string;
   gender?: string;
+  status?: string;
+  dropOutDate?: string | null;
+  dropOutReason?: string | null;
 }
 
 type ViewMode = "list" | "sf1" | "sf2" | "sf5" | "sf6" | "sf9" | "sf10" | "bulk_sf9" | "bulk_sf10";
@@ -95,6 +98,7 @@ export default function SchoolForms() {
   const [selectedSection, setSelectedSection] = useState<string>("");
   const [students, setStudents] = useState<FormStudent[]>([]);
   const [studentsLoading, setStudentsLoading] = useState(false);
+  const [includeInactive, setIncludeInactive] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -193,7 +197,11 @@ export default function SchoolForms() {
 
       setStudentsLoading(true);
       try {
-        const response = await registrarApi.getStudents({ sectionId: selectedSection, schoolYear });
+        const response = await registrarApi.getStudents({
+          sectionId: selectedSection,
+          schoolYear,
+          includeInactive: includeInactive || undefined,
+        });
         if (cancelled) return;
         const studentsData = response.data.students || response.data;
         setStudents(Array.isArray(studentsData) ? studentsData : []);
@@ -211,7 +219,7 @@ export default function SchoolForms() {
     return () => {
       cancelled = true;
     };
-  }, [selectedSection, schoolYear]);
+  }, [selectedSection, schoolYear, includeInactive]);
 
   const executePrint = useCallback((ref: React.RefObject<HTMLDivElement | null>, styleId: string, orientation: "portrait" | "landscape" = "portrait", extraCss = "") => {
     const formNode = ref.current;
@@ -613,6 +621,7 @@ export default function SchoolForms() {
           setStudents([]);
           setSelectedStudent("");
           setSelectedStudentIds([]);
+          setIncludeInactive(false);
         }}
         selectedGrade={selectedGrade}
         onGradeChange={(v) => {
@@ -621,6 +630,7 @@ export default function SchoolForms() {
           setStudents([]);
           setSelectedStudent("");
           setSelectedStudentIds([]);
+          setIncludeInactive(false);
         }}
         uniqueGradeLevels={uniqueGradeLevels}
         selectedSection={selectedSection}
@@ -629,11 +639,14 @@ export default function SchoolForms() {
           setStudents([]);
           setSelectedStudent("");
           setSelectedStudentIds([]);
+          setIncludeInactive(false);
         }}
         sections={sections}
         filteredSectionsForDropdown={filteredSectionsForDropdown}
         students={students}
         studentsLoading={studentsLoading}
+        includeInactive={includeInactive}
+        onIncludeInactiveChange={setIncludeInactive}
         filteredStudents={filteredStudents}
         selectedStudentIds={selectedStudentIds}
         searchQuery={searchQuery}

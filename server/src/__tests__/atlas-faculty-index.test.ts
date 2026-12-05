@@ -170,6 +170,7 @@ describe('resolveAtlasFacultyIndex', () => {
     expect(result.candidates).toBe(2);
     expect(result.prefetchedActivePayload).toBe(publishedPayload);
     expect(result.errors).toEqual([]);
+    expect(result.staleTeacherIds).toEqual([]);
   });
 
   it('does not call the fallback when the directory is available', async () => {
@@ -201,5 +202,37 @@ describe('resolveAtlasFacultyIndex', () => {
     expect(result.matched).toBe(0);
     expect(result.errors).toHaveLength(1);
     expect(result.errors[0]).toContain('published-schedule fallback failed');
+  });
+
+  it('marks stale directory rows so their classes are preserved', async () => {
+    const result = await resolveAtlasFacultyIndex({
+      atlasFaculty: [
+        { id: 39, externalId: '72', employeeId: null, contactInfo: null, name: 'Active', isStale: false },
+        { id: 40, externalId: '99', employeeId: null, contactInfo: null, name: 'Feed gap', isStale: true },
+        { id: 41, externalId: '404', employeeId: null, contactInfo: null, name: 'Unmatched stale', isStale: true },
+      ],
+      smartTeachers,
+      enrollProTeachers,
+      atlasSchoolYearId: 5,
+    });
+
+    expect(result.source).toBe('directory');
+    expect(result.matched).toBe(2);
+    expect(result.staleTeacherIds).toEqual(['smart-2']);
+  });
+
+  it('does not treat a stale marker as a departure or drop the teacher', async () => {
+    const result = await resolveAtlasFacultyIndex({
+      atlasFaculty: [
+        { id: 39, externalId: '72', employeeId: null, contactInfo: null, name: 'Stale but present', isStale: true },
+      ],
+      smartTeachers,
+      enrollProTeachers,
+      atlasSchoolYearId: 5,
+    });
+
+    expect(result.matched).toBe(1);
+    expect(result.index.byAtlasId.get(39)).toBe('smart-1');
+    expect(result.staleTeacherIds).toEqual(['smart-1']);
   });
 });

@@ -12,6 +12,17 @@ export interface Sf6StatusCounts {
   noGrades: number;
 }
 
+export interface Sf6CountTriple {
+  male: number;
+  female: number;
+  total: number;
+}
+
+export interface Sf6Movement {
+  dropped: Sf6CountTriple;
+  transferred: Sf6CountTriple;
+}
+
 export interface Sf6DescriptorCounts {
   male: number;
   female: number;
@@ -32,6 +43,7 @@ export interface Sf6SectionResult {
   retained: number;
   dropped: number;
   transferred: number;
+  movement: Sf6Movement;
   noGrades: number;
   promotionRate: number;
   male: Sf6StatusCounts;
@@ -46,6 +58,7 @@ export interface Sf6GradeAggregate {
   retained: number;
   dropped: number;
   transferred: number;
+  movement: Sf6Movement;
   noGrades: number;
   male: Sf6StatusCounts;
   female: Sf6StatusCounts;
@@ -59,6 +72,7 @@ export interface Sf6Summary {
   retained: number;
   dropped: number;
   transferred: number;
+  movement: Sf6Movement;
   noGrades: number;
   gradedStudents: number;
   overallPromotionRate: number;
@@ -79,6 +93,14 @@ const GRADE_ORDER = ["GRADE_7", "GRADE_8", "GRADE_9", "GRADE_10"];
 
 function createStatusCounts(): Sf6StatusCounts {
   return { promoted: 0, conditional: 0, retained: 0, noGrades: 0 };
+}
+
+function createCountTriple(): Sf6CountTriple {
+  return { male: 0, female: 0, total: 0 };
+}
+
+function createMovement(): Sf6Movement {
+  return { dropped: createCountTriple(), transferred: createCountTriple() };
 }
 
 function createDescriptors(): Sf6Descriptors {
@@ -104,6 +126,17 @@ function addDescriptors(target: Sf6Descriptors, source: Sf6Descriptors): void {
     target[key].female += source[key].female;
     target[key].total += source[key].total;
   }
+}
+
+function addTriple(target: Sf6CountTriple, source: Sf6CountTriple): void {
+  target.male += source.male;
+  target.female += source.female;
+  target.total += source.total;
+}
+
+function addMovement(target: Sf6Movement, source: Sf6Movement): void {
+  addTriple(target.dropped, source.dropped);
+  addTriple(target.transferred, source.transferred);
 }
 
 function genderBucket(raw: string | null | undefined): "male" | "female" | "unknown" {
@@ -155,16 +188,28 @@ export async function composeSF6(schoolYear: string): Promise<Sf6Data> {
     const maleCounts = createStatusCounts();
     const femaleCounts = createStatusCounts();
     const descriptors = createDescriptors();
+    const movement = createMovement();
     let dropped = 0;
     let transferred = 0;
 
     for (const enrollment of enrollments) {
+      // Gender is needed for movement counts too; resolve it before the
+      // DROPPED/TRANSFERRED early exits below.
+      const profileSnapshot = enrollment.profileSnapshot as { gender?: string } | null;
+      const gender = genderBucket(profileSnapshot?.gender ?? enrollment.student.gender);
+
       if (enrollment.status === "DROPPED") {
         dropped += 1;
+        movement.dropped.total += 1;
+        if (gender === "male") movement.dropped.male += 1;
+        if (gender === "female") movement.dropped.female += 1;
         continue;
       }
       if (enrollment.status === "TRANSFERRED") {
         transferred += 1;
+        movement.transferred.total += 1;
+        if (gender === "male") movement.transferred.male += 1;
+        if (gender === "female") movement.transferred.female += 1;
         continue;
       }
 
@@ -222,8 +267,6 @@ export async function composeSF6(schoolYear: string): Promise<Sf6Data> {
 
       statusCounts[status] += 1;
 
-      const profileSnapshot = enrollment.profileSnapshot as { gender?: string } | null;
-      const gender = genderBucket(profileSnapshot?.gender ?? enrollment.student.gender);
       if (gender === "male") maleCounts[status] += 1;
       if (gender === "female") femaleCounts[status] += 1;
 
@@ -254,6 +297,7 @@ export async function composeSF6(schoolYear: string): Promise<Sf6Data> {
       retained: statusCounts.retained,
       dropped,
       transferred,
+      movement,
       noGrades: statusCounts.noGrades,
       promotionRate,
       male: maleCounts,
@@ -272,6 +316,7 @@ export async function composeSF6(schoolYear: string): Promise<Sf6Data> {
         retained: 0,
         dropped: 0,
         transferred: 0,
+        movement: createMovement(),
         noGrades: 0,
         male: createStatusCounts(),
         female: createStatusCounts(),
@@ -286,6 +331,7 @@ export async function composeSF6(schoolYear: string): Promise<Sf6Data> {
     gradeAggregate.retained += statusCounts.retained;
     gradeAggregate.dropped += dropped;
     gradeAggregate.transferred += transferred;
+    addMovement(gradeAggregate.movement, movement);
     gradeAggregate.noGrades += statusCounts.noGrades;
     addStatusCounts(gradeAggregate.male, maleCounts);
     addStatusCounts(gradeAggregate.female, femaleCounts);
@@ -301,6 +347,7 @@ export async function composeSF6(schoolYear: string): Promise<Sf6Data> {
   const summaryMale = createStatusCounts();
   const summaryFemale = createStatusCounts();
   const summaryDescriptors = createDescriptors();
+  const summaryMovement = createMovement();
   let totalStudents = 0;
   let dropped = 0;
   let transferred = 0;
@@ -316,6 +363,7 @@ export async function composeSF6(schoolYear: string): Promise<Sf6Data> {
     addStatusCounts(summaryMale, section.male);
     addStatusCounts(summaryFemale, section.female);
     addDescriptors(summaryDescriptors, section.descriptors);
+    addMovement(summaryMovement, section.movement);
   }
 
   const summary: Sf6Summary = {
@@ -325,6 +373,7 @@ export async function composeSF6(schoolYear: string): Promise<Sf6Data> {
     retained: summaryStatus.retained,
     dropped,
     transferred,
+    movement: summaryMovement,
     noGrades: summaryStatus.noGrades,
     gradedStudents: summaryStatus.promoted + summaryStatus.conditional + summaryStatus.retained,
     overallPromotionRate: totalStudents > 0

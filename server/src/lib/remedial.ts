@@ -19,6 +19,27 @@ import { resolveSubjectName } from "./atlasUtils";
 
 export const REMEDIAL_PASSING_GRADE = PASSING_GRADE;
 
+/**
+ * Remedial cycle statuses.
+ *
+ * PENDING  — created by EOSY on the failed-year enrollment. The learner is not
+ *            enrolled in a later school year yet, so the obligation still
+ *            blocks rollover of the failed year.
+ * DEFERRED — the learner re-enrolled in a later school year. The cycle is
+ *            carried forward: visible on the Remedial Tracker under the year
+ *            they are enrolled in, and no longer blocks rollover of the failed
+ *            year (the obligation moved with the learner).
+ * COMPLETED — RCM + conducted dates entered; outcome recorded.
+ */
+export const REMEDIAL_STATUS = {
+  PENDING: "PENDING",
+  DEFERRED: "DEFERRED",
+  COMPLETED: "COMPLETED",
+} as const;
+
+/** Statuses that still represent an open, actionable remedial obligation. */
+export const OPEN_REMEDIAL_STATUSES = [REMEDIAL_STATUS.PENDING, REMEDIAL_STATUS.DEFERRED] as const;
+
 export interface RemedialRowInput {
   remedialMark: number;
   conductedFrom?: string;
@@ -53,25 +74,63 @@ export function determineOutcome(recomputedGrade: number): string {
 export async function completeRemedial(
   enrollmentId: string,
   actor: { id: string; name: string; role: string },
-  opts?: { retentionOverride?: boolean; conductedFrom?: string; conductedTo?: string }
+  opts?: { retentionOverride?: boolean; conductedFrom?: string; conductedTo?: string; cycleSchoolYear?: string }
 ): Promise<RemedialCompleteResult> {
-  const enrollment = await prisma.enrollment.findUnique({
+  const requested = await prisma.enrollment.findUnique({
     where: { id: enrollmentId },
-    include: {
-      student: true,
-      section: true,
-      remedialClasses: { where: { status: "PENDING" } },
-    },
+    include: { student: true, section: true },
   });
 
-  if (!enrollment) throw new Error("ENROLLMENT_NOT_FOUND");
-  if (enrollment.promotionStatus !== "CONDITIONALLY_PROMOTED") {
-    throw new Error("ENROLLMENT_NOT_CONDITIONALLY_PROMOTED");
+  if (!requested) throw new Error("ENROLLMENT_NOT_FOUND");
+
+  /**
+   * Resolve the cycle owner. The tracker passes the *current-year* enrollment so
+   * carried cycles stay visible under the year the learner is enrolled in, but
+   * the rows always live on the enrollment of the year the subject was failed
+   * (SF10 reads them from there). Accept either id.
+   */
+  const loadOwner = (id: string) =>
+    prisma.enrollment.findUnique({
+      where: { id },
+      include: {
+        student: true,
+        section: true,
+        remedialClasses: { where: { status: { in: [...OPEN_REMEDIAL_STATUSES] } } },
+      },
+    });
+
+  let owner = await loadOwner(enrollmentId);
+
+  if (!owner || owner.remedialClasses.length === 0) {
+    const openRows = await prisma.remedialClass.findMany({
+      where: {
+        enrollment: { studentId: requested.studentId },
+        status: { in: [...OPEN_REMEDIAL_STATUSES] },
+        ...(opts?.cycleSchoolYear ? { schoolYear: opts.cycleSchoolYear } : {}),
+      },
+      select: { enrollmentId: true, schoolYear: true },
+    });
+
+    const cycleYears = [...new Set(openRows.map((r) => r.schoolYear))];
+    if (cycleYears.length === 0) throw new Error("NO_PENDING_REMEDIAL_RECORDS");
+    if (cycleYears.length > 1) throw new Error("AMBIGUOUS_REMEDIAL_CYCLE");
+
+    owner = await loadOwner(openRows[0].enrollmentId);
   }
-  if (enrollment.remedialClasses.length === 0) {
+
+  if (!owner || owner.remedialClasses.length === 0) {
     throw new Error("NO_PENDING_REMEDIAL_RECORDS");
   }
 
+  // A carried (DEFERRED) cycle may sit on an enrollment that a later EOSY pass
+  // already moved off CONDITIONALLY_PROMOTED. Only the untouched PENDING cycle
+  // still requires the CP flag.
+  const hasDeferredRow = owner.remedialClasses.some((rc) => rc.status === REMEDIAL_STATUS.DEFERRED);
+  if (!hasDeferredRow && owner.promotionStatus !== "CONDITIONALLY_PROMOTED") {
+    throw new Error("ENROLLMENT_NOT_CONDITIONALLY_PROMOTED");
+  }
+
+  const enrollment = owner;
   const subjectOutcomes: SubjectOutcome[] = [];
   let allPassed = true;
 
@@ -122,7 +181,7 @@ export async function completeRemedial(
           remedialMark: so.rcm,
           recomputedGrade: so.recomputedGrade,
           outcome: so.outcome,
-          status: "COMPLETED",
+          status: REMEDIAL_STATUS.COMPLETED,
           // Stamp conducted dates at completion so SF10 never ends up blank
           ...(opts?.conductedFrom ? { conductedFrom: new Date(`${opts.conductedFrom}T00:00:00.000Z`) } : {}),
           ...(opts?.conductedTo ? { conductedTo: new Date(`${opts.conductedTo}T00:00:00.000Z`) } : {}),
@@ -131,7 +190,7 @@ export async function completeRemedial(
     }
 
     await tx.enrollment.update({
-      where: { id: enrollmentId },
+      where: { id: enrollment.id },
       data: {
         promotionStatus: newStatus,
         promotedToGradeLevel: newGradeLevel,
@@ -144,16 +203,16 @@ export async function completeRemedial(
     actor,
     `Remedial Complete: ${enrollment.student.lastName}, ${enrollment.student.firstName}`,
     "RemedialClass",
-    `Completed remedial for enrollment ${enrollmentId}: ${previousStatus} -> ${newStatus}. ` +
+    `Completed remedial for enrollment ${enrollment.id} (cycle SY ${enrollment.schoolYear}): ${previousStatus} -> ${newStatus}. ` +
     `${subjectOutcomes.length} subject(s): ${subjectOutcomes.map(o => `${o.subjectName} RFG=${o.recomputedGrade} (${o.outcome})`).join(", ")}`,
     undefined,
     AuditSeverity.WARNING,
-    enrollmentId,
-    { subjectOutcomes, previousStatus, newStatus, newGradeLevel }
+    enrollment.id,
+    { subjectOutcomes, previousStatus, newStatus, newGradeLevel, cycleSchoolYear: enrollment.schoolYear, requestedEnrollmentId: enrollmentId }
   );
 
   return {
-    enrollmentId,
+    enrollmentId: enrollment.id,
     previousStatus,
     newStatus,
     newGradeLevel,
@@ -228,7 +287,15 @@ export interface BackSubjectsSyncResult {
   remedialCreated: number;
   remedialSkipped: number;
   skippedResolved: number;
+  /** Learners whose cycle was already resolved in SMART (never resurrected). */
+  resolvedInSmart: number;
+  /** Open cycles that were carried forward because the learner is enrolled here. */
+  carried: number;
+  /** Learners EnrollPro reports that SMART cannot host a cycle for. */
+  needsAttention: Array<{ lrn: string; reason: string }>;
   studentsNotFound: string[];
+  /** Set when EnrollPro could not be reached — the route maps this to 503. */
+  error?: string;
 }
 
 /** Compute previous school year label from current (e.g. "2028-2029" → "2027-2028") */
@@ -242,8 +309,10 @@ export async function syncBackSubjectsFromEnrollPro(
   schoolYear: string,
   actor: { id: string; name: string; role: string },
 ): Promise<BackSubjectsSyncResult> {
-  // 1. Fetch conditionally promoted students from EnrollPro
-  const epResult = await getEnrollProRemedialPending({ page: 1, limit: 1000 });
+  // 1. Fetch conditionally promoted students from EnrollPro.
+  //    The client throws when EnrollPro is unreachable — rethrow so the route
+  //    can answer 503 instead of reporting a fake "0 learners".
+  const epResult = await getEnrollProRemedialPending({ page: 1, limit: 1000, throwOnError: true });
   const epItems: any[] = epResult?.items ?? [];
   logger.info(`[RemedialSync] Fetched ${epItems.length} conditionally promoted learners from EnrollPro for SY ${schoolYear}`);
 
@@ -254,6 +323,9 @@ export async function syncBackSubjectsFromEnrollPro(
     remedialCreated: 0,
     remedialSkipped: 0,
     skippedResolved: 0,
+    resolvedInSmart: 0,
+    carried: 0,
+    needsAttention: [],
     studentsNotFound: [],
   };
 
@@ -289,44 +361,46 @@ export async function syncBackSubjectsFromEnrollPro(
       continue;
     }
 
-    // Find current year enrollment (the one to tag as CONDITIONALLY_PROMOTED + add remedial)
+    // The learner must be enrolled in the target year — that is the gate that
+    // makes them visible on the Remedial Tracker.
     const currentEnrollment = await prisma.enrollment.findFirst({
       where: { studentId, schoolYear },
       select: { id: true, promotionStatus: true, section: { select: { gradeLevel: true } } },
     });
 
     if (!currentEnrollment) {
+      // Rule R1: not enrolled → not shown, but the registrar must still see it.
       result.studentsNotFound.push(`${item.lrn} (no enrollment for ${schoolYear})`);
       continue;
     }
 
     result.matched++;
 
-    // Resolve previous-SY enrollment grade level for remedial row stamping
+    // Rows are owned by the failed-year enrollment so SF10 keeps them.
     const prevEnrollment = await prisma.enrollment.findFirst({
       where: { studentId, schoolYear: prevSY },
-      select: { section: { select: { gradeLevel: true } } },
+      select: { id: true, promotionStatus: true, section: { select: { gradeLevel: true } } },
     });
-    const remedialGradeLevel = prevEnrollment?.section?.gradeLevel
-      ?? ((currentEnrollment.section.gradeLevel as any) === "GRADE_9" ? "GRADE_8" as GradeLevel
-        : (currentEnrollment.section.gradeLevel as any) === "GRADE_10" ? "GRADE_9" as GradeLevel
-        : (currentEnrollment.section.gradeLevel as any) === "GRADE_8" ? "GRADE_7" as GradeLevel
-        : currentEnrollment.section.gradeLevel);
 
-    // Update promotion status — skip already resolved or retained students
-    if (
-      currentEnrollment.promotionStatus === "PROMOTED"
-      || currentEnrollment.promotionStatus === "JHS_COMPLETER"
-      || currentEnrollment.promotionStatus === "RETAINED"
-    ) {
-      result.skippedResolved++;
+    if (!prevEnrollment) {
+      result.needsAttention.push({
+        lrn: item.lrn,
+        reason: `No ${prevSY} enrollment in SMART — cannot stamp a remedial cycle`,
+      });
       continue;
     }
 
-    const existingCompleted = await prisma.remedialClass.findFirst({
-      where: { enrollmentId: currentEnrollment.id, status: "COMPLETED" },
+    // Never resurrect a cycle SMART already resolved for the failed year.
+    const resolvedCycle = await prisma.remedialClass.findFirst({
+      where: {
+        enrollment: { studentId },
+        schoolYear: prevSY,
+        status: REMEDIAL_STATUS.COMPLETED,
+      },
+      select: { id: true },
     });
-    if (existingCompleted) {
+    if (resolvedCycle) {
+      result.resolvedInSmart++;
       result.skippedResolved++;
       continue;
     }
@@ -397,66 +471,80 @@ export async function syncBackSubjectsFromEnrollPro(
     // 3+ failing subjects = RETAINED, not conditionally promoted
     if (failingSubjects.length >= 3) {
       await prisma.enrollment.update({
-        where: { id: currentEnrollment.id },
+        where: { id: prevEnrollment.id },
         data: { promotionStatus: "RETAINED" },
       });
+      // Only untouched rows are removed; anything with remedial data is kept.
+      await prisma.remedialClass.deleteMany({
+        where: {
+          enrollmentId: prevEnrollment.id,
+          status: REMEDIAL_STATUS.PENDING,
+          remedialMark: null,
+          conductedFrom: null,
+          conductedTo: null,
+        },
+      });
       result.enrollmentsUpdated++;
-      await prisma.remedialClass.deleteMany({ where: { enrollmentId: currentEnrollment.id } });
       continue;
     }
 
-    // Only tag CP for 1-2 failing subjects
-    if (failingSubjects.length >= 1 && failingSubjects.length <= 2) {
-      if (currentEnrollment.promotionStatus !== "CONDITIONALLY_PROMOTED") {
-        await prisma.enrollment.update({
-          where: { id: currentEnrollment.id },
-          data: { promotionStatus: "CONDITIONALLY_PROMOTED" },
-        });
-        result.enrollmentsUpdated++;
-      }
+    const remedialGradeLevel = prevEnrollment.section?.gradeLevel ?? currentEnrollment.section.gradeLevel;
+
+    // Historical decision on the failed-year enrollment (drives SF5/SF9).
+    if (prevEnrollment.promotionStatus !== "CONDITIONALLY_PROMOTED") {
+      await prisma.enrollment.update({
+        where: { id: prevEnrollment.id },
+        data: { promotionStatus: "CONDITIONALLY_PROMOTED", promotedToGradeLevel: currentEnrollment.section.gradeLevel },
+      });
+      result.enrollmentsUpdated++;
     }
 
-    // 6. Upsert RemedialClass rows for each failing subject
+    // 6. Upsert RemedialClass rows for each failing subject, on the failed-year
+    //    enrollment, carried (DEFERRED) because the learner is enrolled here.
     for (const subj of failingSubjects) {
       try {
         const existingRow = await prisma.remedialClass.findUnique({
           where: {
             enrollmentId_subjectCode: {
-              enrollmentId: currentEnrollment.id,
+              enrollmentId: prevEnrollment.id,
               subjectCode: subj.subjectCode,
             },
           },
         });
 
-        if (existingRow && existingRow.status === "COMPLETED") {
+        if (existingRow && existingRow.status === REMEDIAL_STATUS.COMPLETED) {
           result.remedialSkipped++;
           continue;
         }
 
         if (existingRow) {
+          // Never downgrade a cycle the registrar already started working on.
           await prisma.remedialClass.update({
             where: { id: existingRow.id },
             data: {
               subjectName: computeRemedialSubjectName(subj.subjectCode, subj.subjectName, remedialGradeLevel),
               originalGrade: subj.finalRating!,
+              ...(existingRow.status === REMEDIAL_STATUS.PENDING ? { status: REMEDIAL_STATUS.DEFERRED } : {}),
             },
           });
         } else {
           await prisma.remedialClass.create({
             data: {
-              enrollmentId: currentEnrollment.id,
-              schoolYear,
+              enrollmentId: prevEnrollment.id,
+              schoolYear: prevSY,
               gradeLevel: remedialGradeLevel,
               subjectCode: subj.subjectCode,
               subjectName: computeRemedialSubjectName(subj.subjectCode, subj.subjectName, remedialGradeLevel),
               originalGrade: subj.finalRating!,
-              status: "PENDING",
+              status: REMEDIAL_STATUS.DEFERRED,
             },
           });
+          result.remedialCreated++;
         }
-        result.remedialCreated++;
-      } catch {
+        result.carried++;
+      } catch (err: any) {
         result.remedialSkipped++;
+        result.needsAttention.push({ lrn: item.lrn, reason: `Row upsert failed: ${err.message}` });
       }
     }
   }
@@ -466,7 +554,8 @@ export async function syncBackSubjectsFromEnrollPro(
     actor,
     "Remedial Sync: EnrollPro back-subjects",
     "RemedialClass",
-    `Synced ${result.fetched} learners, ${result.enrollmentsUpdated} enrollments updated, ${result.remedialCreated} remedial records created. SY: ${schoolYear}`,
+    `Synced ${result.fetched} learners, ${result.enrollmentsUpdated} enrollments updated, ${result.remedialCreated} remedial records created, ` +
+    `${result.carried} carried, ${result.resolvedInSmart} already resolved in SMART. SY: ${schoolYear}`,
     undefined,
     AuditSeverity.WARNING,
     undefined,
@@ -475,8 +564,161 @@ export async function syncBackSubjectsFromEnrollPro(
 
   logger.info(
     `[RemedialSync] Complete: fetched=${result.fetched}, matched=${result.matched}, ` +
-    `enrollmentsUpdated=${result.enrollmentsUpdated}, remedialCreated=${result.remedialCreated}`
+    `enrollmentsUpdated=${result.enrollmentsUpdated}, remedialCreated=${result.remedialCreated}, ` +
+    `carried=${result.carried}, resolvedInSmart=${result.resolvedInSmart}`
   );
+
+  return result;
+}
+
+// ---------------------------------------------------------------------------
+// Carry-forward: when a learner re-enrolls in a later school year, the open
+// cycle from the failed year moves with them. PENDING → DEFERRED so the failed
+// year can be archived, and the cycle becomes visible on the tracker under the
+// year the learner is now enrolled in.
+// ---------------------------------------------------------------------------
+
+export interface CarryForwardResult {
+  studentId: string;
+  fromSchoolYears: string[];
+  rowsCarried: number;
+}
+
+/**
+ * Bulk variant used by the enrollment syncs. One UPDATE for the whole batch,
+ * idempotent (only untouched PENDING rows are touched).
+ */
+export async function carryForwardRemedialCyclesForStudents(opts: {
+  studentIds: string[];
+  newSchoolYear: string;
+}): Promise<number> {
+  if (opts.studentIds.length === 0) return 0;
+
+  const { count } = await prisma.remedialClass.updateMany({
+    where: {
+      enrollment: {
+        studentId: { in: opts.studentIds },
+        // Only carry when the learner is actually enrolled in the new year.
+        student: { enrollments: { some: { schoolYear: opts.newSchoolYear, status: "ENROLLED" } } },
+      },
+      status: REMEDIAL_STATUS.PENDING,
+      schoolYear: { lt: opts.newSchoolYear },
+      remedialMark: null,
+      conductedFrom: null,
+      conductedTo: null,
+    },
+    data: { status: REMEDIAL_STATUS.DEFERRED },
+  });
+
+  if (count > 0) {
+    logger.info(
+      `[RemedialCarry] Carried ${count} row(s) to DEFERRED for ${opts.studentIds.length} learner(s) enrolling in SY ${opts.newSchoolYear}`,
+    );
+  }
+
+  return count;
+}
+
+export async function carryForwardRemedialCycles(opts: {
+  studentId: string;
+  newSchoolYear: string;
+}): Promise<CarryForwardResult> {
+  const openRows = await prisma.remedialClass.findMany({
+    where: {
+      enrollment: { studentId: opts.studentId },
+      status: REMEDIAL_STATUS.PENDING,
+      schoolYear: { lt: opts.newSchoolYear },
+      // Never touch a row the registrar already started.
+      remedialMark: null,
+      conductedFrom: null,
+      conductedTo: null,
+    },
+    select: { id: true, schoolYear: true },
+  });
+
+  if (openRows.length === 0) {
+    return { studentId: opts.studentId, fromSchoolYears: [], rowsCarried: 0 };
+  }
+
+  await prisma.remedialClass.updateMany({
+    where: { id: { in: openRows.map((r) => r.id) } },
+    data: { status: REMEDIAL_STATUS.DEFERRED },
+  });
+
+  return {
+    studentId: opts.studentId,
+    fromSchoolYears: [...new Set(openRows.map((r) => r.schoolYear))],
+    rowsCarried: openRows.length,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Explicit deferral (escape hatch for learners who will never re-enroll).
+// Keeps the rollover guard honest: the registrar consciously releases the year.
+// ---------------------------------------------------------------------------
+
+export interface DeferRemedialResult {
+  schoolYear: string;
+  studentsDeferred: number;
+  rowsDeferred: number;
+  deferred: Array<{ lrn: string; name: string; subjects: string[] }>;
+}
+
+export async function deferRemedialCycles(opts: {
+  schoolYear: string;
+  actor: { id: string; name: string; role: string };
+  studentIds?: string[];
+}): Promise<DeferRemedialResult> {
+  const enrollments = await prisma.enrollment.findMany({
+    where: {
+      schoolYear: opts.schoolYear,
+      ...(opts.studentIds ? { studentId: { in: opts.studentIds } } : {}),
+      remedialClasses: { some: { status: REMEDIAL_STATUS.PENDING } },
+    },
+    include: {
+      student: { select: { lrn: true, firstName: true, lastName: true } },
+      remedialClasses: {
+        where: { status: REMEDIAL_STATUS.PENDING },
+        select: { id: true, subjectName: true },
+      },
+    },
+  });
+
+  const result: DeferRemedialResult = {
+    schoolYear: opts.schoolYear,
+    studentsDeferred: 0,
+    rowsDeferred: 0,
+    deferred: [],
+  };
+
+  for (const enrollment of enrollments) {
+    await prisma.remedialClass.updateMany({
+      where: { id: { in: enrollment.remedialClasses.map((rc) => rc.id) } },
+      data: { status: REMEDIAL_STATUS.DEFERRED },
+    });
+    result.studentsDeferred++;
+    result.rowsDeferred += enrollment.remedialClasses.length;
+    result.deferred.push({
+      lrn: enrollment.student.lrn,
+      name: `${enrollment.student.lastName}, ${enrollment.student.firstName}`,
+      subjects: enrollment.remedialClasses.map((rc) => rc.subjectName),
+    });
+  }
+
+  if (result.studentsDeferred > 0) {
+    await createAuditLog(
+      AuditAction.UPDATE,
+      opts.actor,
+      "Remedial: cycles deferred",
+      "RemedialClass",
+      `Deferred ${result.rowsDeferred} remedial row(s) for ${result.studentsDeferred} learner(s) in SY ${opts.schoolYear}. ` +
+      `Rollover is no longer blocked by these cycles; they remain open on the learner's next enrollment.`,
+      undefined,
+      AuditSeverity.WARNING,
+      undefined,
+      result,
+    );
+  }
 
   return result;
 }
@@ -710,6 +952,9 @@ export interface RolloverBlockResult {
   blocked: boolean;
   count: number;
   students: RolloverBlockStudent[];
+  /** Cycles carried to a later school year — reported, never blocking. */
+  deferredCount: number;
+  deferredStudents: RolloverBlockStudent[];
 }
 
 export async function getRemedialRolloverBlock(schoolYear?: string): Promise<RolloverBlockResult> {
@@ -719,29 +964,41 @@ export async function getRemedialRolloverBlock(schoolYear?: string): Promise<Rol
     effectiveSY = await getActiveSchoolYearLabel();
   }
 
-  const enrollments = await prisma.enrollment.findMany({
-    where: {
-      schoolYear: effectiveSY,
-      promotionStatus: "CONDITIONALLY_PROMOTED",
-      remedialClasses: { some: { status: "PENDING" } },
-    },
-    include: {
-      student: { select: { lrn: true, firstName: true, lastName: true, middleName: true } },
-      section: { select: { gradeLevel: true, name: true } },
-      remedialClasses: { where: { status: "PENDING" }, select: { subjectName: true }, orderBy: { subjectName: "asc" } },
-    },
-    orderBy: { student: { lastName: "asc" } },
-  });
+  const load = async (status: "PENDING" | "DEFERRED"): Promise<RolloverBlockStudent[]> => {
+    const enrollments = await prisma.enrollment.findMany({
+      where: {
+        schoolYear: effectiveSY,
+        remedialClasses: { some: { status } },
+      },
+      include: {
+        student: { select: { lrn: true, firstName: true, lastName: true, middleName: true } },
+        section: { select: { gradeLevel: true, name: true } },
+        remedialClasses: { where: { status }, select: { subjectName: true }, orderBy: { subjectName: "asc" } },
+      },
+      orderBy: { student: { lastName: "asc" } },
+    });
 
-  const students: RolloverBlockStudent[] = enrollments.map((e) => ({
-    lrn: e.student.lrn,
-    name: `${e.student.lastName}, ${e.student.firstName}${e.student.middleName ? ` ${e.student.middleName}` : ""}`,
-    grade: e.section.gradeLevel,
-    section: e.section.name,
-    pendingSubjects: e.remedialClasses.map((rc) => rc.subjectName),
-  }));
+    return enrollments.map((e) => ({
+      lrn: e.student.lrn,
+      name: `${e.student.lastName}, ${e.student.firstName}${e.student.middleName ? ` ${e.student.middleName}` : ""}`,
+      grade: e.section.gradeLevel,
+      section: e.section.name,
+      pendingSubjects: e.remedialClasses.map((rc) => rc.subjectName),
+    }));
+  };
 
-  return { blocked: students.length > 0, count: students.length, students };
+  const [students, deferredStudents] = await Promise.all([
+    load(REMEDIAL_STATUS.PENDING),
+    load(REMEDIAL_STATUS.DEFERRED),
+  ]);
+
+  return {
+    blocked: students.length > 0,
+    count: students.length,
+    students,
+    deferredCount: deferredStudents.length,
+    deferredStudents,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -762,6 +1019,8 @@ export interface ReconcileRemedialResult {
   schoolYear: string;
   enrollmentsScanned: number;
   rowsDeleted: number;
+  /** Carry-forward rows retained because the learner re-enrolled later. */
+  deferredRetained: number;
   needsAttention: Array<{ enrollmentId: string; lrn: string; reason: string }>;
 }
 
@@ -774,13 +1033,26 @@ export async function reconcileRemedialRows(opts?: {
   const enrollments = await prisma.enrollment.findMany({
     where: {
       ...(schoolYear ? { schoolYear } : {}),
-      remedialClasses: { some: { status: "PENDING" } },
+      remedialClasses: { some: { status: { in: [...OPEN_REMEDIAL_STATUSES] } } },
     },
     include: {
-      student: { select: { lrn: true } },
+      student: {
+        select: {
+          lrn: true,
+          // A learner who re-enrolled later owns a live carried cycle.
+          enrollments: { select: { schoolYear: true }, orderBy: { schoolYear: "desc" }, take: 1 },
+        },
+      },
       remedialClasses: {
-        where: { status: "PENDING" },
-        select: { id: true, subjectName: true, remedialMark: true, conductedFrom: true, conductedTo: true },
+        where: { status: { in: [...OPEN_REMEDIAL_STATUSES] } },
+        select: {
+          id: true,
+          subjectName: true,
+          status: true,
+          remedialMark: true,
+          conductedFrom: true,
+          conductedTo: true,
+        },
       },
     },
     orderBy: [{ schoolYear: "asc" }, { student: { lastName: "asc" } }],
@@ -790,17 +1062,37 @@ export async function reconcileRemedialRows(opts?: {
     schoolYear: schoolYear ?? "ALL",
     enrollmentsScanned: enrollments.length,
     rowsDeleted: 0,
+    deferredRetained: 0,
     needsAttention: [],
   };
 
   for (const enrollment of enrollments) {
+    const latestYear = enrollment.student.enrollments[0]?.schoolYear ?? enrollment.schoolYear;
+    const hasLaterEnrollment = latestYear > enrollment.schoolYear;
+
+    const deferred = enrollment.remedialClasses.filter((rc) => rc.status === REMEDIAL_STATUS.DEFERRED);
+    if (deferred.length > 0) {
+      if (hasLaterEnrollment) {
+        // Live carried cycle — the tracker owns it. Never touch it here.
+        result.deferredRetained += deferred.length;
+        continue;
+      }
+      result.needsAttention.push({
+        enrollmentId: enrollment.id,
+        lrn: enrollment.student.lrn,
+        reason: `${deferred.length} carried (DEFERRED) row(s) with no later enrollment — registrar must complete or release: ${deferred.map((rc) => rc.subjectName).join(", ")}`,
+      });
+      continue;
+    }
+
     const isActionable = !enrollment.isArchived && enrollment.promotionStatus === "CONDITIONALLY_PROMOTED";
     if (isActionable) continue;
 
-    const untouched = enrollment.remedialClasses.filter(
+    const pending = enrollment.remedialClasses.filter((rc) => rc.status === REMEDIAL_STATUS.PENDING);
+    const untouched = pending.filter(
       (rc) => rc.remedialMark === null && rc.conductedFrom === null && rc.conductedTo === null,
     );
-    const conducted = enrollment.remedialClasses.filter(
+    const conducted = pending.filter(
       (rc) => rc.remedialMark !== null || rc.conductedFrom !== null || rc.conductedTo !== null,
     );
 
@@ -828,7 +1120,8 @@ export async function reconcileRemedialRows(opts?: {
       opts?.actor ?? { id: "system", name: "Remedial Reconcile", role: "SYSTEM" },
       "Remedial Reconcile",
       "RemedialClass",
-      `Reconciled remedial rows for ${scopeLabel}: ${result.rowsDeleted} orphaned PENDING row(s) removed, ${result.needsAttention.length} enrollment(s) with conducted data need registrar attention.`,
+      `Reconciled remedial rows for ${scopeLabel}: ${result.rowsDeleted} orphaned PENDING row(s) removed, ` +
+      `${result.deferredRetained} carried row(s) retained, ${result.needsAttention.length} enrollment(s) need registrar attention.`,
       undefined,
       AuditSeverity.WARNING,
       undefined,

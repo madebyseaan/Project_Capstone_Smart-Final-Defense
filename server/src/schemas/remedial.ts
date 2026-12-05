@@ -37,6 +37,7 @@ export const remedialCompleteSchema = z.object({
     retentionOverride: z.boolean().optional(),
     conductedFrom: dateString.optional(),
     conductedTo: dateString.optional(),
+    cycleSchoolYear: z.string().optional(),
   }).refine(
     (d) => {
       if (d.conductedFrom && d.conductedTo) {
@@ -71,6 +72,13 @@ export const remedialPendingQuerySchema = z.object({
 export const remedialSyncSchema = z.object({
   body: z.object({
     schoolYear: z.string().optional(),
+  }),
+});
+
+export const remedialDeferSchema = z.object({
+  body: z.object({
+    schoolYear: z.string().optional(),
+    studentIds: z.array(z.string().min(1)).optional(),
   }),
 });
 

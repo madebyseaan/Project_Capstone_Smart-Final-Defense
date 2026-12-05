@@ -301,32 +301,90 @@ export function invalidateEnrollProToken(token?: string): void {
 // Teachers
 // ---------------------------------------------------------------------------
 
+export interface GetEnrollProTeachersOptions {
+  /** Include separated/inactive personnel and their service status (EnrollPro 2026-12-05). */
+  includeInactive?: boolean;
+}
+
+function mapFacultyToTeacher(f: IntegrationV1Faculty): EnrollProTeacher {
+  const employeeId = String(f.employeeId ?? '').trim();
+  return {
+    id: f.teacherId,
+    employeeId,
+    firstName: f.firstName ?? '',
+    lastName: f.lastName ?? '',
+    middleName: f.middleName,
+    email: f.email || '',
+    contactNumber: f.contactNumber,
+    specialization: f.specialization,
+    isActive: f.isActive !== false,
+    subjects: [],
+    serviceStatus: f.serviceStatus ?? null,
+    serviceReason: f.serviceReason ?? null,
+    serviceEffectiveDate: f.serviceEffectiveDate ?? null,
+    serviceStatusSource: f.serviceStatusSource ?? null,
+    serviceUntilDate: f.serviceUntilDate ?? null,
+    portalActive: f.portalActive,
+  };
+}
+
 /**
  * Returns all teachers from EnrollPro.
- * Attempts internal route with admin token, falling back to Partner Integration v1.
+ * Attempts the internal route with an admin token, falling back to Partner
+ * Integration v1. When `includeInactive` is true, the v1 faculty feed is merged
+ * in so `serviceStatus` / `serviceReason` are present for every row.
  */
-export async function getEnrollProTeachers(): Promise<EnrollProTeacher[]> {
+export async function getEnrollProTeachers(
+  options: GetEnrollProTeachersOptions = {},
+): Promise<EnrollProTeacher[]> {
+  const includeInactive = options.includeInactive === true;
+
+  let faculty: IntegrationV1Faculty[] | null = null;
+  if (includeInactive) {
+    try {
+      faculty = await getAllIntegrationV1Faculty(undefined, true);
+    } catch (err: any) {
+      logger.warn(`[EnrollProClient] Inactive faculty fetch failed: ${err.message}`);
+    }
+  }
+
   try {
     const token = await getAdminToken();
     const result = await fetchJSON(`${await getEnrollProBase()}/teachers`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-    return (result?.teachers ?? []) as EnrollProTeacher[];
+    const teachers = ((result?.teachers ?? []) as EnrollProTeacher[]).map((t) => ({ ...t }));
+
+    if (faculty && faculty.length > 0) {
+      const byEmployeeId = new Map(
+        teachers
+          .filter((t) => t.employeeId)
+          .map((t) => [String(t.employeeId).trim(), t]),
+      );
+      for (const row of faculty) {
+        const employeeId = String(row.employeeId ?? '').trim();
+        if (!employeeId) continue;
+        const existing = byEmployeeId.get(employeeId);
+        if (existing) {
+          existing.serviceStatus = row.serviceStatus ?? existing.serviceStatus ?? null;
+          existing.serviceReason = row.serviceReason ?? existing.serviceReason ?? null;
+          existing.serviceEffectiveDate = row.serviceEffectiveDate ?? existing.serviceEffectiveDate ?? null;
+          existing.serviceStatusSource = row.serviceStatusSource ?? existing.serviceStatusSource ?? null;
+          existing.serviceUntilDate = row.serviceUntilDate ?? existing.serviceUntilDate ?? null;
+          existing.portalActive = row.portalActive ?? existing.portalActive;
+          // The faculty feed is the service-status authority.
+          existing.isActive = row.isActive !== false;
+        } else {
+          teachers.push(mapFacultyToTeacher(row));
+        }
+      }
+    }
+
+    return teachers;
   } catch {
-    // Fallback to Partner Integration v1 faculty feed
-    const v1Faculty = await getAllIntegrationV1Faculty();
-    return v1Faculty.map((f) => ({
-      id: f.teacherId,
-      employeeId: f.employeeId,
-      firstName: f.firstName,
-      lastName: f.lastName,
-      middleName: f.middleName,
-      email: f.email,
-      contactNumber: f.contactNumber,
-      specialization: f.specialization,
-      isActive: f.isActive,
-      subjects: [],
-    }));
+    // Fallback to Partner Integration v1 faculty feed.
+    const fallback = faculty ?? await getAllIntegrationV1Faculty(undefined, includeInactive);
+    return fallback.map(mapFacultyToTeacher);
   }
 }
 
@@ -975,9 +1033,11 @@ export async function getIntegrationV1FacultyPage(
   schoolYearId?: number,
   page = 1,
   limit = 50,
+  includeInactive = false,
 ): Promise<{ data: IntegrationV1Faculty[]; meta: any }> {
   const query = new URLSearchParams({ page: String(page), limit: String(limit) });
   if (schoolYearId) query.set('schoolYearId', String(schoolYearId));
+  if (includeInactive) query.set('includeInactive', 'true');
   const url = `${await getEnrollProBase()}/integration/v1/faculty?${query.toString()}`;
   const result = await fetchJSON(url, { headers: await getIntegrationHeaders() });
   return {
@@ -997,13 +1057,16 @@ export async function getIntegrationV1Faculty(schoolYearId?: number): Promise<In
 /**
  * Fetches ALL faculty members across all pages from Integration v1.
  */
-export async function getAllIntegrationV1Faculty(schoolYearId?: number): Promise<IntegrationV1Faculty[]> {
+export async function getAllIntegrationV1Faculty(
+  schoolYearId?: number,
+  includeInactive = false,
+): Promise<IntegrationV1Faculty[]> {
   const all: IntegrationV1Faculty[] = [];
   let page = 1;
   const limit = 200;
 
   while (true) {
-    const { data, meta } = await getIntegrationV1FacultyPage(schoolYearId, page, limit);
+    const { data, meta } = await getIntegrationV1FacultyPage(schoolYearId, page, limit, includeInactive);
     all.push(...data);
     if (page >= meta.totalPages || data.length === 0) break;
     page++;
@@ -1018,8 +1081,9 @@ export async function getAllIntegrationV1Faculty(schoolYearId?: number): Promise
 export async function findIntegrationV1FacultyByEmployeeId(
   employeeId: string,
   schoolYearId?: number,
+  includeInactive = false,
 ): Promise<IntegrationV1Faculty | undefined> {
-  const all = await getAllIntegrationV1Faculty(schoolYearId);
+  const all = await getAllIntegrationV1Faculty(schoolYearId, includeInactive);
   const wanted = String(employeeId ?? '').trim();
   return all.find((f) => String(f.employeeId ?? '').trim() === wanted);
 }
@@ -1299,6 +1363,8 @@ export async function getEnrollProRemedialPending(params?: {
   page?: number;
   limit?: number;
   search?: string;
+  /** Throw instead of silently returning an empty page (sync paths need this). */
+  throwOnError?: boolean;
 }): Promise<any> {
   try {
     const token = await getAdminToken();
@@ -1312,8 +1378,11 @@ export async function getEnrollProRemedialPending(params?: {
     return await fetchJSON(`${await getEnrollProBase()}/remedial/pending${qs ? '?' + qs : ''}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-  } catch {
-    return { data: [], total: 0 };
+  } catch (err: any) {
+    if (params?.throwOnError) {
+      throw new Error(`EnrollPro remedial feed unavailable: ${err?.message ?? String(err)}`);
+    }
+    return { items: [], total: 0 };
   }
 }
 
@@ -1373,6 +1442,13 @@ export interface EnrollProTeacher {
   sex?: string;
   isActive: boolean;
   subjects: any[];
+  // Personnel service status (EnrollPro 2026-12-05 contract). Additive.
+  serviceStatus?: string | null;
+  serviceReason?: string | null;
+  serviceEffectiveDate?: string | null;
+  serviceStatusSource?: string | null;
+  serviceUntilDate?: string | null;
+  portalActive?: boolean;
 }
 
 export interface EnrollProSectionWithGradeLevel {
@@ -1464,6 +1540,14 @@ export interface IntegrationV1Faculty {
   advisorySectionGradeLevelName: string | null;
   schoolYearId: number;
   schoolYearLabel: string;
+  // Personnel service status (EnrollPro 2026-12-05 contract). Additive.
+  serviceStatus?: string | null;
+  serviceReason?: string | null;
+  serviceEffectiveDate?: string | null;
+  serviceStatusSource?: string | null;
+  serviceUntilDate?: string | null;
+  serviceRemarks?: string | null;
+  portalActive?: boolean;
 }
 
 // ---------------------------------------------------------------------------

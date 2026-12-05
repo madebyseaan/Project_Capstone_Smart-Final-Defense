@@ -12,7 +12,6 @@ import {
   FlaskConical,
   Users,
   Clock,
-  CheckCircle,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -48,11 +47,38 @@ import { SyncProgressModal } from "@/components/common/SyncProgressModal";
 
 const EMPTY_SUBJECTS: PendingSubject[] = [];
 
+type RemedialStats = {
+  learners: number;
+  cycles: number;
+  pendingRows: number;
+  deferredRows: number;
+  awaitingEnrollment: number;
+};
+
+type SyncSummary = {
+  fetched: number;
+  matched: number;
+  resolvedInSmart: number;
+  carried: number;
+  remedialCreated: number;
+  needsAttention: number;
+  studentsNotFound: number;
+};
+
+const EMPTY_STATS: RemedialStats = {
+  learners: 0,
+  cycles: 0,
+  pendingRows: 0,
+  deferredRows: 0,
+  awaitingEnrollment: 0,
+};
+
 export default function RemedialTracker() {
   const { colors } = useTheme();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [items, setItems] = useState<RemedialStudent[]>([]);
+  const [stats, setStats] = useState<RemedialStats>(EMPTY_STATS);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
@@ -67,6 +93,7 @@ export default function RemedialTracker() {
   const [syncModalOpen, setSyncModalOpen] = useState(false);
   const [syncStatus, setSyncStatus] = useState<"idle" | "syncing" | "success" | "error">("idle");
   const [syncError, setSyncError] = useState<string | undefined>();
+  const [syncSummary, setSyncSummary] = useState<SyncSummary | null>(null);
   const [schoolYears, setSchoolYears] = useState<string[]>([]);
   const [selectedSY, setSelectedSY] = useState<string>("");
   const [viewMode, setViewMode] = useState<"pending" | "history">("pending");
@@ -80,36 +107,21 @@ export default function RemedialTracker() {
     setError(null);
     try {
       const res = await registrarApi.getRemedialPending({ page: p, limit: 500, schoolYear: selectedSY || undefined });
-      const payload = res.data as { items?: RemedialStudent[]; meta?: { total: number; totalPages: number } };
-      const items = payload.items ?? [];
-      setItems(items);
-
-      // Auto-sync from EnrollPro if list is empty on first load and selected SY is the active (latest) SY
-      const activeSY = schoolYears.length > 0 ? schoolYears[schoolYears.length - 1] : null;
-      if (items.length === 0 && p === 1 && !silent && selectedSY && selectedSY === activeSY) {
-        setSyncStatus("syncing");
-        try {
-          await registrarApi.syncRemedialFromEnrollPro(selectedSY);
-          const retry = await registrarApi.getRemedialPending({ page: 1, limit: 500, schoolYear: selectedSY });
-          const retryPayload = retry.data as { items?: RemedialStudent[]; meta?: { total: number; totalPages: number } };
-          setItems(retryPayload.items ?? []);
-          if ((retryPayload.items ?? []).length > 0) {
-            toast.success(`Synced ${(retryPayload.items ?? []).length} learner(s) from EnrollPro`);
-          }
-        } catch {
-          // Silently ignore — manual Sync button still available
-        } finally {
-          setSyncStatus("idle");
-        }
-      }
+      const payload = res.data as {
+        items?: RemedialStudent[];
+        meta?: { total: number; totalPages: number; stats?: RemedialStats };
+      };
+      setItems(payload.items ?? []);
+      setStats(payload.meta?.stats ?? EMPTY_STATS);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Failed to load remedial data.";
       setError(message);
       setItems([]);
+      setStats(EMPTY_STATS);
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [selectedSY, schoolYears]);
+  }, [selectedSY]);
 
   const loadHistory = useCallback(async (p = 1) => {
     setHistoryLoading(true);
@@ -158,22 +170,38 @@ export default function RemedialTracker() {
 
   const handleSync = async () => {
     const confirmed = window.confirm(
-      "Pull conditionally promoted students and their back-subjects from EnrollPro?\n\n" +
+      "Pull conditionally promoted learners from EnrollPro?\n\n" +
       "This will:\n" +
-      "- Create CONDITIONALLY_PROMOTED enrollment tags\n" +
-      "- Create remedial class records for each failed subject\n" +
-      "- Existing records are not overwritten"
+      "- Tag open cycles carried into " + (selectedSY || "this school year") + "\n" +
+      "- Create remedial rows on the failed school year (used by SF10)\n" +
+      "- Never re-open a cycle already completed in SMART"
     );
     if (!confirmed) return;
     setSyncModalOpen(true);
     setSyncStatus("syncing");
     setSyncError(undefined);
+    setSyncSummary(null);
     try {
-      const res = await registrarApi.syncRemedialFromEnrollPro();
-      const result = res.data as { fetched: number; matched: number; enrollmentsUpdated: number; remedialCreated: number; studentsNotFound?: string[] };
-      toast.success(
-        `Sync complete: ${result.fetched} fetched, ${result.remedialCreated} remedial records created`
-      );
+      const res = await registrarApi.syncRemedialFromEnrollPro(selectedSY || undefined);
+      const result = res.data as {
+        fetched?: number;
+        matched?: number;
+        resolvedInSmart?: number;
+        carried?: number;
+        remedialCreated?: number;
+        needsAttention?: unknown[];
+        studentsNotFound?: string[];
+      };
+      setSyncSummary({
+        fetched: result.fetched ?? 0,
+        matched: result.matched ?? 0,
+        resolvedInSmart: result.resolvedInSmart ?? 0,
+        carried: result.carried ?? 0,
+        remedialCreated: result.remedialCreated ?? 0,
+        needsAttention: result.needsAttention?.length ?? 0,
+        studentsNotFound: result.studentsNotFound?.length ?? 0,
+      });
+      toast.success(`Sync complete: ${result.fetched ?? 0} CP in EnrollPro, ${result.carried ?? 0} cycle row(s) carried`);
       setSyncStatus("success");
       await load(page, true);
     } catch (err: unknown) {
@@ -193,36 +221,32 @@ export default function RemedialTracker() {
     });
   }, [items, search]);
 
+  const rowKey = useCallback((s: RemedialStudent) => `${s.enrollmentId}::${s.cycleSchoolYear ?? s.schoolYear}`, []);
+
   const totalPages = Math.max(1, Math.ceil(filtered.length / limit));
   const paginated = useMemo(
     () => filtered.slice((page - 1) * limit, page * limit),
     [filtered, page, limit]
   );
 
-  const stats = useMemo(() => {
-    const pendingRows = filtered.reduce(
-      (n, i) => n + i.remedialClasses.filter((rc) => rc.status === "PENDING").length,
-      0
+  const handleDefer = useCallback(async () => {
+    const confirmed = window.confirm(
+      "Carry every open remedial cycle in " + (selectedSY || "this school year") + " forward?\n\n" +
+      "Use this only for learners who will not re-enroll. They stay open on the learner's record and no longer block rollover."
     );
-    const completedRows = filtered.reduce(
-      (n, i) => n + i.remedialClasses.filter((rc) => rc.status === "COMPLETED").length,
-      0
-    );
-    return {
-      total: filtered.length,
-      pending: filtered.filter((i) =>
-        i.remedialClasses.some((rc) => rc.status === "PENDING")
-      ).length,
-      completed: filtered.filter((i) =>
-        i.remedialClasses.every((rc) => rc.status === "COMPLETED")
-      ).length,
-      pendingRows,
-      completedRows,
-    };
-  }, [filtered]);
+    if (!confirmed) return;
+    try {
+      const res = await registrarApi.deferRemedialCycles(selectedSY || undefined);
+      const result = res.data as { studentsDeferred: number; rowsDeferred: number };
+      toast.success(`Deferred ${result.rowsDeferred} row(s) for ${result.studentsDeferred} learner(s)`);
+      await load(page, true);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to defer remedial cycles");
+    }
+  }, [selectedSY, load, page]);
 
-  const toggleExpand = useCallback((enrollmentId: string) => {
-    setExpandedId((prev) => (prev === enrollmentId ? null : enrollmentId));
+  const toggleExpand = useCallback((key: string) => {
+    setExpandedId((prev) => (prev === key ? null : key));
     setEditMarks({});
   }, []);
 
@@ -238,9 +262,9 @@ export default function RemedialTracker() {
     setEditMarks((prev) => ({ ...prev, [rcId]: num }));
   }, []);
 
-  // Check if a student's pending rows all have valid RCM and dates
+  // Check if a student's open rows all have valid RCM and dates
   const canComplete = useCallback((student: RemedialStudent): { ok: boolean; reason?: string } => {
-    const pendingRows = student.remedialClasses.filter((rc) => rc.status === "PENDING");
+    const pendingRows = student.remedialClasses.filter((rc) => rc.status !== "COMPLETED");
     const missingRcm = pendingRows.filter((rc) => {
       const mark = editMarks[rc.id] ?? rc.remedialMark;
       return mark === null || mark === undefined || mark === "";
@@ -262,8 +286,8 @@ export default function RemedialTracker() {
   }, [editMarks, conductedFrom, conductedTo]);
 
   const handleSaveAndComplete = useCallback(async (student: RemedialStudent) => {
-    // Guard: all pending rows must have RCM
-    const pendingRows = student.remedialClasses.filter((rc) => rc.status === "PENDING");
+    // Guard: all open rows must have RCM
+    const pendingRows = student.remedialClasses.filter((rc) => rc.status !== "COMPLETED");
     const missingRcm = pendingRows.filter((rc) => {
       const mark = editMarks[rc.id] ?? rc.remedialMark;
       return mark === null || mark === undefined || mark === "";
@@ -299,17 +323,19 @@ export default function RemedialTracker() {
             conductedTo,
           };
           const mark = editMarks[rc.id];
-          if (rc.status === "PENDING" && typeof mark === "number") {
+          if (rc.status !== "COMPLETED" && typeof mark === "number") {
             patch.remedialMark = mark;
           }
           return registrarApi.updateRemedialRow(rc.id, patch);
         })
       );
 
-      // 2. Complete remedial
-      const res = await registrarApi.completeRemedial(student.enrollmentId, {
+      // 2. Complete remedial on the cycle-owner enrollment (the failed year).
+      //    The row identity stays the current-year enrollment.
+      const res = await registrarApi.completeRemedial(student.cycleEnrollmentId ?? student.enrollmentId, {
         conductedFrom,
         conductedTo,
+        cycleSchoolYear: student.cycleSchoolYear,
       });
       const result = res.data as { previousStatus: string; newStatus: string };
       toast.success(`Remedial completed: ${result.previousStatus} → ${result.newStatus}`);
@@ -344,7 +370,7 @@ export default function RemedialTracker() {
   const dialogPendingSubjects = useMemo(() => {
     if (!confirmDialogStudent) return EMPTY_SUBJECTS;
     return confirmDialogStudent.remedialClasses
-      .filter((rc) => rc.status === "PENDING")
+      .filter((rc) => rc.status !== "COMPLETED")
       .map((rc) => {
         const raw = editMarks[rc.id] ?? rc.remedialMark;
         return {
@@ -381,6 +407,17 @@ export default function RemedialTracker() {
                   <CloudDownload className="w-4 h-4 mr-1.5" />
                   Sync from EnrollPro
                 </Button>
+                {stats.pendingRows > 0 && (
+                  <Button
+                    onClick={() => void handleDefer()}
+                    variant="outline"
+                    size="sm"
+                    className="border-border/70 bg-background hover:bg-muted/70 text-foreground font-medium text-xs"
+                    title="Carry open cycles forward for learners who will not re-enroll"
+                  >
+                    Defer open cycles
+                  </Button>
+                )}
                 <Button
                   onClick={() => void load(page)}
                   variant="outline"
@@ -418,41 +455,66 @@ export default function RemedialTracker() {
 
         {/* Stats Row */}
         {viewMode === "pending" && (
-          <div className="border-t border-border p-4 lg:p-5">
+          <div className="border-t border-border p-4 lg:p-5 space-y-3">
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <StatCard
-                label="Total Students"
-                value={stats.total}
-                numericValue={stats.total}
+                label="Learners"
+                value={stats.learners}
+                numericValue={stats.learners}
                 icon={<Users className="w-5 h-5 text-primary" />}
                 iconClassName="bg-primary/10"
                 className="border border-border bg-muted/30 shadow-none"
               />
               <StatCard
-                label="Pending"
-                value={stats.pending}
-                numericValue={stats.pending}
+                label="Open Cycles"
+                value={stats.cycles}
+                numericValue={stats.cycles}
                 icon={<Clock className="w-5 h-5 text-primary" />}
                 iconClassName="bg-primary/10"
                 className="border border-border bg-muted/30 shadow-none"
               />
               <StatCard
-                label="Completed"
-                value={stats.completed}
-                numericValue={stats.completed}
-                icon={<CheckCircle className="w-5 h-5 text-primary" />}
+                label="Pending Rows"
+                value={stats.pendingRows}
+                numericValue={stats.pendingRows}
+                icon={<AlertTriangle className="w-5 h-5 text-primary" />}
                 iconClassName="bg-primary/10"
                 className="border border-border bg-muted/30 shadow-none"
               />
               <StatCard
-                label="Remedial Rows"
-                value={stats.pendingRows + stats.completedRows}
-                numericValue={stats.pendingRows + stats.completedRows}
+                label="Carried Rows"
+                value={stats.deferredRows}
+                numericValue={stats.deferredRows}
                 icon={<FlaskConical className="w-5 h-5 text-primary" />}
                 iconClassName="bg-primary/10"
                 className="border border-border bg-muted/30 shadow-none"
               />
             </div>
+            {stats.awaitingEnrollment > 0 && (
+              <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2">
+                <Users className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                <p className="text-xs text-muted-foreground">
+                  <span className="font-semibold text-foreground">{stats.awaitingEnrollment}</span>{" "}
+                  conditionally promoted learner{stats.awaitingEnrollment !== 1 ? "s are" : " is"} not yet enrolled in{" "}
+                  {selectedSY || "this school year"}. They appear here once enrollment is recorded.
+                </p>
+              </div>
+            )}
+            {syncSummary && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                <span className="font-medium text-foreground">Last EnrollPro sync</span>
+                <span>CP in EnrollPro <span className="font-semibold text-foreground tabular-nums">{syncSummary.fetched}</span></span>
+                <span>matched <span className="font-semibold text-foreground tabular-nums">{syncSummary.matched}</span></span>
+                <span>already resolved <span className="font-semibold text-foreground tabular-nums">{syncSummary.resolvedInSmart}</span></span>
+                <span>carried <span className="font-semibold text-foreground tabular-nums">{syncSummary.carried}</span></span>
+                <span>new rows <span className="font-semibold text-foreground tabular-nums">{syncSummary.remedialCreated}</span></span>
+                {(syncSummary.needsAttention > 0 || syncSummary.studentsNotFound > 0) && (
+                  <span className="font-medium text-destructive">
+                    needs attention {syncSummary.needsAttention + syncSummary.studentsNotFound}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         )}
       </Card>
@@ -528,7 +590,7 @@ export default function RemedialTracker() {
           </div>
 
           {/* Conducted Date Range — applies to all students */}
-          {stats.pending > 0 && (
+          {items.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-border">
               <span className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground">
                 <Calendar className="w-4 h-4" />
@@ -572,46 +634,55 @@ export default function RemedialTracker() {
                   <TableHeader>
                     <TableRow className="hover:bg-muted/50 border-b border-border bg-muted">
                       <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-3.5 px-4 w-8" />
-                      <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-3.5 px-4 w-[14%] text-left">LRN</TableHead>
-                      <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-3.5 px-4 w-[30%] text-left">Learner Name</TableHead>
-                      <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-3.5 px-4 w-[18%] text-left">Grade / Section</TableHead>
-                      <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-3.5 px-4 w-[24%] text-left">Failed Subjects</TableHead>
-                      <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-3.5 px-4 w-[14%] text-left">Status</TableHead>
+                      <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-3.5 px-4 w-[13%] text-left">LRN</TableHead>
+                      <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-3.5 px-4 w-[26%] text-left">Learner Name</TableHead>
+                      <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-3.5 px-4 w-[15%] text-left">Grade / Section</TableHead>
+                      <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-3.5 px-4 w-[11%] text-left">Cycle</TableHead>
+                      <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-3.5 px-4 w-[22%] text-left">Failed Subjects</TableHead>
+                      <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-3.5 px-4 w-[13%] text-left">Status</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {loading ? (
-                      <LoadingSkeleton columnCount={6} rowCount={8} />
+                      <LoadingSkeleton columnCount={7} rowCount={8} />
                     ) : paginated.length === 0 ? (
                       <EmptyState
-                        columnCount={6}
-                        title="No remedial learners found"
-                        hint="Try adjusting your search"
+                        columnCount={7}
+                        title={search ? "No learners match your search" : "No open remedial cycles"}
+                        hint={
+                          search
+                            ? "Try a different name or LRN"
+                            : `No learner enrolled in ${selectedSY || "this school year"} has an open remedial cycle. CP learners appear here once their new-school-year enrollment is recorded.`
+                        }
                         searchTerm={search || undefined}
                       />
                     ) : (
-                      paginated.map((student) => (
-                        <Fragment key={student.enrollmentId}>
-                          <RemedialStudentRow
-                            student={student}
-                            isExpanded={expandedId === student.enrollmentId}
-                            primaryColor={colors.primary}
-                            onExpand={toggleExpand}
-                          />
-                          {expandedId === student.enrollmentId && (
-                            <RemedialExpandedPanel
+                      paginated.map((student) => {
+                        const key = rowKey(student);
+                        return (
+                          <Fragment key={key}>
+                            <RemedialStudentRow
                               student={student}
-                              editMarks={editMarks}
-                              saving={savingAndCompleting}
+                              rowKey={key}
+                              isExpanded={expandedId === key}
                               primaryColor={colors.primary}
-                              onMarkChange={handleMarkChange}
-                              computeRfg={computeRfg}
-                              validate={canComplete}
-                              onOpenConfirm={openConfirmDialog}
+                              onExpand={toggleExpand}
                             />
-                          )}
-                        </Fragment>
-                      ))
+                            {expandedId === key && (
+                              <RemedialExpandedPanel
+                                student={student}
+                                editMarks={editMarks}
+                                saving={savingAndCompleting}
+                                primaryColor={colors.primary}
+                                onMarkChange={handleMarkChange}
+                                computeRfg={computeRfg}
+                                validate={canComplete}
+                                onOpenConfirm={openConfirmDialog}
+                              />
+                            )}
+                          </Fragment>
+                        );
+                      })
                     )}
                   </TableBody>
                 </Table>
