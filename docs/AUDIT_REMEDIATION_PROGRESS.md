@@ -258,7 +258,7 @@ A fresh read-only audit was run against the live DB and API after all phases.
 
 ## Gap closure (2026-12-05)
 
-All four accepted gaps were implemented and verified on `fix/audit-gaps-final`. `main` remains untouched; the branch is ready for owner review.
+All four accepted gaps were implemented and verified on `fix/audit-gaps-final` and merged to `main` via `d3a097d` on 2026-12-05.
 
 ### G1 — audit-of-audit (closed)
 
@@ -268,7 +268,7 @@ All four accepted gaps were implemented and verified on `fix/audit-gaps-final`. 
 - `/api/admin/logs/facets` is intentionally not logged; the page-open via `/logs` is the canonical view event. This keeps the staff-facet count deterministic.
 - UI: `view`/`export` labels and icons, action-filter options, detail dialog labels, and dashboard labels. The dashboard recent feed excludes audit `VIEW` rows but keeps `EXPORT` rows.
 - Category: `targetType: "AuditLog"` maps to **System settings** on both server and client; `category=other` excludes it.
-- Live evidence: 2 `VIEW` + 1 `EXPORT` row in `smart_db`; `GET /admin/logs?action=view&category=system` returns the views, `category=other` returns 0; facets show `{ targetType: "AuditLog", count: 3 }`; dashboard recent feed has 0 audit views and 1 export.
+- Live evidence at re-audit: 4 `VIEW` + 2 `EXPORT` rows in `smart_db`; a Funnel view row recorded `100.82.71.81` / **Tailscale**; `GET /admin/logs?action=view&category=system` returns the views, `category=other` returns 0; facets show `{ targetType: "AuditLog", count: 6 }`; dashboard recent feed has 0 audit views and 1 export.
 - UI evidence: `e2e/audit-logs.spec.ts` now selects the **Viewed** filter and asserts a “Viewed audit logs…” row; screenshot `artifacts/audit-fix/e2e/05b-viewed-filter.png`.
 - Regression traps closed: `audit-routes.test.ts` deletes audit rows by `userId` before deleting the test user (the new row would otherwise hit the FK); the test DB enum was applied; the export test compares `metadata.exported` to the response header instead of a hard-coded count.
 
@@ -314,8 +314,9 @@ All four accepted gaps were implemented and verified on `fix/audit-gaps-final`. 
 ## Known issues / environment notes
 
 - `pg_dump` **is** installed at `C:\Program Files\PostgreSQL\18\bin` (not on PATH). The gap closure took a 2.70 MB custom-format backup and restored it into a scratch DB before applying the migrations.
+- **Live-data observation (2026-12-05):** a rollover webhook/run at ~03:09Z activated SY 2025-2026 (0 learners, 0 sections, 0 teaching loads) and wrote two `CONFIG` rows. It is outside the four-gap code path and did not affect the gates. The pre-audit backup `smart_db_2026-12-04T22-27-18.dump` predates it; restoring that backup would also revert the two migrations.
 - `smart_db_test` was stale (missing newer `User` columns). It was synced with `prisma db push --accept-data-loss` **against the test DB only**. The Prisma client was also stale (missing `GradingProfile`); `prisma generate` regenerated it. These are test-environment changes, not the dev DB.
-- The full backend suite has **2 pre-existing failures** in `atlas-c3-filters.test.ts`. Verified identical on `main` in a separate worktree. No branch-specific failures.
+- The full backend suite has **2 pre-existing failures** in `atlas-c3-filters.test.ts`. Re-audit reproduced the identical 2 failures on `main` with the same `smart_test_db`. No branch-specific failures.
 - Teacher portal is untestable while EnrollPro is offline.
 - Every page logs one `media/photo-urls` 502 while EnrollPro is down; known, not caused by these changes.
 - The audit page is now server-paged; no 100-row cap.
@@ -323,4 +324,4 @@ All four accepted gaps were implemented and verified on `fix/audit-gaps-final`. 
 
 ## Next
 
-G1–G9 and the four accepted gaps are implemented and verified on `fix/audit-gaps-final`; see §“Gap closure”. Pending owner review/merge. The two `atlas-c3-filters` failures are pre-existing; the teacher portal remains untestable while EnrollPro is offline.
+G1-G9 and the four accepted gaps are merged to `main` via `d3a097d` (2026-12-05); see §“Gap closure”. The two `atlas-c3-filters` failures are pre-existing and reproduced on `main`; the teacher portal remains untestable while EnrollPro is offline.
