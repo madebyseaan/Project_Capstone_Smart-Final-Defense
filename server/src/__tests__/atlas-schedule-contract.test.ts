@@ -366,6 +366,10 @@ describe('normalizeAtlasDraftPayload (§8A)', () => {
       draftSharedWithTeachers: true,
       inputFingerprint: 'abc123',
       inputStateStatus: 'FROZEN',
+      draftMarker: '77:3',
+      draftVersion: 3,
+      lastEditedAt: '2026-12-03T09:15:00.000Z',
+      publishedRevisionId: 42,
     },
     entries: [
       {
@@ -400,15 +404,28 @@ describe('normalizeAtlasDraftPayload (§8A)', () => {
     expect(draft.source.draftSharedWithTeachers).toBe(true);
     expect(draft.source.runStatus).toBe('COMPLETED');
     expect(draft.source.inputFingerprint).toBe('abc123');
+    expect(draft.source.draftMarker).toBe('77:3');
+    expect(draft.source.draftVersion).toBe(3);
+    expect(draft.source.lastEditedAt).toBe('2026-12-03T09:15:00.000Z');
+    expect(draft.source.publishedRevisionId).toBe(42);
     expect(draft.runId).toBe(77);
     expect(draft.entries).toHaveLength(1);
     // unassignedItems pass through (always [] in the producer; never synthesized)
     expect(draft.unassignedItems).toHaveLength(1);
   });
 
+  it('synthesizes draftMarker from runId:draftVersion when the producer omits it', () => {
+    const older = normalizeAtlasDraftPayload({
+      source: { runId: 77, draftVersion: 4, isDraft: true },
+      entries: [],
+    });
+    expect(older.source.draftMarker).toBe('77:4');
+  });
+
   it('defaults draftSharedWithTeachers to false when absent', () => {
     const bare = normalizeAtlasDraftPayload({ entries: [] });
     expect(bare.source.draftSharedWithTeachers).toBe(false);
+    expect(bare.source.draftMarker).toBeNull();
     expect(bare.unassignedItems).toEqual([]);
   });
 });

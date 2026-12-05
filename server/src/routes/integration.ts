@@ -662,8 +662,8 @@ async function findTeacherScheduleEntries(teacherId: string, schoolYear: string,
       ...(termIndex ? { OR: [{ termIndex }, { termIndex: null }] } : {}),
     },
     include: {
-      subject: { select: { code: true, name: true } },
-      section: { select: { name: true, gradeLevel: true, program: true } },
+      subject: { select: { id: true, code: true, name: true } },
+      section: { select: { id: true, name: true, gradeLevel: true, program: true } },
     },
     orderBy: [{ day: 'asc' }, { startTime: 'asc' }],
   });

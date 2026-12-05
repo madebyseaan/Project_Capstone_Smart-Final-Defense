@@ -52,6 +52,10 @@ export interface DraftEntryView extends AtlasDraftEntry {
   sectionLabel: string | null;
   roomLabel: string | null;
   facultyLabel: string | null;
+  /** SMART Subject.id resolved from the crosswalk (diffing against Saved). */
+  subjectSmartId: string | null;
+  /** SMART Section.id resolved from the crosswalk (diffing against Saved). */
+  sectionSmartId: string | null;
   unmapped: string[];
 }
 
@@ -65,6 +69,11 @@ export interface DraftSharedResult {
   draftSharedWithTeachers: boolean;
   inputFingerprint: string | null;
   inputStateStatus: string | null;
+  /** `runId:draftVersion` — the cache validator for the proposed view. */
+  draftMarker: string | null;
+  draftVersion: number | null;
+  lastEditedAt: string | null;
+  publishedRevisionId: number | null;
   entries: DraftEntryView[];
   /** Always [] per contract — run-wide demand is not scope-attributable. */
   unassignedItems: unknown[];
@@ -257,6 +266,8 @@ async function withLabels(
       sectionLabel: section?.label ?? null,
       roomLabel: room?.label ?? null,
       facultyLabel: faculty?.label ?? null,
+      subjectSmartId: subject?.smartId ?? null,
+      sectionSmartId: section?.smartId ?? null,
       unmapped,
     };
   });
@@ -284,6 +295,10 @@ export async function fetchTeacherDraftSchedule(params: FetchDraftParams): Promi
         draftSharedWithTeachers: payload.source.draftSharedWithTeachers,
         inputFingerprint: payload.source.inputFingerprint,
         inputStateStatus: payload.source.inputStateStatus,
+        draftMarker: payload.source.draftMarker,
+        draftVersion: payload.source.draftVersion,
+        lastEditedAt: payload.source.lastEditedAt,
+        publishedRevisionId: payload.source.publishedRevisionId,
         entries: await withLabels(schoolYearLabel, payload),
         unassignedItems: payload.unassignedItems,
         finishedAt: payload.finishedAt,

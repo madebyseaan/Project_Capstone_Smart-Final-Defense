@@ -105,3 +105,28 @@ the smoke test.
    `ScheduleEntry` rows change.
 5. Flip sharing off → draft read returns 403; `ScheduleEntry` untouched.
 6. Bad secret on the SMART side → 401 logged, cursor unchanged, saved schedule unaffected.
+
+## 6. Follow-up (2026-12-05): Saved | Proposed shipped
+
+The teacher-facing half is now implemented, independent of the feed secret:
+
+- `Saved | Proposed` control on `/teacher/schedule` (desktop header footer and mobile),
+  Saved is the permanent default; the control only appears while a shared draft
+  exists for the active term.
+- Proposed view carries `Proposed schedule · May change`, `source.lastEditedAt`,
+  and the line `Your saved schedule is still the official one.`
+- Changed-class marking computed in SMART: New / Moved / Removed, matching on
+  SMART `Subject.id` + `Section.id` (from the AtlasCrosswalk) with a label
+  fallback. No extra ATLAS fields needed.
+- A dot on Proposed (and one quiet `New proposed schedule` chip on Saved) keyed by
+  `source.draftMarker`; opening the proposal clears it per school year + term.
+- Withdrawn/replaced proposals fall back to Saved with `This proposal is no
+  longer available.`; `PUBLISHED_RUN_IS_NOT_A_DRAFT` shows `Your schedule was
+  updated.`
+- Draft data still never touches `ScheduleEntry`; the proposed view is memory-only
+  and is never printed or exported.
+- SMART now parses `source.draftMarker`, `source.draftVersion`,
+  `source.lastEditedAt`, and `source.publishedRevisionId` (marker falls back to
+  `runId:draftVersion` if an older producer omits it).
+- The signed feed itself remains inert until `SMART_SCHEDULE_FEED_SECRET` is set;
+  this UI works from the existing draft read alone.

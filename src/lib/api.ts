@@ -2239,8 +2239,8 @@ export interface ScheduleEntryDto {
   termIndex: number | null;
   roomLabel: string | null;
   roomBuilding: string | null;
-  subject: { code: string; name: string };
-  section: { name: string; gradeLevel: string; program: string };
+  subject: { id: string; code: string; name: string };
+  section: { id: string; name: string; gradeLevel: string; program: string };
 }
 
 export interface ScheduleDataDto {
@@ -2274,6 +2274,8 @@ export interface DraftScheduleEntryDto {
   sectionLabel: string | null;
   roomLabel: string | null;
   facultyLabel: string | null;
+  subjectSmartId: string | null;
+  sectionSmartId: string | null;
   unmapped: string[];
 }
 
@@ -2289,6 +2291,10 @@ export type DraftScheduleResponse =
       draftSharedWithTeachers: boolean;
       inputFingerprint: string | null;
       inputStateStatus: string | null;
+      draftMarker: string | null;
+      draftVersion: number | null;
+      lastEditedAt: string | null;
+      publishedRevisionId: number | null;
       entries: DraftScheduleEntryDto[];
       unassignedItems: unknown[];
       finishedAt: string | null;

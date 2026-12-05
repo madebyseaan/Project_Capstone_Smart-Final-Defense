@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from "react";
+﻿import { useState, useEffect, useRef } from "react";
 import { CalendarDays, Clock, RefreshCw, BookOpen, MapPin, AlertTriangle, CalendarClock, Sun, Coffee, UtensilsCrossed, Info } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -11,8 +11,11 @@ import {
   type ScheduleTermInfo,
 } from "@/lib/api";
 import { useTheme } from "@/contexts/ThemeContext";
-import ScheduleDraftPanel from "./components/ScheduleDraftPanel";
 import MobileSchedule from "./components/MobileSchedule";
+import ProposedSchedule from "./components/ProposedSchedule";
+import ScheduleViewToggle, { type ScheduleView } from "./components/ScheduleViewToggle";
+import { useDraftSchedule } from "./components/useDraftSchedule";
+import { markProposalSeen, readSeenMarker } from "./components/scheduleDraftSeen";
 import {
   DAYS,
   DAY_LABELS,
@@ -76,6 +79,96 @@ export default function TeacherSchedule() {
   const meta = schedule?.meta ?? null;
   const activeTerm = selectedTerm ?? schedule?.activeTermIndex ?? schedule?.requestedTermIndex ?? null;
 
+  // ---- Saved | Proposed (proposal is an opt-in view; Saved is the default) ----
+  const [view, setView] = useState<ScheduleView>("saved");
+  const [proposalNotice, setProposalNotice] = useState<"published" | "gone" | null>(null);
+  const [seenMarker, setSeenMarker] = useState<string | null>(null);
+  const lastSharedMarker = useRef<string | null>(null);
+  const draft = useDraftSchedule(activeTerm, syncVersion);
+  const sharedDraft = draft.data?.status === "shared" ? draft.data : null;
+  const draftMarker = sharedDraft?.draftMarker ?? null;
+  const schoolYearLabel = schedule?.schoolYear ?? null;
+  const termLabel = terms.find((t) => t.order === activeTerm)?.displayLabel ?? "";
+
+  useEffect(() => {
+    setSeenMarker(readSeenMarker(schoolYearLabel, activeTerm));
+  }, [schoolYearLabel, activeTerm]);
+
+  useEffect(() => {
+    if (!sharedDraft) return;
+    lastSharedMarker.current = sharedDraft.draftMarker ?? lastSharedMarker.current;
+    setProposalNotice(null);
+  }, [draftMarker, sharedDraft]);
+
+  // A proposal that disappears because the run was published is a good event:
+  // tell the teacher their saved schedule was updated. Anything else is a
+  // withdrawn/replaced proposal, and Saved is untouched.
+  useEffect(() => {
+    if (!draft.resolved || sharedDraft || !draft.data) return;
+    if (!lastSharedMarker.current) return;
+    const reason = draft.data.status === "unavailable" ? draft.data.reason : null;
+    setProposalNotice(reason === "PUBLISHED_RUN_IS_NOT_A_DRAFT" ? "published" : "gone");
+    lastSharedMarker.current = null;
+  }, [draft.resolved, draft.data, sharedDraft]);
+
+  // If the teacher is viewing a proposal that is gone, fall back to Saved.
+  useEffect(() => {
+    if (view !== "proposed" || !draft.resolved) return;
+    if (sharedDraft) return;
+    setView("saved");
+  }, [view, draft.resolved, sharedDraft]);
+
+  const hasNewProposal = !!draftMarker && draftMarker !== seenMarker;
+
+  const openProposed = () => {
+    setView("proposed");
+    setProposalNotice(null);
+    if (draftMarker) {
+      markProposalSeen(schoolYearLabel, activeTerm, draftMarker);
+      setSeenMarker(draftMarker);
+    }
+  };
+
+  const handleViewChange = (next: ScheduleView) => {
+    if (next === "saved") {
+      setView("saved");
+      return;
+    }
+    openProposed();
+  };
+
+  const viewToggle = sharedDraft ? (
+    <ScheduleViewToggle
+      value={view}
+      onChange={handleViewChange}
+      proposedAvailable
+      hasNewProposal={hasNewProposal}
+    />
+  ) : null;
+
+  const proposedPanel = (
+    <ProposedSchedule
+      data={draft.data}
+      savedEntries={schedule?.entries ?? []}
+      termLabel={termLabel}
+      loading={draft.loading}
+      error={draft.error}
+      lastLoadedAt={draft.lastLoadedAt}
+      onRefresh={draft.refresh}
+    />
+  );
+
+  const proposalHint = view === "saved" && sharedDraft && hasNewProposal ? (
+    <button
+      type="button"
+      onClick={openProposed}
+      className="inline-flex items-center gap-2 self-start rounded-full border border-border bg-muted/50 px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+    >
+      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+      New proposed schedule{termLabel ? ` · ${termLabel}` : ""}
+    </button>
+  ) : null;
+
   // ---- Shared fragments (contract §7.5: surface gaps/conflicts to a human) ----
   const notices = (
     <>
@@ -111,6 +204,16 @@ export default function TeacherSchedule() {
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Info className="w-4 h-4" />
           <span>Viewing a historical (archived) school year.</span>
+        </div>
+      )}
+      {proposalNotice && view === "saved" && (
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Info className="w-4 h-4" />
+          <span>
+            {proposalNotice === "published"
+              ? "Your schedule was updated."
+              : "This proposal is no longer available. Your saved schedule is unchanged."}
+          </span>
         </div>
       )}
       {(schedule?.hiddenCount ?? 0) > 0 && (schedule?.count ?? 0) > 0 && (
@@ -163,16 +266,13 @@ export default function TeacherSchedule() {
     </div>
   ) : null;
 
-  const filterContent = termChips || gradeLegend ? (
+  const filterContent = termChips || gradeLegend || viewToggle ? (
     <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-center lg:gap-x-8">
       {termChips}
       {gradeLegend}
+      {viewToggle && <div className="self-start lg:ml-auto">{viewToggle}</div>}
     </div>
   ) : null;
-
-  const draftPanel = (
-    <ScheduleDraftPanel termIndex={activeTerm} terms={terms} syncVersion={syncVersion} />
-  );
 
   // ---- Loading ----
   if (loading) {
@@ -226,9 +326,10 @@ export default function TeacherSchedule() {
         />
 
         {notices}
+        {proposalHint}
 
-        {/* Draft preview — shown even with no published schedule */}
-        {draftPanel}
+        {/* Proposed view is available even without a published schedule */}
+        {view === "proposed" ? proposedPanel : null}
 
         {/* Empty state card */}
         <Card className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
@@ -285,18 +386,23 @@ export default function TeacherSchedule() {
   return (
     <div className="animate-fade-in pb-12">
       <div className="lg:hidden">
-        <MobileSchedule
-          totalClasses={schedule.count}
-          terms={terms}
-          activeTerm={activeTerm}
-          onTermChange={setSelectedTerm}
-          todayKey={todayKey}
-          byDay={schedule.byDay}
-          gridRows={gridRows}
-          refreshing={refreshing}
-          onRefresh={handleRefresh}
-          notices={notices}
-        />
+        {viewToggle && <div className="mb-3 flex justify-end">{viewToggle}</div>}
+        {view === "proposed" ? (
+          proposedPanel
+        ) : (
+          <MobileSchedule
+            totalClasses={schedule.count}
+            terms={terms}
+            activeTerm={activeTerm}
+            onTermChange={setSelectedTerm}
+            todayKey={todayKey}
+            byDay={schedule.byDay}
+            gridRows={gridRows}
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            notices={notices}
+          />
+        )}
       </div>
 
       <div className="hidden space-y-6 lg:block">
@@ -321,7 +427,10 @@ export default function TeacherSchedule() {
       </div>
 
       {notices}
+      {proposalHint}
 
+      {view === "proposed" ? proposedPanel : (
+        <>
       {/* Weekly Timetable Grid */}
       <div>
       <Card className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
@@ -552,12 +661,9 @@ export default function TeacherSchedule() {
           </CardContent>
         </Card>
       )}
+        </>
+      )}
 
-      </div>
-
-      <div className="mt-6">
-        {/* Draft (unpublished) timetable preview — ATLAS §8A */}
-        {draftPanel}
       </div>
     </div>
   );

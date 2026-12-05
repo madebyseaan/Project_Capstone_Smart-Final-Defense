@@ -359,6 +359,12 @@ export interface AtlasDraftSource {
   draftSharedWithTeachers: boolean;
   inputFingerprint: string | null;
   inputStateStatus: string | null;
+  /** §8 draft validator: `runId:draftVersion`; changes on every draft save. */
+  draftMarker: string | null;
+  draftVersion: number | null;
+  lastEditedAt: string | null;
+  /** Published revision this draft was branched from, when ATLAS reports it. */
+  publishedRevisionId: number | null;
 }
 
 /** §8A: raw draft rows — surrogate ids, NOT the published nested objects. */
@@ -398,6 +404,10 @@ const atlasDraftSourceSchema = z.object({
   draftSharedWithTeachers: z.boolean().catch(false),
   inputFingerprint: nullableString,
   inputStateStatus: nullableString,
+  draftMarker: nullableString,
+  draftVersion: nullableInt,
+  lastEditedAt: nullableString,
+  publishedRevisionId: nullableInt,
 });
 
 export function normalizeAtlasDraftPayload(raw: unknown): AtlasDraftPayload {
@@ -409,7 +419,16 @@ export function normalizeAtlasDraftPayload(raw: unknown): AtlasDraftPayload {
         runId: null, schoolYearId: null, isDraft: true, termScope: null, termIndex: null,
         orderedTerms: [], runStatus: null, draftSharedWithTeachers: false,
         inputFingerprint: null, inputStateStatus: null,
+        draftMarker: null, draftVersion: null, lastEditedAt: null, publishedRevisionId: null,
       };
+  // Older producer pins may omit `source.draftMarker`; the contract's marker is
+  // exactly `runId:draftVersion`, so fall back to that when both are present.
+  if (!source.draftMarker && source.runId != null && source.draftVersion != null) {
+    source.draftMarker = `${source.runId}:${source.draftVersion}`;
+  }
+  if (!source.lastEditedAt && typeof data.lastEditedAt === 'string') {
+    source.lastEditedAt = data.lastEditedAt;
+  }
 
   const entries: AtlasDraftEntry[] = [];
   for (const row of Array.isArray(data.entries) ? data.entries : []) {
