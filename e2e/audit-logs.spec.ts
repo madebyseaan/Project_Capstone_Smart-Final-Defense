@@ -59,6 +59,15 @@ test("audit logs: pagination, filters, staff dedupe, dashboard labels", async ({
   await page.getByRole("button", { name: "Reset filters" }).click();
   await expect(footer).toContainText("Showing 1 to 50 of");
 
+  // Audit-of-audit: /admin/logs writes a VIEW row, and the action filter
+  // exposes it with the human label rather than the raw enum value.
+  await page.getByRole("combobox", { name: "Action" }).click();
+  await page.getByRole("option", { name: "Viewed" }).click();
+  await expect(page.locator("table tbody tr").first()).toContainText(/Viewed audit logs/);
+  await page.screenshot({ path: `${SHOT_DIR}/05b-viewed-filter.png`, fullPage: false });
+  await page.getByRole("button", { name: "Reset filters" }).click();
+  await expect(footer).toContainText("Showing 1 to 50 of");
+
   // Staff activity: one row per person (the old facet query duplicated users).
   await page.getByRole("tab", { name: "Staff activity" }).click();
   await expect(page.getByRole("heading", { name: "Staff activity" })).toBeVisible();

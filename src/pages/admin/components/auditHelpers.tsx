@@ -4,7 +4,9 @@ import {
   AlertTriangle,
   Bot,
   ClipboardCheck,
+  Download,
   Edit3,
+  Eye,
   FileText,
   FolderOpen,
   GraduationCap,
@@ -30,6 +32,8 @@ export const actionLabels: Record<string, string> = {
   login: "Login",
   logout: "Logout",
   config: "Configured",
+  view: "Viewed",
+  export: "Exported",
 };
 
 export const actionIcons: Record<string, ReactNode> = {
@@ -39,6 +43,8 @@ export const actionIcons: Record<string, ReactNode> = {
   login: <LogIn className="w-3.5 h-3.5" />,
   logout: <LogOut className="w-3.5 h-3.5" />,
   config: <Settings className="w-3.5 h-3.5" />,
+  view: <Eye className="w-3.5 h-3.5" />,
+  export: <Download className="w-3.5 h-3.5" />,
 };
 
 export const roleLabels: Record<string, string> = {
@@ -155,6 +161,7 @@ export function resolveAuditCategory(targetType?: string): AuditCategoryKey {
     type.includes("label") ||
     type.includes("logo") ||
     type.includes("color scheme") ||
+    type.includes("audit") ||
     type === "dev"
   ) {
     return "system";

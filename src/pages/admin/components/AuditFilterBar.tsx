@@ -82,6 +82,8 @@ const actionOptions = [
   { value: "login", label: "Login" },
   { value: "logout", label: "Logout" },
   { value: "config", label: "Configured" },
+  { value: "view", label: "Viewed" },
+  { value: "export", label: "Exported" },
 ];
 
 const categoryOptions = [

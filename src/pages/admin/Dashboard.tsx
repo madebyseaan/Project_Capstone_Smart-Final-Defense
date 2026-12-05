@@ -27,6 +27,8 @@ import {
   RefreshCw,
   ShieldCheck,
   UserMinus,
+  Eye,
+  Download,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -64,6 +66,8 @@ const getActionIcon = (action: AdminAuditLog["action"]) => {
     case "login": return <LogIn className="w-3.5 h-3.5" />;
     case "logout": return <LogOut className="w-3.5 h-3.5" />;
     case "config": return <Settings className="w-3.5 h-3.5" />;
+    case "view": return <Eye className="w-3.5 h-3.5" />;
+    case "export": return <Download className="w-3.5 h-3.5" />;
   }
 };
 
@@ -79,6 +83,8 @@ const ACTION_PAST_TENSE: Record<AdminAuditLog["action"], string> = {
   login: "Signed in",
   logout: "Signed out",
   config: "Configured",
+  view: "Viewed",
+  export: "Exported",
 };
 
 const AUTH_TARGET_PREFIX = /^Login(?: attempt)?:\s*/i;

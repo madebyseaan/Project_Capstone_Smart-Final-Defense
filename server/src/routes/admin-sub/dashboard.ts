@@ -89,6 +89,9 @@ export default function (router: Router) {
       });
 
       const recentLogs = await prisma.auditLog.findMany({
+        // Audit views are deliberately silent on the dashboard; exports stay
+        // visible because they are data egress. Both remain in /admin/logs.
+        where: { NOT: { action: AuditAction.VIEW, targetType: "AuditLog" } },
         take: 10,
         orderBy: { createdAt: "desc" },
       });

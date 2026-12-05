@@ -224,8 +224,12 @@ These four items are recorded as known limitations of this merge. They are not r
 
 1. **Audit views/exports are still not logged.** `/admin/logs`, `/admin/logs/facets`, and `/admin/logs/export` write no audit row (0 rows). Follow-up: add `VIEW`/`EXPORT` to `AuditAction` (one-way enum migration) or reuse `CONFIG` with an `AuditLog` target type. Decision deferred.
 2. **`X-Forwarded-For` is still trusted from any peer.** `buildAuditContext` prefers the first XFF hop, so a direct client can spoof the recorded IP/network. Fix requires the trusted-proxy topology matrix (planning doc D1).
-3. **The ATLAS feed migration is still pending.** `20261203090000_add_atlas_schedule_feed_cursor` is not applied and `AtlasScheduleFeedCursor` does not exist. The feed is inert because `SMART_SCHEDULE_FEED_SECRET` is unset. Do not enable the feed or apply the migration without a restorable DB backup (`pg_dump` is not installed on this machine).
+3. **The ATLAS feed migration is still pending.** `20261203090000_add_atlas_schedule_feed_cursor` is not applied and `AtlasScheduleFeedCursor` does not exist. The feed is inert because `SMART_SCHEDULE_FEED_SECRET` is unset. Do not enable the feed or apply the migration without a restorable DB backup. Correction: `pg_dump` **is** installed at `C:\Program Files\PostgreSQL\18\bin` (not on PATH); `server/scripts/backup.ts` finds it. See the closure plan for the backup/rehearsal steps.
 4. **The server still accepts `?token=` on every route.** The client no longer appends the JWT to SSE URLs, but `authenticateToken` keeps the query-token fallback for backward compatibility. Follow-up: restrict it to stream routes, then remove it.
+
+**Closure plan:** `docs/AUDIT_GAP_REMEDIATION_PLAN.md` — verified topology, file-by-file changes, backup/rehearsal procedure, regression gates, and open decisions.
+
+All four gaps above were closed on 2026-12-05 on `fix/audit-gaps-final`. The list remains as the historical merge record; see §“Gap closure” for the implementation and evidence.
 
 ## Re-audit after the fixes (2026-12-05)
 
@@ -244,10 +248,7 @@ A fresh read-only audit was run against the live DB and API after all phases.
 - pm2 error log: no new error-level lines after the final restart (last system error remains 2026-12-04 00:28Z).
 
 **Still open / missed (known, not regressions)**
-- **Audit access/export is still not audited** (0 rows). This is F12; needs the view/export action decision (one-way enum migration).
-- **X-Forwarded-For trust** is unchanged (F13); needs the topology matrix.
-- **G10 migration is still pending**: `20261203090000_add_atlas_schedule_feed_cursor`; `AtlasScheduleFeedCursor` table still absent (feed inert, secret unset).
-- The server still accepts `?token=` on every route for backward compatibility; the client no longer sends it.
+- The four deferred items in this section (audit access/export, XFF trust, G10 migration, global `?token=`) were closed on 2026-12-05; see §“Gap closure”. They are retained in the accepted-gaps list above as the pre-closure record.
 - The 36 historical role-named rows and 605 historical noise rows remain by design (audit evidence is not rewritten).
 - Teacher portal is still untestable while EnrollPro is offline.
 - The two `atlas-c3-filters` full-suite failures are pre-existing and also fail on `main`.
@@ -255,9 +256,64 @@ A fresh read-only audit was run against the live DB and API after all phases.
 
 **Re-audit verdict:** the shipped scope has no new audit-data or API regressions. The remaining items are the documented deferred decisions.
 
+## Gap closure (2026-12-05)
+
+All four accepted gaps were implemented and verified on `fix/audit-gaps-final`. `main` remains untouched; the branch is ready for owner review.
+
+### G1 — audit-of-audit (closed)
+
+- `AuditAction` now includes `VIEW` and `EXPORT` (migration `20261205120000_add_audit_view_export_actions`, additive `ALTER TYPE … ADD VALUE`).
+- `GET /api/admin/logs` writes one silent `VIEW` row per admin per 5 minutes (`shouldLogCondition`, `broadcast: false`). The row is written after the query succeeds, so it does not race the page’s `fetchLogs`.
+- `GET /api/admin/logs/export` writes a `WARNING` `EXPORT` row before the CSV is sent, with `metadata.exported` matching `X-Audit-Export-Count`.
+- `/api/admin/logs/facets` is intentionally not logged; the page-open via `/logs` is the canonical view event. This keeps the staff-facet count deterministic.
+- UI: `view`/`export` labels and icons, action-filter options, detail dialog labels, and dashboard labels. The dashboard recent feed excludes audit `VIEW` rows but keeps `EXPORT` rows.
+- Category: `targetType: "AuditLog"` maps to **System settings** on both server and client; `category=other` excludes it.
+- Live evidence: 2 `VIEW` + 1 `EXPORT` row in `smart_db`; `GET /admin/logs?action=view&category=system` returns the views, `category=other` returns 0; facets show `{ targetType: "AuditLog", count: 3 }`; dashboard recent feed has 0 audit views and 1 export.
+- UI evidence: `e2e/audit-logs.spec.ts` now selects the **Viewed** filter and asserts a “Viewed audit logs…” row; screenshot `artifacts/audit-fix/e2e/05b-viewed-filter.png`.
+- Regression traps closed: `audit-routes.test.ts` deletes audit rows by `userId` before deleting the test user (the new row would otherwise hit the FK); the test DB enum was applied; the export test compares `metadata.exported` to the response header instead of a hard-coded count.
+
+### G2 — X-Forwarded-For trust (closed)
+
+- `app.set("trust proxy", "loopback")` via `server/src/config/proxy.ts`. Funnel and Vite are the only loopback proxies; direct LAN/Tailscale peers are untrusted.
+- `buildAuditContext` now uses `req.ip || req.socket.remoteAddress`; it never reads raw `X-Forwarded-For`.
+- `createAuditLog` normalizes the final IP, so direct IPv4 connections no longer store `::ffff:` prefixes.
+- Live Funnel gate: login through `https://laptop-pfvh73qk.buru-degree.ts.net` recorded `100.93.66.120` / **Tailscale** (not loopback).
+- Live direct-peer gate: `POST http://100.93.66.120:5003/api/auth/login` with `X-Forwarded-For: 203.0.113.99` recorded `100.93.66.120` / **Tailscale**; the forged value was ignored.
+- Tests: `requestContext.test.ts` proves `req.ip` wins over raw XFF and that loopback trust chooses the rightmost untrusted hop; `audit-enrichment.test.ts` adds a forged-XFF case.
+- The same fix corrects `req.ip`-keyed login/SSO rate limits and every route that passes `req.ip` explicitly to `createAuditLog`.
+
+### G3 — ATLAS schedule-feed migration (closed)
+
+- Backup: `server/backups/smart_db_2026-12-04T22-27-18.dump` (2.70 MB custom format), verified with `pg_restore --list` (contains `AuditLog` and `_prisma_migrations`).
+- Scratch rehearsal: restored into `smart_gap_rehearsal_<timestamp>`, applied both migrations with `prisma migrate deploy`, verified the enum/table/migration rows, then dropped the scratch DB. The same two migrations were then applied to `smart_db`.
+- Live result: `AtlasScheduleFeedCursor` exists, `count = 0`; both `_prisma_migrations` rows have `finished_at`; `SMART_SCHEDULE_FEED_SECRET` remains unset; the poller logs “disabled” and the 5-minute sync remains the source of truth.
+- `.env.example` now documents `SMART_SCHEDULE_FEED_SECRET` and `SMART_SCHEDULE_FEED_POLL_MS`.
+- `prisma migrate status` still exits 1 because of the squashed/legacy history; the migration rows and `to_regclass` are the gates. Do not use `migrate dev` on this DB.
+
+### G4 — query-token scope (closed)
+
+- `authenticateToken` now accepts only the `Authorization` header or the httpOnly `accessToken` cookie.
+- `authenticateSseToken` adds the legacy `?token=` fallback and is used on exactly three routes: `/api/admin/logs/stream`, `/api/admin/settings/stream`, `/api/integration/sync/stream`.
+- A throttled warning records query-token SSE use without logging the token.
+- Live gate: `GET /api/admin/logs?token=<valid>` → **401**; `GET /api/admin/logs/stream?token=<valid>` → **200** `text/event-stream`; header and cookie auth on `/api/admin/logs` → **200** both.
+- Tests: `auth-token-source.test.ts` covers header/cookie/query on both middleware variants; `audit-routes.test.ts` proves the real non-stream admin route rejects `?token=`.
+- Keep the SSE fallback for one release (stale PWA bundles and direct-HTTP clients where the `secure` cookie is not stored). Remove it only after the query-token warning stays quiet.
+
+### Verification (gap closure)
+
+- `pnpm run typecheck` — pass.
+- `pnpm run build` — pass.
+- `pnpm run lint` — 0 errors (1,343 pre-existing warnings).
+- `cd server && pnpm run build` — pass.
+- Backend suite on `smart_test_db`: **1,056 passed, 2 pre-existing `atlas-c3-filters.test.ts` failures, 77 skipped**.
+- Playwright: **3/3** (`e2e/audit-logs.spec.ts` with the new Viewed-filter check, `e2e/sync-partial.spec.ts` ×2).
+- `/api/health` — 200 after the clean restart.
+- No new `[audit] Failed to write` or audit-action errors after the clean restart. One `Argument action is missing` failure occurred during the first restart because the running process still had the pre-migration Prisma client; after `prisma generate` + clean restart it did not recur. **Deployment order: `prisma generate` → restart.**
+- Test-environment note: `smart_test_db` needed the canonical 41-row transmutation seed for the pre-existing `audit-coverage.test.ts`; after seeding, the only failures are the two known `atlas-c3-filters` ones. This is test data, not a product regression.
+
 ## Known issues / environment notes
 
-- **No `pg_dump` installed.** No full DB backup was taken. No destructive dev-DB change has been made. Do not run G10 (migration) without a restorable backup.
+- `pg_dump` **is** installed at `C:\Program Files\PostgreSQL\18\bin` (not on PATH). The gap closure took a 2.70 MB custom-format backup and restored it into a scratch DB before applying the migrations.
 - `smart_db_test` was stale (missing newer `User` columns). It was synced with `prisma db push --accept-data-loss` **against the test DB only**. The Prisma client was also stale (missing `GradingProfile`); `prisma generate` regenerated it. These are test-environment changes, not the dev DB.
 - The full backend suite has **2 pre-existing failures** in `atlas-c3-filters.test.ts`. Verified identical on `main` in a separate worktree. No branch-specific failures.
 - Teacher portal is untestable while EnrollPro is offline.
@@ -267,4 +323,4 @@ A fresh read-only audit was run against the live DB and API after all phases.
 
 ## Next
 
-G1–G9 are done. Await owner review. Remaining decisions (planning doc §10): X-Forwarded-For topology (F13), audit-of-audit enum (F12), minimum retention guard, post-wipe log, migration G10. Do not merge or push until the owner inspects the branch and screenshots.
+G1–G9 and the four accepted gaps are implemented and verified on `fix/audit-gaps-final`; see §“Gap closure”. Pending owner review/merge. The two `atlas-c3-filters` failures are pre-existing; the teacher portal remains untestable while EnrollPro is offline.

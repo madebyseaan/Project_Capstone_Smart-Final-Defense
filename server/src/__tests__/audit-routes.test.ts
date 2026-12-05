@@ -11,6 +11,7 @@ import { AuditAction, AuditSeverity } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { signAccessToken } from "../lib/tokens";
 import { GRADE_MUTATION_WHERE } from "../lib/auditQuery";
+import { resetAuditThrottle } from "../lib/auditThrottle";
 import adminRouter from "../routes/admin";
 
 const SUFFIX = `AUDIT-ROUTE-${Date.now()}`;
@@ -124,9 +125,15 @@ beforeAll(async () => {
       },
     ],
   });
+  resetAuditThrottle();
 });
 
 afterAll(async () => {
+  resetAuditThrottle();
+  // Delete every row owned by the test user first (the new VIEW/EXPORT rows
+  // use the "Audit Log" target and would otherwise survive the SUFFIX filter,
+  // then block the User delete on the FK).
+  await prisma.auditLog.deleteMany({ where: { userId } });
   await prisma.auditLog.deleteMany({ where: { target: { contains: SUFFIX } } });
   await prisma.user.deleteMany({ where: { username: TEST_USERNAME } });
 });
@@ -146,6 +153,13 @@ describe("GET /admin/logs validation", () => {
   it("rejects a negative offset with 400", async () => {
     const res = await request(app).get("/admin/logs?offset=-5").set(auth());
     expect(res.status).toBe(400);
+  });
+
+  it("rejects a query-param token on a non-stream route", async () => {
+    const res = await request(app).get(
+      `/admin/logs?token=${encodeURIComponent(token)}`
+    );
+    expect(res.status).toBe(401);
   });
 
   it("clamps an oversized limit to 200", async () => {
@@ -212,5 +226,83 @@ describe("GET /admin/logs/export", () => {
     expect(res.status).toBe(200);
     expect(res.headers["content-type"]).toContain("text/csv");
     expect(res.text).toContain(`${SUFFIX}-write`);
+  });
+});
+
+describe("audit-of-audit", () => {
+  it("writes one silent VIEW row per throttle window", async () => {
+    resetAuditThrottle();
+    const before = await prisma.auditLog.count({
+      where: { action: AuditAction.VIEW, userId },
+    });
+
+    const first = await request(app)
+      .get(`/admin/logs?search=${SUFFIX}&limit=5`)
+      .set(auth());
+    const second = await request(app)
+      .get(`/admin/logs?search=${SUFFIX}&limit=5`)
+      .set(auth());
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+
+    const rows = await prisma.auditLog.findMany({
+      where: { action: AuditAction.VIEW, userId },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(rows.length).toBe(before + 1);
+    expect(rows[0].target).toBe("Audit Log");
+    expect(rows[0].targetType).toBe("AuditLog");
+    expect(rows[0].severity).toBe(AuditSeverity.INFO);
+    expect(rows[0].details).toContain("Viewed audit logs");
+    // The free-text search must never be copied into the audit row.
+    expect(rows[0].details).not.toContain(SUFFIX);
+    expect(rows[0].metadata).toMatchObject({ page: 1, limit: 5 });
+  });
+
+  it("categorizes audit-of-audit rows under system, not other", async () => {
+    resetAuditThrottle();
+    await request(app)
+      .get(`/admin/logs?search=${SUFFIX}&limit=5`)
+      .set(auth());
+
+    const search = encodeURIComponent("Audit Log");
+    const system = await request(app)
+      .get(`/admin/logs?action=view&category=system&search=${search}`)
+      .set(auth());
+    const other = await request(app)
+      .get(`/admin/logs?action=view&category=other&search=${search}`)
+      .set(auth());
+
+    expect(system.status).toBe(200);
+    expect(other.status).toBe(200);
+    expect(
+      system.body.logs.some((row: { action: string }) => row.action === "view")
+    ).toBe(true);
+    expect(
+      other.body.logs.some((row: { action: string }) => row.action === "view")
+    ).toBe(false);
+  });
+
+  it("writes a WARNING EXPORT row for a CSV export", async () => {
+    const res = await request(app)
+      .get(`/admin/logs/export?search=${SUFFIX}`)
+      .set(auth());
+    expect(res.status).toBe(200);
+
+    // The search also matches the test user's own audit-of-audit rows through
+    // the User relation, so compare the row to the response header instead of
+    // hard-coding a fixture count.
+    const exported = Number(res.headers["x-audit-export-count"]);
+    expect(exported).toBeGreaterThan(0);
+
+    const row = await prisma.auditLog.findFirst({
+      where: { action: AuditAction.EXPORT, userId },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(row).toBeTruthy();
+    expect(row?.target).toBe("Audit Log Export");
+    expect(row?.targetType).toBe("AuditLog");
+    expect(row?.severity).toBe(AuditSeverity.WARNING);
+    expect(row?.metadata).toMatchObject({ exported, truncated: false });
   });
 });

@@ -2,6 +2,8 @@ import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import { prisma } from "../lib/prisma";
 import { verifyAccessToken } from "../lib/tokens";
+import { shouldLogCondition } from "../lib/auditThrottle";
+import { logger } from "../lib/logger";
 
 export interface AuthRequest extends Request {
   user?: {
@@ -15,17 +17,23 @@ export interface AuthRequest extends Request {
   };
 }
 
-export const authenticateToken = async (
+async function authenticate(
   req: AuthRequest,
   res: Response,
-  next: NextFunction
-): Promise<void> => {
+  next: NextFunction,
+  allowQueryToken: boolean
+): Promise<void> {
   const authHeader = req.headers["authorization"];
-  // Also accept token as query param (needed for EventSource/SSE which can't set headers)
-  // Also accept accessToken from cookie (Axios sends cookies via withCredentials)
-  const token = (authHeader && authHeader.split(" ")[1])
-    || (req.query.token as string | undefined)
-    || (req as any).cookies?.accessToken;
+  const headerToken = authHeader && authHeader.split(" ")[1];
+  // Axios/EventSource use the httpOnly access cookie. The query-token fallback
+  // is restricted to SSE routes for stale clients that still append ?token=.
+  const cookieToken = (req as any).cookies?.accessToken as string | undefined;
+  const queryToken = allowQueryToken
+    ? (req.query.token as string | undefined)
+    : undefined;
+
+  // Prefer explicit credentials over a URL token.
+  const token = headerToken || cookieToken || queryToken;
 
   if (!token) {
     res.status(401).json({ message: "Access token required" });
@@ -49,6 +57,15 @@ export const authenticateToken = async (
     return;
   }
 
+  if (queryToken && !headerToken && !cookieToken) {
+    const path = req.originalUrl.split("?")[0];
+    const key = `sse-query-token:${decoded.id}:${path}`;
+    if (shouldLogCondition(key, 60 * 60 * 1000)) {
+      // Never log the token itself — only who used the legacy fallback and where.
+      logger.warn(`[auth] SSE query token used on ${path} by user ${decoded.id}`);
+    }
+  }
+
   req.user = {
     ...decoded,
     firstName: dbUser.firstName,
@@ -56,7 +73,25 @@ export const authenticateToken = async (
     status: dbUser.status,
   };
   next();
-};
+}
+
+/** Standard auth: Authorization header or httpOnly cookie only. */
+export const authenticateToken = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> => authenticate(req, res, next, false);
+
+/**
+ * SSE auth: same as authenticateToken, plus the legacy `?token=` fallback for
+ * EventSource clients that cannot set headers. Scoped to the three /stream
+ * routes; never use it on a normal API route.
+ */
+export const authenticateSseToken = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> => authenticate(req, res, next, true);
 
 export const authorizeRoles = (...allowedRoles: string[]) => {
   return (req: AuthRequest, res: Response, next: NextFunction): void => {

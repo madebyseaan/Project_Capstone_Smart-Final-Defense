@@ -2340,7 +2340,7 @@ export interface AdminDashboardStats {
 
 export interface AdminAuditLog {
   id: string;
-  action: "create" | "update" | "delete" | "login" | "logout" | "config";
+  action: "create" | "update" | "delete" | "login" | "logout" | "config" | "view" | "export";
   user: string;
   userRole: string;
   userId?: string | null;

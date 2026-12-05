@@ -1,9 +1,14 @@
 import { describe, it, expect } from "vitest";
+import type { Request } from "express";
+import express from "express";
+import request from "supertest";
 import {
   normalizeIp,
   classifyNetwork,
   parseUserAgent,
+  buildAuditContext,
 } from "../lib/requestContext";
+import { TRUST_PROXY } from "../config/proxy";
 
 describe("normalizeIp", () => {
   it("unwraps IPv4-mapped IPv6", () => {
@@ -54,6 +59,57 @@ describe("classifyNetwork", () => {
 
   it("classifies unknown", () => {
     expect(classifyNetwork("unknown")).toBe("Unknown");
+  });
+});
+
+describe("buildAuditContext", () => {
+  function fakeReq(
+    ip: string | undefined,
+    socketIp: string,
+    headers: Record<string, string> = {}
+  ): Request {
+    return {
+      headers,
+      ip,
+      method: "GET",
+      originalUrl: "/api/example?secret=1",
+      url: "/api/example?secret=1",
+      socket: { remoteAddress: socketIp },
+    } as unknown as Request;
+  }
+
+  it("uses req.ip and ignores the raw X-Forwarded-For header", () => {
+    const ctx = buildAuditContext(
+      fakeReq("203.0.113.50", "203.0.113.50", {
+        "x-forwarded-for": "1.2.3.4",
+      })
+    );
+    expect(ctx.ip).toBe("203.0.113.50");
+    expect(ctx.network).toBe("Public Internet");
+  });
+
+  it("falls back to the socket address when req.ip is unavailable", () => {
+    const ctx = buildAuditContext(fakeReq(undefined, "::ffff:192.168.1.5"));
+    expect(ctx.ip).toBe("192.168.1.5");
+    expect(ctx.network).toBe("School LAN");
+  });
+});
+
+describe("trust proxy", () => {
+  it("trusts XFF from loopback and chooses the rightmost untrusted hop", async () => {
+    const app = express();
+    app.set("trust proxy", TRUST_PROXY);
+    app.get("/ip", (req, res) => {
+      res.json({ ip: req.ip });
+    });
+
+    const res = await request(app)
+      .get("/ip")
+      .set("X-Forwarded-For", "198.51.100.99, 203.0.113.7");
+
+    // 198.51.100.99 is the client-supplied left-hand hop. The trusted loopback
+    // proxy appends the real client at the right; Express must choose that one.
+    expect(res.body.ip).toBe("203.0.113.7");
   });
 });
 
