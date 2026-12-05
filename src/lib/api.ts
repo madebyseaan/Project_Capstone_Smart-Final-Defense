@@ -2276,6 +2276,7 @@ export interface DraftScheduleEntryDto {
   facultyLabel: string | null;
   subjectSmartId: string | null;
   sectionSmartId: string | null;
+  sectionGradeLevel: string | null;
   unmapped: string[];
 }
 

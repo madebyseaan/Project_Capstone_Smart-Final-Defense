@@ -1,5 +1,5 @@
-﻿import { useState, useEffect, useRef } from "react";
-import { CalendarDays, Clock, RefreshCw, BookOpen, MapPin, AlertTriangle, CalendarClock, Sun, Coffee, UtensilsCrossed, Info } from "lucide-react";
+﻿import { useState, useEffect, useRef, useMemo } from "react";
+import { CalendarDays, Clock, RefreshCw, BookOpen, MapPin, AlertTriangle, CalendarClock, Sun, Info } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -8,25 +8,25 @@ import { useSyncStream } from "@/hooks/useSyncStream";
 import {
   scheduleApi,
   type ScheduleDataDto,
+  type ScheduleEntryDto,
   type ScheduleTermInfo,
 } from "@/lib/api";
 import { useTheme } from "@/contexts/ThemeContext";
 import MobileSchedule from "./components/MobileSchedule";
-import ProposedSchedule from "./components/ProposedSchedule";
+import ScheduleTimetable, { type TimetableEntryMeta } from "./components/ScheduleTimetable";
 import ScheduleViewToggle, { type ScheduleView } from "./components/ScheduleViewToggle";
 import { useDraftSchedule } from "./components/useDraftSchedule";
 import { markProposalSeen, readSeenMarker } from "./components/scheduleDraftSeen";
+import { buildScheduleDiff } from "./components/scheduleDiff";
+import { toTimetableEntry } from "./components/proposedTimetable";
 import {
-  DAYS,
   DAY_LABELS,
-  DAY_SHORT,
   formatGradeShort,
   formatSectionLabel,
   formatTime12h,
   getDayKey,
   getGradeColors,
   getTimeSlots,
-  eventIdentity,
   roomDisplay,
   shortenSubject,
   stripGradeSuffix,
@@ -146,16 +146,117 @@ export default function TeacherSchedule() {
     />
   ) : null;
 
-  const proposedPanel = (
-    <ProposedSchedule
-      data={draft.data}
-      savedEntries={schedule?.entries ?? []}
+  const savedEntries = useMemo(() => schedule?.entries ?? [], [schedule?.entries]);
+  const proposed = useMemo(() => {
+    if (!sharedDraft) return null;
+    const diff = buildScheduleDiff(sharedDraft.entries, savedEntries);
+    const entries = diff.rows.map((row) => toTimetableEntry(row, savedEntries));
+    const meta = new Map<string, TimetableEntryMeta>();
+    const metaLabels = new Map<string, string>();
+    diff.rows.forEach((row, index) => {
+      if (row.change === "unchanged") return;
+      meta.set(entries[index].id, {
+        change: row.change,
+        previousSlot: row.from
+          ? `${DAY_LABELS[row.from.day.toUpperCase()] ?? row.from.day} ${formatTime12h(row.from.startTime)}`
+          : undefined,
+      });
+      metaLabels.set(entries[index].id, row.change === "new" ? "New" : "Moved");
+    });
+    const byDay: Record<string, ScheduleEntryDto[]> = {
+      MONDAY: [], TUESDAY: [], WEDNESDAY: [], THURSDAY: [], FRIDAY: [],
+    };
+    for (const entry of entries) {
+      if (byDay[entry.day]) byDay[entry.day].push(entry);
+    }
+    return {
+      entries,
+      meta,
+      metaLabels,
+      diff,
+      byDay,
+      gridRows: getTimeSlots(
+        entries,
+        schedule?.specialEvents ?? [],
+        schedule?.timeSlots ?? [],
+        schedule?.meta?.shiftWindows ?? [],
+      ),
+    };
+  }, [sharedDraft, savedEntries, schedule?.specialEvents, schedule?.timeSlots, schedule?.meta?.shiftWindows]);
+
+  const changeCount = proposed
+    ? proposed.diff.counts.new + proposed.diff.counts.moved + proposed.diff.counts.removed
+    : 0;
+
+  const proposalBanner = proposed ? (
+    <div className="border-b border-amber-300/50 bg-amber-50/60 px-4 py-3 lg:px-5">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+        <span className="font-semibold text-amber-800 dark:text-amber-300">Proposed schedule — may change</span>
+        <span className="text-muted-foreground">Your saved schedule is still the official one.</span>
+        {sharedDraft?.lastEditedAt && (
+          <span className="text-muted-foreground">
+            Last edited {new Date(sharedDraft.lastEditedAt).toLocaleString()}
+          </span>
+        )}
+        <span className="text-muted-foreground">
+          {changeCount === 0
+            ? "No changes from your saved schedule."
+            : `${changeCount} change${changeCount === 1 ? "" : "s"} from your saved schedule`}
+        </span>
+      </div>
+    </div>
+  ) : null;
+
+  const proposalFooter = proposed && proposed.diff.removed.length > 0 ? (
+    <div>
+      <p className="text-xs font-medium text-muted-foreground">Not in this proposal</p>
+      <div className="mt-1.5 flex flex-wrap gap-1.5">
+        {proposed.diff.removed.map((entry) => (
+          <span key={entry.id} className="rounded-full bg-muted px-2.5 py-1 text-[11px] text-muted-foreground">
+            <span className="font-medium text-foreground line-through">{entry.subject.name}</span> ·{" "}
+            {entry.section.name} · {DAY_LABELS[entry.day.toUpperCase()] ?? entry.day} {formatTime12h(entry.startTime)}
+          </span>
+        ))}
+      </div>
+    </div>
+  ) : null;
+
+  const savedPanel = (
+    <ScheduleTimetable
+      entries={savedEntries}
+      specialEvents={schedule?.specialEvents}
+      timeSlots={schedule?.timeSlots}
+      shiftWindows={schedule?.meta?.shiftWindows}
+      badge="published"
       termLabel={termLabel}
-      loading={draft.loading}
-      error={draft.error}
-      lastLoadedAt={draft.lastLoadedAt}
-      onRefresh={draft.refresh}
+      empty={<p className="text-sm text-muted-foreground">No published classes for this term.</p>}
     />
+  );
+
+  const proposedPanel = proposed ? (
+    <ScheduleTimetable
+      entries={proposed.entries}
+      meta={proposed.meta}
+      specialEvents={schedule?.specialEvents}
+      timeSlots={schedule?.timeSlots}
+      shiftWindows={schedule?.meta?.shiftWindows}
+      badge="draft"
+      termLabel={termLabel}
+      banner={proposalBanner}
+      footer={proposalFooter}
+      empty={<p className="text-sm text-muted-foreground">This proposal has no classes for this term.</p>}
+    />
+  ) : null;
+
+  const headerBusy = view === "proposed" ? draft.loading : refreshing;
+  const handleHeaderRefresh = view === "proposed" ? draft.refresh : handleRefresh;
+
+  const proposalLoading = (
+    <Card className="rounded-2xl border border-border bg-card shadow-sm">
+      <CardContent className="p-8 text-center">
+        <p className="text-sm font-medium text-muted-foreground">Loading the proposed schedule…</p>
+      </CardContent>
+    </Card>
   );
 
   const proposalHint = view === "saved" && sharedDraft && hasNewProposal ? (
@@ -328,11 +429,34 @@ export default function TeacherSchedule() {
         {notices}
         {proposalHint}
 
-        {/* Proposed view is available even without a published schedule */}
-        {view === "proposed" ? proposedPanel : null}
-
-        {/* Empty state card */}
-        <Card className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
+        {view === "proposed" ? (
+          proposed ? (
+          <>
+            <div className="lg:hidden">
+              <MobileSchedule
+                totalClasses={proposed.entries.length}
+                terms={terms}
+                activeTerm={activeTerm}
+                onTermChange={setSelectedTerm}
+                todayKey={todayKey}
+                byDay={proposed.byDay}
+                gridRows={proposed.gridRows}
+                refreshing={draft.loading}
+                onRefresh={draft.refresh}
+                notices={notices}
+                viewBadge="Draft"
+                banner={proposalBanner}
+                footer={proposalFooter}
+                entryMeta={proposed.metaLabels}
+              />
+            </div>
+            <div className="hidden lg:block">{proposedPanel}</div>
+          </>
+          ) : (
+            proposalLoading
+          )
+        ) : (
+          <Card className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
           <CardContent className="p-10 flex flex-col items-center justify-center text-center">
             <div className="w-20 h-20 rounded-[1.75rem] bg-muted flex items-center justify-center mb-6">
               <CalendarClock className="w-9 h-9 text-muted-foreground" />
@@ -378,6 +502,7 @@ export default function TeacherSchedule() {
             </div>
           </CardContent>
         </Card>
+        )}
       </div>
     );
   }
@@ -388,7 +513,26 @@ export default function TeacherSchedule() {
       <div className="lg:hidden">
         {viewToggle && <div className="mb-3 flex justify-end">{viewToggle}</div>}
         {view === "proposed" ? (
-          proposedPanel
+          proposed ? (
+            <MobileSchedule
+              totalClasses={proposed.entries.length}
+              terms={terms}
+              activeTerm={activeTerm}
+              onTermChange={setSelectedTerm}
+              todayKey={todayKey}
+              byDay={proposed.byDay}
+              gridRows={proposed.gridRows}
+              refreshing={draft.loading}
+              onRefresh={draft.refresh}
+              notices={notices}
+              viewBadge="Draft"
+              banner={proposalBanner}
+              footer={proposalFooter}
+              entryMeta={proposed.metaLabels}
+            />
+          ) : (
+            proposalLoading
+          )
         ) : (
           <MobileSchedule
             totalClasses={schedule.count}
@@ -401,6 +545,7 @@ export default function TeacherSchedule() {
             refreshing={refreshing}
             onRefresh={handleRefresh}
             notices={notices}
+            viewBadge="Published"
           />
         )}
       </div>
@@ -410,17 +555,21 @@ export default function TeacherSchedule() {
       <div className="hidden lg:block">
         <PageHeader
           title="My Schedule"
-          description={`S.Y. ${schedule.schoolYear} · ${schedule.count} class${schedule.count !== 1 ? "es" : ""} per week`}
+          description={
+            view === "proposed" && proposed
+              ? `S.Y. ${schedule.schoolYear} · Proposed schedule · ${proposed.entries.length} class${proposed.entries.length === 1 ? "" : "es"}`
+              : `S.Y. ${schedule.schoolYear} · ${schedule.count} class${schedule.count !== 1 ? "es" : ""} per week`
+          }
           footer={filterContent}
           actions={
             <Button
-              onClick={handleRefresh}
-              disabled={refreshing}
+              onClick={handleHeaderRefresh}
+              disabled={headerBusy}
               variant="outline"
               className="h-12 px-6 rounded-xl border-border text-foreground font-semibold hover:bg-muted text-sm shadow-sm"
             >
-              <RefreshCw className={`w-4 h-4 mr-2 ${refreshing ? "animate-spin" : ""}`} />
-              {refreshing ? "Syncing..." : "Refresh"}
+              <RefreshCw className={`w-4 h-4 mr-2 ${headerBusy ? "animate-spin" : ""}`} />
+              {headerBusy ? (view === "proposed" ? "Refreshing..." : "Syncing...") : "Refresh"}
             </Button>
           }
         />
@@ -429,172 +578,9 @@ export default function TeacherSchedule() {
       {notices}
       {proposalHint}
 
-      {view === "proposed" ? proposedPanel : (
+      {view === "proposed" ? (proposedPanel ?? proposalLoading) : (
         <>
-      {/* Weekly Timetable Grid */}
-      <div>
-      <Card className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-        <CardContent className="p-0">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[700px]">
-              <thead>
-                <tr className="border-b border-border" style={{ backgroundColor: `${colors.primary}08` }}>
-                  <th className="sticky left-0 z-20 w-[84px] bg-card px-3 py-5 lg:w-[120px] lg:px-4 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">Time</th>
-                  {DAYS.map((day) => {
-                    const isToday = day === todayKey;
-                    return (
-                      <th key={day} className={`px-3 py-5 text-center ${isToday ? "bg-primary/5" : ""}`}>
-                        <div className="flex flex-col items-center gap-1.5">
-                          <span className={`text-xs font-bold uppercase tracking-widest ${isToday ? "text-primary" : "text-muted-foreground"}`}>
-                            {DAY_SHORT[day]}
-                          </span>
-                          {isToday && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider text-white" style={{ backgroundColor: colors.primary }}>
-                              Today
-                            </span>
-                          )}
-                        </div>
-                      </th>
-                    );
-                  })}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {gridRows.map((slot, idx) => {
-                  // --- Break row (contract §4.4 specialEvents window) ---
-                  if (slot.type === "break") {
-                    const BreakIcon = slot.breakType === "lunch" ? UtensilsCrossed : slot.breakType === "recess" ? Coffee : Sun;
-                    const label = slot.eventName;
-                    const tone = slot.breakType === "lunch" ? "orange" : slot.breakType === "recess" ? "amber" : "slate";
-                    return (
-                      <tr key={`break-${idx}`} className="border-y border-dashed border-border">
-                        {/* Time column */}
-                        <td className="sticky left-0 z-10 whitespace-nowrap border-r border-border bg-card px-3 py-3 align-middle lg:px-4">
-                          <div className="flex items-center gap-2.5">
-                            <div className={`hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg lg:flex ${tone === "orange" ? "bg-orange-50" : tone === "amber" ? "bg-amber-50" : "bg-slate-100"}`}>
-                              <BreakIcon className={`w-4 h-4 ${tone === "orange" ? "text-orange-400" : tone === "amber" ? "text-amber-500" : "text-muted-foreground"}`} />
-                            </div>
-                            <div className="leading-none">
-                              <p className="text-sm font-bold text-muted-foreground whitespace-nowrap">{formatTime12h(slot.start)}</p>
-                              <p className="text-[11px] font-semibold text-muted-foreground whitespace-nowrap mt-1">{formatTime12h(slot.end)}</p>
-                            </div>
-                          </div>
-                        </td>
-                        {/* Day columns — only the days the window applies to (§4.4 days[]) */}
-                        {DAYS.map((day) => {
-                          const applies = slot.days.length === 0 || slot.days.includes(day);
-                          if (!applies) {
-                            return (
-                              <td key={day} className="px-2 py-2 align-middle">
-                                <div className={`min-h-[88px] rounded-2xl ${day === todayKey ? "bg-primary/[0.03]" : "bg-muted/40"}`} />
-                              </td>
-                            );
-                          }
-                          return (
-                            <td key={day} className="px-2 py-2 align-middle">
-                              <div className={`min-h-[88px] rounded-2xl border border-dashed flex flex-col items-center justify-center gap-1 ${
-                                tone === "orange"
-                                  ? "border-orange-200/60 bg-orange-50/30"
-                                  : tone === "amber"
-                                    ? "border-amber-200/60 bg-amber-50/30"
-                                    : "border-border bg-muted/30"
-                              }`}>
-                                <BreakIcon className={`w-4 h-4 ${tone === "orange" ? "text-orange-300" : tone === "amber" ? "text-amber-400" : "text-muted-foreground"}`} />
-                                <span className={`text-[10px] font-bold uppercase tracking-wider ${tone === "orange" ? "text-orange-400" : tone === "amber" ? "text-amber-400" : "text-muted-foreground"}`}>
-                                  {label}
-                                </span>
-                              </div>
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    );
-                  }
-
-                  // --- Class row ---
-                  return (
-                    <tr key={idx} className="group hover:bg-muted/40 transition-colors">
-                      {/* Time column — single line, no wrap */}
-                      <td className="sticky left-0 z-10 whitespace-nowrap border-r border-border bg-card px-3 py-4 align-middle lg:px-4">
-                        <div className="flex items-center gap-2.5">
-                          <div className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted lg:flex">
-                            <Clock className="w-4 h-4 text-muted-foreground" />
-                          </div>
-                          <div className="leading-none">
-                            <p className="text-sm font-bold text-foreground whitespace-nowrap">{formatTime12h(slot.start)}</p>
-                            <p className="text-[11px] font-semibold text-muted-foreground whitespace-nowrap mt-1">{formatTime12h(slot.end)}</p>
-                          </div>
-                        </div>
-                      </td>
-                      {/* Day columns */}
-                      {DAYS.map((day) => {
-                        const entry = slot.entries[day];
-                        if (!entry) {
-                          const applicableEvents = (slot.events ?? []).filter(
-                            (event) => event.days.length === 0 || event.days.includes(day),
-                          );
-                          return (
-                            <td key={day} className="px-2 py-2 align-middle">
-                              <div className={`min-h-[88px] rounded-2xl flex flex-col items-center justify-center gap-1 ${
-                                applicableEvents.length > 0
-                                  ? "border border-dashed border-amber-200/60 bg-amber-50/30"
-                                  : day === todayKey ? "bg-primary/[0.03]" : "bg-muted/40"
-                              }`}>
-                                {applicableEvents.length > 0 && (
-                                  <>
-                                    <Coffee className="w-4 h-4 text-amber-400" />
-                                    {applicableEvents.map((event) => (
-                                      <span
-                                        key={eventIdentity(event)}
-                                        className="text-[10px] font-bold uppercase tracking-wider text-amber-400"
-                                      >
-                                        {event.eventName}
-                                      </span>
-                                    ))}
-                                  </>
-                                )}
-                              </div>
-                            </td>
-                          );
-                        }
-                        const gc = getGradeColors(entry.section.gradeLevel);
-                        return (
-                          <td key={day} className="px-2 py-2 align-top">
-                            <div className={`rounded-2xl border ${gc.cell} p-3 transition-all hover:shadow-md hover:-translate-y-0.5 cursor-default h-[88px] flex flex-col justify-between`}>
-                              {/* Subject */}
-                              <div>
-                                <p className={`text-[13px] font-bold ${gc.text} leading-tight line-clamp-1`} title={entry.subject.name}>{shortenSubject(stripGradeSuffix(entry.subject.name))}</p>
-                                {/* Grade + Section */}
-                                <p className="text-[11px] font-bold text-muted-foreground mt-0.5 line-clamp-1" title={formatSectionLabel(entry.section.gradeLevel, entry.section.name)}>
-                                  {formatSectionLabel(entry.section.gradeLevel, entry.section.name)}
-                                </p>
-                              </div>
-                              {/* Room — label from the ATLAS crosswalk (§4.3) */}
-                              <div className="flex items-center gap-1">
-                                {roomDisplay(entry) ? (
-                                  <>
-                                    <MapPin className="w-3 h-3 text-muted-foreground flex-shrink-0" />
-                                    <span className="text-[11px] font-bold text-muted-foreground whitespace-nowrap" title={roomDisplay(entry)!.title}>
-                                      {roomDisplay(entry)!.text}
-                                    </span>
-                                  </>
-                                ) : (
-                                  <span className="text-[11px] text-muted-foreground">&nbsp;</span>
-                                )}
-                              </div>
-                            </div>
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </CardContent>
-      </Card>
-      </div>
+      {savedPanel}
 
       {/* Today's Classes — desktop */}
       {todayClasses.length > 0 && (

@@ -58,6 +58,14 @@ export interface MobileScheduleProps {
   refreshing: boolean;
   onRefresh: () => void;
   notices?: ReactNode;
+  /** Schedule state shown in the header: Published (saved) or Draft (proposed). */
+  viewBadge?: "Published" | "Draft";
+  /** Proposal banner rendered under the header (may change / last edited). */
+  banner?: ReactNode;
+  /** Extra content inside the schedule column, e.g. removed classes. */
+  footer?: ReactNode;
+  /** entry.id -> "New" | "Moved" chip for the proposed view. */
+  entryMeta?: Map<string, string>;
 }
 
 const CARD =
@@ -89,6 +97,10 @@ export default function MobileSchedule({
   refreshing,
   onRefresh,
   notices,
+  viewBadge,
+  banner,
+  footer,
+  entryMeta,
 }: MobileScheduleProps) {
   const [view, setView] = useState<MobileView>("day");
   const [selectedDay, setSelectedDay] = useState<string>(todayKey || "MONDAY");
@@ -184,9 +196,23 @@ export default function MobileSchedule({
 
           <div className="min-w-0 flex-1">
             <p className="text-[0.8rem] font-medium text-muted-foreground">{weekdayLabel}</p>
-            <h1 className="mt-0.5 text-[1.5rem] font-semibold leading-tight tracking-tight text-foreground">
-              This week
-            </h1>
+            <div className="mt-0.5 flex flex-wrap items-center gap-2">
+              <h1 className="text-[1.5rem] font-semibold leading-tight tracking-tight text-foreground">
+                This week
+              </h1>
+              {viewBadge && (
+                <span
+                  className={cn(
+                    "rounded-full px-2 py-0.5 text-[0.7rem] font-semibold uppercase tracking-wide",
+                    viewBadge === "Draft"
+                      ? "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
+                      : "bg-primary/10 text-primary",
+                  )}
+                >
+                  {viewBadge}
+                </span>
+              )}
+            </div>
             <p className="mt-1 text-[0.8rem] font-medium text-muted-foreground">
               {totalClasses} classes
             </p>
@@ -206,6 +232,8 @@ export default function MobileSchedule({
           </button>
         </div>
       </header>
+
+      {banner}
 
       {notices}
 
@@ -365,6 +393,7 @@ export default function MobileSchedule({
                     : "upcoming";
                 const gc = getGradeColors(entry.section.gradeLevel);
                 const room = roomDisplay(entry);
+                const changeLabel = entryMeta?.get(entry.id);
 
                 return (
                   <div key={entry.id} className="flex gap-3">
@@ -391,14 +420,30 @@ export default function MobileSchedule({
                         status === "now" && "ring-2 ring-primary/20",
                       )}
                     >
-                      <p
-                        className="line-clamp-2 text-[1rem] font-semibold leading-snug text-foreground"
-                        title={entry.subject.name}
-                      >
-                        {stripGradeSuffix(entry.subject.name)}
-                      </p>
+                      <div className="flex items-start justify-between gap-2">
+                        <p
+                          className="line-clamp-2 text-[1rem] font-semibold leading-snug text-foreground"
+                          title={entry.subject.name}
+                        >
+                          {stripGradeSuffix(entry.subject.name)}
+                        </p>
+                        {changeLabel && (
+                          <span
+                            className={cn(
+                              "shrink-0 rounded-full px-1.5 py-0.5 text-[0.65rem] font-semibold uppercase tracking-wide",
+                              changeLabel === "New"
+                                ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300"
+                                : "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300",
+                            )}
+                          >
+                            {changeLabel}
+                          </span>
+                        )}
+                      </div>
                       <p className="mt-0.5 truncate text-[0.8rem] font-medium text-muted-foreground">
-                        {formatSectionLabel(entry.section.gradeLevel, entry.section.name)}
+                        {entry.section.gradeLevel
+                          ? formatSectionLabel(entry.section.gradeLevel, entry.section.name)
+                          : entry.section.name}
                       </p>
                       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8rem] font-medium text-muted-foreground">
                         {room && (
@@ -514,6 +559,8 @@ export default function MobileSchedule({
           </div>
         </div>
       )}
+
+      {footer}
     </div>
   );
 }

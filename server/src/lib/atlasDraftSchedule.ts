@@ -33,6 +33,7 @@ import {
   getCachedEnrollProTeachers,
 } from './syncCache';
 import { resolveCrosswalkLabels } from './atlasScheduleSync';
+import { mapGradeLevel } from './atlasUtils';
 import {
   normalizeAtlasDraftPayload,
   toAtlasScheduleFailure,
@@ -56,6 +57,8 @@ export interface DraftEntryView extends AtlasDraftEntry {
   subjectSmartId: string | null;
   /** SMART Section.id resolved from the crosswalk (diffing against Saved). */
   sectionSmartId: string | null;
+  /** Section grade level (GRADE_7..GRADE_10) from the crosswalk, for colours. */
+  sectionGradeLevel: string | null;
   unmapped: string[];
 }
 
@@ -268,6 +271,7 @@ async function withLabels(
       facultyLabel: faculty?.label ?? null,
       subjectSmartId: subject?.smartId ?? null,
       sectionSmartId: section?.smartId ?? null,
+      sectionGradeLevel: section?.detail ? mapGradeLevel(section.detail) : null,
       unmapped,
     };
   });

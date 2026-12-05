@@ -113,6 +113,8 @@ The teacher-facing half is now implemented, independent of the feed secret:
 - `Saved | Proposed` control on `/teacher/schedule` (desktop header footer and mobile),
   Saved is the permanent default; the control only appears while a shared draft
   exists for the active term.
+- One timetable UI for both views: the same weekly grid card carries a
+  `Published` or `Draft` badge in its header. No separate draft card.
 - Proposed view carries `Proposed schedule · May change`, `source.lastEditedAt`,
   and the line `Your saved schedule is still the official one.`
 - Changed-class marking computed in SMART: New / Moved / Removed, matching on
