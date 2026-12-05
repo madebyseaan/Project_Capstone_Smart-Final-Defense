@@ -1,11 +1,10 @@
 /**
  * ScheduleTimetable — the single weekly-grid card used by both the SAVED and
- * PROPOSED views. The only difference is the header badge (Published / Draft),
- * the proposal banner, and per-cell New / Moved markers computed by scheduleDiff.
+ * PROPOSED views. It is intentionally identical to the published timetable:
+ * the only Draft/Published indicator lives in the page header badge.
  */
 import type { ReactNode } from "react";
-import { CalendarDays, Clock, Coffee, MapPin, Sun, UtensilsCrossed } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Clock, Coffee, MapPin, Sun, UtensilsCrossed } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { useTheme } from "@/contexts/ThemeContext";
 import type {
@@ -26,51 +25,21 @@ import {
   stripGradeSuffix,
 } from "./ScheduleShared";
 
-export interface TimetableEntryMeta {
-  change: "new" | "moved";
-  /** e.g. "Monday 7:30 AM" for a moved class. */
-  previousSlot?: string;
-}
-
 interface ScheduleTimetableProps {
   entries: ScheduleEntryDto[];
-  meta?: Map<string, TimetableEntryMeta>;
   specialEvents?: ScheduleSpecialEvent[];
   timeSlots?: ScheduleTimeSlot[];
   shiftWindows?: ScheduleShiftWindow[];
-  badge: "published" | "draft";
-  termLabel?: string;
-  banner?: ReactNode;
-  footer?: ReactNode;
   empty?: ReactNode;
 }
 
 const CARD = "overflow-hidden rounded-2xl border border-border bg-card shadow-sm";
 
-function ChangeChip({ change }: { change: TimetableEntryMeta["change"] }) {
-  return (
-    <span
-      className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${
-        change === "new"
-          ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300"
-          : "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
-      }`}
-    >
-      {change === "new" ? "New" : "Moved"}
-    </span>
-  );
-}
-
 export default function ScheduleTimetable({
   entries,
-  meta,
   specialEvents = [],
   timeSlots = [],
   shiftWindows = [],
-  badge,
-  termLabel,
-  banner,
-  footer,
   empty,
 }: ScheduleTimetableProps) {
   const { colors } = useTheme();
@@ -80,37 +49,6 @@ export default function ScheduleTimetable({
 
   return (
     <Card className={CARD}>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 lg:px-5">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-            <CalendarDays className="h-4 w-4" aria-hidden="true" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base font-semibold text-foreground">Weekly Timetable</h2>
-              {badge === "draft" ? (
-                <Badge
-                  variant="secondary"
-                  className="rounded-full border-0 bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
-                >
-                  Draft
-                </Badge>
-              ) : (
-                <Badge
-                  variant="secondary"
-                  className="rounded-full border-0 bg-primary/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary"
-                >
-                  Published
-                </Badge>
-              )}
-              {termLabel && <span className="text-xs font-medium text-muted-foreground">{termLabel}</span>}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {banner}
-
       {slots.length === 0 ? (
         <CardContent className="p-8">
           {empty ?? <p className="text-sm text-muted-foreground">No classes for this term.</p>}
@@ -218,31 +156,18 @@ export default function ScheduleTimetable({
                         }
 
                         const gc = getGradeColors(entry.section.gradeLevel);
-                        const change = meta?.get(entry.id);
+                        const sectionText = entry.section.gradeLevel
+                          ? formatSectionLabel(entry.section.gradeLevel, entry.section.name)
+                          : entry.section.name;
                         return (
                           <td key={day} className="px-2 py-2 align-top">
-                            <div
-                              className={`flex h-[88px] flex-col justify-between rounded-2xl border p-3 transition-all hover:-translate-y-0.5 hover:shadow-md ${gc.cell}`}
-                              title={change?.previousSlot ? `Moved from ${change.previousSlot}` : undefined}
-                            >
+                            <div className={`flex h-[88px] flex-col justify-between rounded-2xl border p-3 transition-all hover:-translate-y-0.5 hover:shadow-md ${gc.cell}`}>
                               <div>
-                                <div className="flex items-start justify-between gap-1">
-                                  <p className={`line-clamp-1 text-[13px] font-bold leading-tight ${gc.text}`} title={entry.subject.name}>
-                                    {shortenSubject(stripGradeSuffix(entry.subject.name))}
-                                  </p>
-                                  {change && <ChangeChip change={change.change} />}
-                                </div>
-                                <p
-                                  className="mt-0.5 line-clamp-1 text-[11px] font-bold text-muted-foreground"
-                                  title={
-                                    entry.section.gradeLevel
-                                      ? formatSectionLabel(entry.section.gradeLevel, entry.section.name)
-                                      : entry.section.name
-                                  }
-                                >
-                                  {entry.section.gradeLevel
-                                    ? formatSectionLabel(entry.section.gradeLevel, entry.section.name)
-                                    : entry.section.name}
+                                <p className={`line-clamp-1 text-[13px] font-bold leading-tight ${gc.text}`} title={entry.subject.name}>
+                                  {shortenSubject(stripGradeSuffix(entry.subject.name))}
+                                </p>
+                                <p className="mt-0.5 line-clamp-1 text-[11px] font-bold text-muted-foreground" title={sectionText}>
+                                  {sectionText}
                                 </p>
                               </div>
                               <div className="flex items-center gap-1">
@@ -269,8 +194,6 @@ export default function ScheduleTimetable({
           </div>
         </CardContent>
       )}
-
-      {footer && <div className="border-t border-border px-4 py-3 lg:px-5">{footer}</div>}
     </Card>
   );
 }

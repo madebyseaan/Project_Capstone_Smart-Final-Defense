@@ -60,12 +60,6 @@ export interface MobileScheduleProps {
   notices?: ReactNode;
   /** Schedule state shown in the header: Published (saved) or Draft (proposed). */
   viewBadge?: "Published" | "Draft";
-  /** Proposal banner rendered under the header (may change / last edited). */
-  banner?: ReactNode;
-  /** Extra content inside the schedule column, e.g. removed classes. */
-  footer?: ReactNode;
-  /** entry.id -> "New" | "Moved" chip for the proposed view. */
-  entryMeta?: Map<string, string>;
 }
 
 const CARD =
@@ -98,9 +92,6 @@ export default function MobileSchedule({
   onRefresh,
   notices,
   viewBadge,
-  banner,
-  footer,
-  entryMeta,
 }: MobileScheduleProps) {
   const [view, setView] = useState<MobileView>("day");
   const [selectedDay, setSelectedDay] = useState<string>(todayKey || "MONDAY");
@@ -232,8 +223,6 @@ export default function MobileSchedule({
           </button>
         </div>
       </header>
-
-      {banner}
 
       {notices}
 
@@ -393,7 +382,6 @@ export default function MobileSchedule({
                     : "upcoming";
                 const gc = getGradeColors(entry.section.gradeLevel);
                 const room = roomDisplay(entry);
-                const changeLabel = entryMeta?.get(entry.id);
 
                 return (
                   <div key={entry.id} className="flex gap-3">
@@ -420,26 +408,12 @@ export default function MobileSchedule({
                         status === "now" && "ring-2 ring-primary/20",
                       )}
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <p
-                          className="line-clamp-2 text-[1rem] font-semibold leading-snug text-foreground"
-                          title={entry.subject.name}
-                        >
-                          {stripGradeSuffix(entry.subject.name)}
-                        </p>
-                        {changeLabel && (
-                          <span
-                            className={cn(
-                              "shrink-0 rounded-full px-1.5 py-0.5 text-[0.65rem] font-semibold uppercase tracking-wide",
-                              changeLabel === "New"
-                                ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300"
-                                : "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300",
-                            )}
-                          >
-                            {changeLabel}
-                          </span>
-                        )}
-                      </div>
+                      <p
+                        className="line-clamp-2 text-[1rem] font-semibold leading-snug text-foreground"
+                        title={entry.subject.name}
+                      >
+                        {stripGradeSuffix(entry.subject.name)}
+                      </p>
                       <p className="mt-0.5 truncate text-[0.8rem] font-medium text-muted-foreground">
                         {entry.section.gradeLevel
                           ? formatSectionLabel(entry.section.gradeLevel, entry.section.name)
@@ -559,8 +533,6 @@ export default function MobileSchedule({
           </div>
         </div>
       )}
-
-      {footer}
     </div>
   );
 }

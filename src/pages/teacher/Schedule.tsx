@@ -13,11 +13,10 @@ import {
 } from "@/lib/api";
 import { useTheme } from "@/contexts/ThemeContext";
 import MobileSchedule from "./components/MobileSchedule";
-import ScheduleTimetable, { type TimetableEntryMeta } from "./components/ScheduleTimetable";
+import ScheduleTimetable from "./components/ScheduleTimetable";
 import ScheduleViewToggle, { type ScheduleView } from "./components/ScheduleViewToggle";
 import { useDraftSchedule } from "./components/useDraftSchedule";
 import { markProposalSeen, readSeenMarker } from "./components/scheduleDraftSeen";
-import { buildScheduleDiff } from "./components/scheduleDiff";
 import { toTimetableEntry } from "./components/proposedTimetable";
 import {
   DAY_LABELS,
@@ -129,6 +128,21 @@ export default function TeacherSchedule() {
     }
   };
 
+  // With no published schedule at all, the proposal is the only timetable to
+  // show. Open it once, automatically; a teacher can still switch back to Saved.
+  const autoOpenedDraft = useRef(false);
+  useEffect(() => {
+    if (autoOpenedDraft.current) return;
+    if (!schedule || schedule.count > 0 || !sharedDraft) return;
+    autoOpenedDraft.current = true;
+    setView("proposed");
+    setProposalNotice(null);
+    if (sharedDraft.draftMarker) {
+      markProposalSeen(schedule.schoolYear, activeTerm, sharedDraft.draftMarker);
+      setSeenMarker(sharedDraft.draftMarker);
+    }
+  }, [schedule, sharedDraft, activeTerm]);
+
   const handleViewChange = (next: ScheduleView) => {
     if (next === "saved") {
       setView("saved");
@@ -149,20 +163,7 @@ export default function TeacherSchedule() {
   const savedEntries = useMemo(() => schedule?.entries ?? [], [schedule?.entries]);
   const proposed = useMemo(() => {
     if (!sharedDraft) return null;
-    const diff = buildScheduleDiff(sharedDraft.entries, savedEntries);
-    const entries = diff.rows.map((row) => toTimetableEntry(row, savedEntries));
-    const meta = new Map<string, TimetableEntryMeta>();
-    const metaLabels = new Map<string, string>();
-    diff.rows.forEach((row, index) => {
-      if (row.change === "unchanged") return;
-      meta.set(entries[index].id, {
-        change: row.change,
-        previousSlot: row.from
-          ? `${DAY_LABELS[row.from.day.toUpperCase()] ?? row.from.day} ${formatTime12h(row.from.startTime)}`
-          : undefined,
-      });
-      metaLabels.set(entries[index].id, row.change === "new" ? "New" : "Moved");
-    });
+    const entries = sharedDraft.entries.map((entry) => toTimetableEntry(entry, savedEntries));
     const byDay: Record<string, ScheduleEntryDto[]> = {
       MONDAY: [], TUESDAY: [], WEDNESDAY: [], THURSDAY: [], FRIDAY: [],
     };
@@ -171,9 +172,6 @@ export default function TeacherSchedule() {
     }
     return {
       entries,
-      meta,
-      metaLabels,
-      diff,
       byDay,
       gridRows: getTimeSlots(
         entries,
@@ -184,69 +182,36 @@ export default function TeacherSchedule() {
     };
   }, [sharedDraft, savedEntries, schedule?.specialEvents, schedule?.timeSlots, schedule?.meta?.shiftWindows]);
 
-  const changeCount = proposed
-    ? proposed.diff.counts.new + proposed.diff.counts.moved + proposed.diff.counts.removed
-    : 0;
-
-  const proposalBanner = proposed ? (
-    <div className="border-b border-amber-300/50 bg-amber-50/60 px-4 py-3 lg:px-5">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-        <span className="font-semibold text-amber-800 dark:text-amber-300">Proposed schedule — may change</span>
-        <span className="text-muted-foreground">Your saved schedule is still the official one.</span>
-        {sharedDraft?.lastEditedAt && (
-          <span className="text-muted-foreground">
-            Last edited {new Date(sharedDraft.lastEditedAt).toLocaleString()}
-          </span>
-        )}
-        <span className="text-muted-foreground">
-          {changeCount === 0
-            ? "No changes from your saved schedule."
-            : `${changeCount} change${changeCount === 1 ? "" : "s"} from your saved schedule`}
-        </span>
-      </div>
-    </div>
+  const viewBadge = view === "proposed" ? (
+    <Badge
+      variant="secondary"
+      className="rounded-full border-0 bg-amber-100 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
+    >
+      Draft
+    </Badge>
+  ) : (schedule?.count ?? 0) > 0 ? (
+    <Badge
+      variant="secondary"
+      className="rounded-full border-0 bg-primary/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-primary"
+    >
+      Published
+    </Badge>
   ) : null;
 
-  const proposalFooter = proposed && proposed.diff.removed.length > 0 ? (
-    <div>
-      <p className="text-xs font-medium text-muted-foreground">Not in this proposal</p>
-      <div className="mt-1.5 flex flex-wrap gap-1.5">
-        {proposed.diff.removed.map((entry) => (
-          <span key={entry.id} className="rounded-full bg-muted px-2.5 py-1 text-[11px] text-muted-foreground">
-            <span className="font-medium text-foreground line-through">{entry.subject.name}</span> ·{" "}
-            {entry.section.name} · {DAY_LABELS[entry.day.toUpperCase()] ?? entry.day} {formatTime12h(entry.startTime)}
-          </span>
-        ))}
-      </div>
-    </div>
-  ) : null;
-
-  const savedPanel = (
+  const timetableEntries = view === "proposed" && proposed ? proposed.entries : savedEntries;
+  const timetablePanel = (
     <ScheduleTimetable
-      entries={savedEntries}
+      entries={timetableEntries}
       specialEvents={schedule?.specialEvents}
       timeSlots={schedule?.timeSlots}
       shiftWindows={schedule?.meta?.shiftWindows}
-      badge="published"
-      termLabel={termLabel}
-      empty={<p className="text-sm text-muted-foreground">No published classes for this term.</p>}
+      empty={
+        <p className="text-sm text-muted-foreground">
+          {view === "proposed" ? "This proposal has no classes for this term." : "No published classes for this term."}
+        </p>
+      }
     />
   );
-
-  const proposedPanel = proposed ? (
-    <ScheduleTimetable
-      entries={proposed.entries}
-      meta={proposed.meta}
-      specialEvents={schedule?.specialEvents}
-      timeSlots={schedule?.timeSlots}
-      shiftWindows={schedule?.meta?.shiftWindows}
-      badge="draft"
-      termLabel={termLabel}
-      banner={proposalBanner}
-      footer={proposalFooter}
-      empty={<p className="text-sm text-muted-foreground">This proposal has no classes for this term.</p>}
-    />
-  ) : null;
 
   const headerBusy = view === "proposed" ? draft.loading : refreshing;
   const handleHeaderRefresh = view === "proposed" ? draft.refresh : handleRefresh;
@@ -423,6 +388,7 @@ export default function TeacherSchedule() {
         <PageHeader
           title="My Schedule"
           description={`S.Y. ${schedule?.schoolYear ?? ""}`}
+          badge={viewBadge}
           footer={filterContent}
         />
 
@@ -445,12 +411,9 @@ export default function TeacherSchedule() {
                 onRefresh={draft.refresh}
                 notices={notices}
                 viewBadge="Draft"
-                banner={proposalBanner}
-                footer={proposalFooter}
-                entryMeta={proposed.metaLabels}
               />
             </div>
-            <div className="hidden lg:block">{proposedPanel}</div>
+            <div className="hidden lg:block">{proposed ? timetablePanel : proposalLoading}</div>
           </>
           ) : (
             proposalLoading
@@ -526,9 +489,6 @@ export default function TeacherSchedule() {
               onRefresh={draft.refresh}
               notices={notices}
               viewBadge="Draft"
-              banner={proposalBanner}
-              footer={proposalFooter}
-              entryMeta={proposed.metaLabels}
             />
           ) : (
             proposalLoading
@@ -560,6 +520,7 @@ export default function TeacherSchedule() {
               ? `S.Y. ${schedule.schoolYear} · Proposed schedule · ${proposed.entries.length} class${proposed.entries.length === 1 ? "" : "es"}`
               : `S.Y. ${schedule.schoolYear} · ${schedule.count} class${schedule.count !== 1 ? "es" : ""} per week`
           }
+          badge={viewBadge}
           footer={filterContent}
           actions={
             <Button
@@ -578,9 +539,9 @@ export default function TeacherSchedule() {
       {notices}
       {proposalHint}
 
-      {view === "proposed" ? (proposedPanel ?? proposalLoading) : (
+      {view === "proposed" ? (proposed ? timetablePanel : proposalLoading) : (
         <>
-      {savedPanel}
+      {timetablePanel}
 
       {/* Today's Classes — desktop */}
       {todayClasses.length > 0 && (

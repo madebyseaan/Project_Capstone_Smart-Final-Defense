@@ -111,15 +111,14 @@ the smoke test.
 The teacher-facing half is now implemented, independent of the feed secret:
 
 - `Saved | Proposed` control on `/teacher/schedule` (desktop header footer and mobile),
-  Saved is the permanent default; the control only appears while a shared draft
-  exists for the active term.
-- One timetable UI for both views: the same weekly grid card carries a
-  `Published` or `Draft` badge in its header. No separate draft card.
-- Proposed view carries `Proposed schedule · May change`, `source.lastEditedAt`,
-  and the line `Your saved schedule is still the official one.`
-- Changed-class marking computed in SMART: New / Moved / Removed, matching on
-  SMART `Subject.id` + `Section.id` (from the AtlasCrosswalk) with a label
-  fallback. No extra ATLAS fields needed.
+  Saved is the default; the control only appears while a shared draft exists for
+  the active term.
+- One timetable UI for both views: the exact same weekly grid card as the
+  published schedule, no separate draft card, no banner. The only difference is
+  the page-header indicator: `Draft` or `Published`.
+- If there is no published schedule at all, the shared draft opens automatically
+  once so the page still shows one timetable card; the teacher can switch back
+  to Saved.
 - A dot on Proposed (and one quiet `New proposed schedule` chip on Saved) keyed by
   `source.draftMarker`; opening the proposal clears it per school year + term.
 - Withdrawn/replaced proposals fall back to Saved with `This proposal is no
