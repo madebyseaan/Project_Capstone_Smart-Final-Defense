@@ -42,7 +42,7 @@ import { createAuditLog } from './audit';
 import { shouldLogCondition } from './auditThrottle';
 import { isConfidentData, exceedsRatio, MAX_DEACTIVATION_RATIO } from './syncGuard';
 import { carryForwardRemedialCyclesForStudents } from './remedial';
-import { recordDeparture, type DepartureReason } from './departure';
+import { recordDeparture, reactivateUserAfterRehire, type DepartureReason } from './departure';
 import { migrateAimsCourseLinksForReassignedClasses } from './aimsLinkMigration';
 import { isValidLrn, normalizeLrn, isOfficiallyEnrolled, mapGradeLevelToEnum, sanitizeSf9EligibilityStatus, sanitizeConditionalSubjectCodes, sanitizeOptionalBoolean, sanitizeOptionalNumber, sanitizeOptionalText, type Sf9EligibilityStatusValue } from './transfereeValidation';
 import { normalizeProgramCode } from './programCode';
@@ -187,6 +187,15 @@ export function mapEpServiceReason(serviceStatus: unknown, serviceReason: unknow
   if (status === 'DROPPED_FROM_ROLLS') return 'LEFT';
   if (reason === 'LEFT') return 'LEFT';
   return 'OTHER';
+}
+
+/**
+ * A rehire keeps the same employeeId (D4, 2026-12-06). Only an explicit
+ * ACTIVE/ON_LEAVE row counts; absence or a generic row never reactivates.
+ */
+export function shouldReactivateRehire(epTeacher: { serviceStatus?: unknown }): boolean {
+  const status = String(epTeacher.serviceStatus ?? '').toUpperCase();
+  return status === 'ACTIVE' || status === 'ON_LEAVE';
 }
 
 export function parseServiceEffectiveDate(value: unknown): Date | null {
@@ -395,6 +404,38 @@ export async function runEnrollProSync() {
       }
     }
     logger.debug(`[EnrollProSync] Synced ${empIdToSmartTeacherId.size} SMART teachers`);
+
+    // 3a-rehire. A teacher who returns with the same employeeId and an explicit
+    // active status is a rehire, not a new row. Clear the prior departure so the
+    // same account can log in again. Classes stay archived until reassigned.
+    const rehireEmpIds = [...new Set(
+      epTeachers
+        .filter((t) => t.employeeId && shouldReactivateRehire(t))
+        .map((t) => String(t.employeeId).trim()),
+    )];
+    if (rehireEmpIds.length > 0) {
+      const departed = await prisma.teacher.findMany({
+        where: {
+          employeeId: { in: rehireEmpIds },
+          user: { departureEffectiveAt: { not: null } },
+        },
+        select: { userId: true, employeeId: true },
+      });
+      for (const local of departed) {
+        try {
+          const result = await reactivateUserAfterRehire({
+            userId: local.userId,
+            source: 'ENROLLPRO',
+            actor: { id: 'enrollpro-sync', name: 'EnrollPro' },
+          });
+          if (result.reactivated) {
+            logger.info(`[EnrollProSync] Rehire reactivated ${local.employeeId} (same employeeId)`);
+          }
+        } catch (err: any) {
+          errors.push(`EnrollPro rehire reactivation failed for ${local.employeeId}: ${err.message}`);
+        }
+      }
+    }
 
     // 3a. Explicit personnel separations from EnrollPro.
     // `serviceStatus` is the event; absence from the feed is never a departure.

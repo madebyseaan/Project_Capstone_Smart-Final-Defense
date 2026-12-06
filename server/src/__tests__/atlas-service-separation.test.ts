@@ -42,6 +42,26 @@ describe("ATLAS service separation", () => {
     ).toBe("LEFT");
   });
 
+  it("maps SEPARATED with no reason to OTHER, never LEFT", () => {
+    expect(
+      resolveAtlasServiceSeparation({
+        serviceStatus: "SEPARATED",
+        serviceReason: null,
+        serviceEffectiveDate: "2026-12-05",
+      })?.reason,
+    ).toBe("OTHER");
+  });
+
+  it("does not use serviceUntilDate as a separation date", () => {
+    expect(
+      resolveAtlasServiceSeparation({
+        serviceStatus: "SEPARATED",
+        serviceReason: "LEFT",
+        serviceUntilDate: "2026-12-05",
+      }),
+    ).toBeNull();
+  });
+
   it("returns null when the date is missing or invalid", () => {
     expect(
       resolveAtlasServiceSeparation({

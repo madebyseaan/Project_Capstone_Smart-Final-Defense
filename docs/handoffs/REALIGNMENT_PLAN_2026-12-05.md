@@ -64,7 +64,7 @@ Final replies are stored:
 | D1 | Death is recorded SMART-side as a reason, never a status. Registrar-only, with an effective date. | **APPROVED — placement proposed** | No `DECEASED` enum. Proposed fields on `Enrollment`: `exitReason`, `exitEffectiveDate` (see below). Unblocks SF1/SF2/SF4 death output. |
 | D2 | Section moves are owned by EnrollPro. SMART mirrors the move; it does not invent a date. | **EXTERNAL** | Observed: no move-date field on the learner feed; `enrolledAt` is transfer-in only. Needs an EnrollPro move-date field. Until it exists, no SF9/SF5 split-attendance work. |
 | D3 | EP/ATLAS are expected to require `serviceEffectiveDate`; the no-date path stays as a safety net. | **VERIFY — evidence says no field** | Observed 2026-12-05: ATLAS `/faculty` has no `serviceEffectiveDate` key on any of 66 rows; only `departures[].on` carries a date (1 row). EP's non-active rows all have a date. Keep preserve+log; ask ATLAS whether status-only separations will carry one. |
-| D4 | A rehire retains the same `employeeId` (corrected 2026-12-06). | **DECIDED — reactivation required** | Same `teacherId` in EnrollPro and ATLAS; same SMART `Teacher` row, history preserved. A departed account must be reactivated (status, suspension, departure fields). No new-row path. |
+| D4 | A rehire retains the same `employeeId` (corrected 2026-12-06). | **IMPLEMENTED** | Same `teacherId` in EnrollPro and ATLAS; same SMART `Teacher` row, history preserved. EP sync reactivates a departed account on an explicit `ACTIVE`/`ON_LEAVE` row; admin reactivation clears the departure fields. Classes stay archived until reassigned. |
 | D5 | Keep automatic term assignment (`termIndex` authoritative, `gradedAt` fallback). Manual override only if it happens in practice. | **DECIDED** | No code change. Override deferred. |
 | D6 | Cover teacher may enter grades; the permanent successor is the new owner; locks still need an approved edit request; the returning owner sees the recorded scores. | **DECIDED — implemented** | Manual grade writes and AIMS import both allow `coverTeacherId` (`grades-sub/classes.ts:511`, `:775`; `grades-sub/aims.ts:48-56`). Course unlink stays owner-only. Provenance is in AuditLog/GradeSnapshot, not per score cell. |
 | D7 | Stay on 3 terms. 4 quarters is future scalability, not now. | **DECIDED — HOLD** | No T4 work. Guard in place: AIMS `termIndex=4` is accepted at the schema boundary and skipped with a warning, so a future EnrollPro switch cannot reject the whole course payload. |
@@ -91,6 +91,15 @@ Verified gaps for the reactivation work:
   (`routes/admin-sub/users.ts:419-427`).
 
 D4 is therefore not just a policy change; it needs a reactivation path and tests.
+
+**Implemented (2026-12-06):**
+- `reactivateUserAfterRehire` clears the suspension + all departure fields, writes an audit
+  entry, and leaves classes archived (`departure.ts`).
+- EP sync calls it when the same `employeeId` returns with an explicit `ACTIVE`/`ON_LEAVE`
+  status (`enrollproSync.ts`, `shouldReactivateRehire`).
+- Admin reactivation now clears the same departure fields (`routes/admin-sub/users.ts`).
+- Tests: `teacher-rehire-reactivation.test.ts` (clears departure, idempotent, manual
+  suspension untouched) and the ACTIVE/ON_LEAVE-only predicate.
 
 
 **D1 placement proposal.** Put it on `Enrollment`, next to the existing exit fields
@@ -603,6 +612,25 @@ Work done while the round-2 contract docs wait for replies. No schema change, no
 **Gates:** server build GREEN, server suite **1119 passed / 0 failed / 77 skipped**
 (+6 tests), full Playwright **56 passed / 0 failed / 4 skipped**, root build GREEN,
 lint **0 errors**, PM2 `/api/health` 200, no error-level logs. Push/merge: **not done**.
+
+### Rehire + ATLAS separation correction (2026-12-06)
+
+The round-2 replies corrected D4: a rehire **retains** the same `employeeId`.
+
+- `reactivateUserAfterRehire` clears the suspension and every departure field with an audit
+  entry, and leaves classes archived until reassigned (`departure.ts`).
+- EP sync calls it when the same `employeeId` returns with an explicit `ACTIVE`/`ON_LEAVE`
+  status (`shouldReactivateRehire`, `enrollproSync.ts`). Absence/generic rows never reactivate.
+- Admin reactivation now clears the same departure fields (`routes/admin-sub/users.ts`).
+- ATLAS: `SEPARATED` with a null/unknown reason now maps to `OTHER`, never `LEFT`; the
+  `serviceUntilDate` fallback is removed because that field is `ON_LEAVE` only (`atlasSync.ts`).
+- Tests: `teacher-rehire-reactivation.test.ts` (clear, idempotent, manual suspension untouched,
+  ACTIVE/ON_LEAVE-only predicate) and two new `atlas-service-separation` cases.
+
+**Gates:** server build GREEN, server suite **1125 passed / 0 failed / 77 skipped** (+6 tests),
+full Playwright **56 passed / 0 failed / 4 skipped**, root build GREEN, lint **0 errors**,
+PM2 `/api/health` 200. Push/merge: **not done**.
+
 
 
 

@@ -169,8 +169,12 @@ No partner answers required; no schema change (D1 deliberately skipped).
   now verified, not reimplemented.
 - No schema migration was applied in this pass.
 
-**Correction (2026-12-06):** a rehire retains the same `employeeId`, so SMART must reuse the
-existing `Teacher` row and reactivate it. Current gap: `teacherSync` finds by `employeeId` but
-never clears the suspension/departure fields, `cancelDeparture` rejects an applied departure,
-and the admin reactivate route leaves `departureEffectiveAt`/`reason`/`state`/`source` set.
-No code change yet; D4 implementation item.
+**Correction (2026-12-06):** a rehire retains the same `employeeId`, so SMART reuses the existing
+`Teacher` row and reactivates it. Implemented: `reactivateUserAfterRehire` clears the suspension
+and departure fields with an audit entry; EP sync triggers it on an explicit `ACTIVE`/`ON_LEAVE`
+row; admin reactivation clears the same fields. Classes stay archived until reassigned.
+Tests: `teacher-rehire-reactivation.test.ts`.
+
+**ATLAS corrections (2026-12-06):** `SEPARATED` with a null/unknown reason maps to `OTHER`,
+never `LEFT`; `serviceUntilDate` is no longer used as a separation date (it is `ON_LEAVE` only).
+Tests: `atlas-service-separation.test.ts`.

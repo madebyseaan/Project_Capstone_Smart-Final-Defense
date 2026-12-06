@@ -45,7 +45,7 @@ import { computeDisplayName } from './subjectDisplay';
 import { applyAtlasCovers, syncCoverPeriods, type CoverApplyEntry } from './atlasCover';
 import { recordDeparture } from './departure';
 import { migrateAimsCourseLinksForReassignedClasses } from './aimsLinkMigration';
-import { normalizeDepartures, matchDepartureClasses, type DepartureClassSelector } from './atlasDepartures';
+import { normalizeDepartures, matchDepartureClasses, type DepartureClassSelector, type DepartureReason } from './atlasDepartures';
 import { validateRotationMetadata } from './rotationMetadata';
 import {
   applyAtlasSubjectClassification,
@@ -92,19 +92,25 @@ export function resolveAtlasServiceSeparation(faculty: {
   serviceReason?: unknown;
   serviceEffectiveDate?: unknown;
   serviceUntilDate?: unknown;
-}): { reason: 'DECEASED' | 'LEFT' | 'RESIGNED'; effectiveDate: Date } | null {
+}): { reason: DepartureReason; effectiveDate: Date } | null {
   const status = String(faculty.serviceStatus ?? '').toUpperCase();
   if (!['SEPARATED', 'RETIRED_RESIGNED', 'DROPPED_FROM_ROLLS'].includes(status)) return null;
 
   const reasonRaw = String(faculty.serviceReason ?? '').toUpperCase();
-  const reason: 'DECEASED' | 'LEFT' | 'RESIGNED' =
+  const reason: DepartureReason =
     reasonRaw === 'DECEASED'
       ? 'DECEASED'
-      : status === 'RETIRED_RESIGNED'
-        ? 'RESIGNED'
-        : 'LEFT';
+      : reasonRaw === 'LEFT'
+        ? 'LEFT'
+        : status === 'RETIRED_RESIGNED'
+          ? 'RESIGNED'
+          : status === 'DROPPED_FROM_ROLLS'
+            ? 'LEFT'
+            : 'OTHER'; // SEPARATED + null/unknown reason: never infer LEFT
 
-  const rawDate = faculty.serviceEffectiveDate ?? faculty.serviceUntilDate;
+  // AT-R2-01/02: serviceEffectiveDate is the first day out, school-local date-only.
+  // serviceUntilDate is only for ON_LEAVE, so it is never a separation date.
+  const rawDate = faculty.serviceEffectiveDate;
   if (!rawDate) return null;
   const effectiveDate = new Date(String(rawDate));
   if (Number.isNaN(effectiveDate.getTime())) return null;

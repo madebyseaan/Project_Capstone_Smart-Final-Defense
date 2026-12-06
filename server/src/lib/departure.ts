@@ -429,6 +429,69 @@ export async function cancelDeparture(teacherId: string, actor: { id: string; na
 }
 
 /**
+ * Reactivate a teacher who returned with the same employeeId (rehire).
+ *
+ * D4 (2026-12-06): a rehire keeps the same employeeId, so SMART keeps the same
+ * Teacher row and must clear the prior departure. Only a recorded departure is
+ * cleared — a manual suspension without departure metadata is left alone.
+ * Classes stay archived until ownership is explicitly restored.
+ */
+export async function reactivateUserAfterRehire(input: {
+  userId: string;
+  source: Extract<DepartureSource, "ENROLLPRO" | "ATLAS">;
+  actor: { id: string | null; name: string };
+}): Promise<{ reactivated: boolean; hadDeparture: boolean }> {
+  const user = await prisma.user.findUnique({
+    where: { id: input.userId },
+    select: {
+      id: true,
+      status: true,
+      departureEffectiveAt: true,
+      teacher: { select: { id: true, employeeId: true } },
+    },
+  });
+
+  if (!user?.departureEffectiveAt) return { reactivated: false, hadDeparture: false };
+
+  await prisma.user.update({
+    where: { id: user.id },
+    data: {
+      status: "ACTIVE",
+      suspendedAt: null,
+      suspendedBy: null,
+      suspensionReason: null,
+      departureEffectiveAt: null,
+      departureReason: null,
+      departureRecordedBy: null,
+      departureRecordedAt: null,
+      departureState: null,
+      departureSource: null,
+      departureSuccessors: Prisma.DbNull,
+    },
+  });
+
+  await createAuditLog(
+    AuditAction.UPDATE,
+    { id: input.actor.id, firstName: input.actor.name, role: "SYSTEM" },
+    "Teacher",
+    "Teacher",
+    `Teacher rehire reactivated: ${user.teacher?.employeeId ?? user.id}. ` +
+      `Prior departure ${user.departureEffectiveAt.toISOString().slice(0, 10)} cleared; ` +
+      `classes remain archived until reassigned.`,
+    undefined,
+    AuditSeverity.INFO,
+    user.teacher?.id ?? user.id,
+  );
+
+  logger.info(
+    `[Departure] Rehire reactivated userId=${user.id} source=${input.source} ` +
+      `(prior departure ${user.departureEffectiveAt.toISOString().slice(0, 10)})`,
+  );
+
+  return { reactivated: true, hadDeparture: true };
+}
+
+/**
  * Apply departures whose effective date has arrived. Called by the scheduler.
  * Uses the successors stored when the departure was scheduled.
  */

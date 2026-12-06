@@ -1,5 +1,5 @@
 import { Router, Response } from "express";
-import { Role, AuditAction, AuditSeverity } from "@prisma/client";
+import { Role, AuditAction, AuditSeverity, Prisma } from "@prisma/client";
 import { authenticateToken, AuthRequest } from "../../middleware/auth";
 import bcrypt from "bcryptjs";
 import { prisma } from "../../lib/prisma";
@@ -423,6 +423,15 @@ export default function (router: Router) {
           suspendedAt: null,
           suspendedBy: null,
           suspensionReason: null,
+          // D4: reactivating a departed teacher must also clear the departure
+          // metadata, or the account still looks departed to the UI/scheduler.
+          departureEffectiveAt: null,
+          departureReason: null,
+          departureRecordedBy: null,
+          departureRecordedAt: null,
+          departureState: null,
+          departureSource: null,
+          departureSuccessors: Prisma.DbNull,
         },
       });
 
