@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { resolveAtlasServiceSeparation } from "../lib/atlasSync";
+import { resolveAtlasServiceSeparation, shouldReactivateAtlasReversal } from "../lib/atlasSync";
 
 describe("ATLAS service separation", () => {
   it("maps SEPARATED + DECEASED", () => {
@@ -91,5 +91,35 @@ describe("ATLAS service separation", () => {
         serviceEffectiveDate: "2026-12-05",
       }),
     ).toBeNull();
+  });
+});
+
+describe("ATLAS departure reversal", () => {
+  const base = {
+    hasLocalDeparture: true,
+    isOwnerInLoad: true,
+    isInAtlasDepartures: false,
+    departureSource: "ATLAS",
+    atlasServiceStatus: "ACTIVE",
+  };
+
+  it("reactivates only when the departure is gone and ownership is restored", () => {
+    expect(shouldReactivateAtlasReversal(base)).toBe(true);
+    expect(shouldReactivateAtlasReversal({ ...base, isInAtlasDepartures: true })).toBe(false);
+    expect(shouldReactivateAtlasReversal({ ...base, isOwnerInLoad: false })).toBe(false);
+    expect(shouldReactivateAtlasReversal({ ...base, hasLocalDeparture: false })).toBe(false);
+  });
+
+  it("only reverses an ATLAS-sourced departure", () => {
+    expect(shouldReactivateAtlasReversal({ ...base, departureSource: "ENROLLPRO" })).toBe(false);
+    expect(shouldReactivateAtlasReversal({ ...base, departureSource: "ADMIN" })).toBe(false);
+    expect(shouldReactivateAtlasReversal({ ...base, departureSource: null })).toBe(false);
+  });
+
+  it("does not reverse a terminal separation", () => {
+    for (const status of ["SEPARATED", "RETIRED_RESIGNED", "DROPPED_FROM_ROLLS", null, ""]) {
+      expect(shouldReactivateAtlasReversal({ ...base, atlasServiceStatus: status })).toBe(false);
+    }
+    expect(shouldReactivateAtlasReversal({ ...base, atlasServiceStatus: "ON_LEAVE" })).toBe(true);
   });
 });

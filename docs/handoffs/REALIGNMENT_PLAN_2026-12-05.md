@@ -631,6 +631,28 @@ The round-2 replies corrected D4: a rehire **retains** the same `employeeId`.
 full Playwright **56 passed / 0 failed / 4 skipped**, root build GREEN, lint **0 errors**,
 PM2 `/api/health` 200. Push/merge: **not done**.
 
+### ATLAS departure reversal (2026-12-06)
+
+Handoff `teacher-leaving-undo-ordering-1206.md`: an undo is not an event. SMART only sees the
+departure disappear from `departures[]` **and** ownership return to the same teacher.
+
+- `shouldReactivateAtlasReversal` requires all four: a local departure, source `ATLAS`,
+  ownership present in the effective load, no entry in `departures[]`, and an explicit
+  `ACTIVE`/`ON_LEAVE` faculty status (`atlasSync.ts`).
+- On a match, `reactivateUserAfterRehire` clears the suspension/departure and the teacher is
+  removed from `departedTeacherIds`, so the assignment sync can reactivate the archived class.
+- Guards: only a `POPULATED` effective load; any malformed departure entry skips the reversal
+  pass for that cycle; absence alone never reverses anything.
+- Classes, grades, advisory and AIMS links are not deleted; the normal ownership sync and
+  `migrateAimsCourseLinksForReassignedClasses` reconcile them on the same pull.
+- Tests: four-condition predicate, source guard, terminal-status guard.
+
+**Gates:** server build GREEN, server suite **1128 passed / 0 failed / 77 skipped** (+3 tests),
+full Playwright **56 passed / 0 failed / 4 skipped**, root build GREEN, lint **0 errors**,
+PM2 `/api/health` 200. EnrollPro returned HTTP 502 during the gate; SMART failed soft with DB
+fallback and Playwright stayed green. Push/merge: **not done**.
+
+
 
 
 

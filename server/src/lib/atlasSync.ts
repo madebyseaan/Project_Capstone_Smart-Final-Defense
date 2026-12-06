@@ -43,7 +43,7 @@ import {
 } from './atlasUtils';
 import { computeDisplayName } from './subjectDisplay';
 import { applyAtlasCovers, syncCoverPeriods, type CoverApplyEntry } from './atlasCover';
-import { recordDeparture } from './departure';
+import { recordDeparture, reactivateUserAfterRehire } from './departure';
 import { migrateAimsCourseLinksForReassignedClasses } from './aimsLinkMigration';
 import { normalizeDepartures, matchDepartureClasses, type DepartureClassSelector, type DepartureReason } from './atlasDepartures';
 import { validateRotationMetadata } from './rotationMetadata';
@@ -115,6 +115,26 @@ export function resolveAtlasServiceSeparation(faculty: {
   const effectiveDate = new Date(String(rawDate));
   if (Number.isNaN(effectiveDate.getTime())) return null;
   return { reason, effectiveDate };
+}
+
+/**
+ * ATLAS Undo (handoff 2026-12-06): a departure is reversed only when the
+ * departure entry is gone **and** ownership is back with the same teacher.
+ * Absence alone is never a reversal. A terminal `serviceStatus` also blocks it.
+ */
+export function shouldReactivateAtlasReversal(params: {
+  hasLocalDeparture: boolean;
+  isOwnerInLoad: boolean;
+  isInAtlasDepartures: boolean;
+  departureSource: unknown;
+  atlasServiceStatus: unknown;
+}): boolean {
+  if (!params.hasLocalDeparture) return false;
+  if (String(params.departureSource ?? '').toUpperCase() !== 'ATLAS') return false;
+  if (!params.isOwnerInLoad) return false;
+  if (params.isInAtlasDepartures) return false;
+  const status = String(params.atlasServiceStatus ?? '').toUpperCase();
+  return status === 'ACTIVE' || status === 'ON_LEAVE';
 }
 
 function normalizeAtlasSubjectCode(code: string | null | undefined): string {
@@ -383,7 +403,12 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
           { departureEffectiveAt: { not: null, lte: todayMidnight } },
         ],
       },
-      select: { teacher: { select: { id: true } } },
+      select: {
+        id: true,
+        departureState: true,
+        departureEffectiveAt: true,
+        teacher: { select: { id: true, employeeId: true } },
+      },
     });
     const departedTeacherIds = new Set(
       departedRows.map((row) => row.teacher?.id).filter((id): id is string => Boolean(id)),
@@ -867,8 +892,9 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
     // the consequences. SCHEDULED stores the date; ACTIVE applies it now. Nothing
     // is inferred from a teacher disappearing from the feed, and a malformed entry
     // is skipped rather than guessed.
+    let parsedDepartures: ReturnType<typeof normalizeDepartures> | null = null;
     if (effectiveResult.status === 'ok') {
-      const parsedDepartures = normalizeDepartures((effectiveResult.data as any).departures);
+      parsedDepartures = normalizeDepartures((effectiveResult.data as any).departures);
       for (const skipped of parsedDepartures.skipped) {
         logger.warn(`[AtlasDeparture] skipped malformed entry: ${skipped}`);
       }
@@ -996,6 +1022,87 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
         } catch (error: any) {
           logger.warn(`[AtlasDeparture] failed for ${owner.employeeId}: ${error.message}`);
           errors.push(`ATLAS departure failed for ${owner.employeeId}: ${error.message}`);
+        }
+      }
+    }
+
+    // 5.4 ATLAS Undo: departure gone AND ownership restored with the same teacher.
+    // Absence from `departures[]` alone is never a reversal (handoff 2026-12-06).
+    if (parsedDepartures && effectiveResult.status === 'ok' && parsedDepartures.skipped.length > 0) {
+      logger.warn(
+        '[AtlasSync] Departure reversal skipped this cycle — the departures payload had malformed entries',
+      );
+    }
+    if (
+      parsedDepartures &&
+      effectiveResult.status === 'ok' &&
+      effectiveLoadState === 'POPULATED' &&
+      parsedDepartures.skipped.length === 0
+    ) {
+      const atlasDepartureTeacherIds = new Set<string>();
+      for (const departure of parsedDepartures.normalized) {
+        const id =
+          (departure.atlasFacultyId != null ? facultyIndex.byAtlasId.get(departure.atlasFacultyId) : undefined) ??
+          (departure.facultyExternalId ? facultyIndex.byExternalId.get(Number(departure.facultyExternalId)) : undefined);
+        if (id) atlasDepartureTeacherIds.add(id);
+      }
+
+      const restoredOwnerIds = new Set(
+        [...desiredAssignmentPairs].map((pair) => pair.split(':')[0]),
+      );
+
+      const atlasStatusBySmartTeacherId = new Map<string, string>();
+      for (const faculty of atlasFaculty) {
+        const smartId = facultyIndex.byAtlasId.get(Number(faculty.id));
+        if (smartId) {
+          atlasStatusBySmartTeacherId.set(smartId, String(faculty.serviceStatus ?? '').toUpperCase());
+        }
+      }
+
+      const departureCandidates = await prisma.user.findMany({
+        where: { role: 'TEACHER', departureEffectiveAt: { not: null } },
+        select: {
+          id: true,
+          departureState: true,
+          departureEffectiveAt: true,
+          departureSource: true,
+          teacher: { select: { id: true, employeeId: true } },
+        },
+      });
+
+      for (const local of departureCandidates) {
+        const teacherId = local.teacher?.id;
+        if (!teacherId) continue;
+
+        const shouldReactivate = shouldReactivateAtlasReversal({
+          hasLocalDeparture: Boolean(local.departureEffectiveAt || local.departureState === 'ACTIVE'),
+          departureSource: local.departureSource,
+          isOwnerInLoad: restoredOwnerIds.has(teacherId),
+          isInAtlasDepartures: atlasDepartureTeacherIds.has(teacherId),
+          atlasServiceStatus: atlasStatusBySmartTeacherId.get(teacherId),
+        });
+        if (!shouldReactivate) continue;
+
+        try {
+          const result = await reactivateUserAfterRehire({
+            userId: local.id,
+            source: 'ATLAS',
+            actor: { id: 'atlas-sync', name: 'ATLAS' },
+          });
+          if (result.reactivated) {
+            departedTeacherIds.delete(teacherId);
+            logger.info(
+              `[AtlasSync] Departure reversal reactivated ${local.teacher?.employeeId ?? teacherId} — ` +
+                `departure gone and ownership restored`,
+            );
+          }
+        } catch (error: any) {
+          errors.push(
+            `ATLAS departure reversal failed for ${local.teacher?.employeeId ?? teacherId}: ${error.message}`,
+          );
+          logger.warn(
+            `[AtlasSync] Departure reversal failed for ${local.teacher?.employeeId ?? teacherId}: ${error.message}`,
+          );
         }
       }
     }

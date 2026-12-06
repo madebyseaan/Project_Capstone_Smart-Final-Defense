@@ -178,3 +178,9 @@ Tests: `teacher-rehire-reactivation.test.ts`.
 **ATLAS corrections (2026-12-06):** `SEPARATED` with a null/unknown reason maps to `OTHER`,
 never `LEFT`; `serviceUntilDate` is no longer used as a separation date (it is `ON_LEAVE` only).
 Tests: `atlas-service-separation.test.ts`.
+
+**ATLAS departure reversal (2026-12-06):** a departure is reversed only when the local
+departure is ATLAS-sourced, the effective load shows the same teacher as owner again, the
+teacher is absent from `departures[]`, and the faculty status is explicit `ACTIVE`/`ON_LEAVE`.
+Absence alone never reverses. The account is reactivated and the class assignment is reactivated
+by the normal ownership sync. Tests: four-condition predicate + source/terminal guards.
