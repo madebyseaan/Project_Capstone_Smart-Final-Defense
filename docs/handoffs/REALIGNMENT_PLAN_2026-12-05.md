@@ -64,7 +64,7 @@ Final replies are stored:
 | D1 | Death is recorded SMART-side as a reason, never a status. Registrar-only, with an effective date. | **APPROVED — placement proposed** | No `DECEASED` enum. Proposed fields on `Enrollment`: `exitReason`, `exitEffectiveDate` (see below). Unblocks SF1/SF2/SF4 death output. |
 | D2 | Section moves are owned by EnrollPro. SMART mirrors the move; it does not invent a date. | **EXTERNAL** | Observed: no move-date field on the learner feed; `enrolledAt` is transfer-in only. Needs an EnrollPro move-date field. Until it exists, no SF9/SF5 split-attendance work. |
 | D3 | EP/ATLAS are expected to require `serviceEffectiveDate`; the no-date path stays as a safety net. | **VERIFY — evidence says no field** | Observed 2026-12-05: ATLAS `/faculty` has no `serviceEffectiveDate` key on any of 66 rows; only `departures[].on` carries a date (1 row). EP's non-active rows all have a date. Keep preserve+log; ask ATLAS whether status-only separations will carry one. |
-| D4 | A rehire gets a new `employeeId`. | **DECIDED** | New Teacher row; no history merge. SMART keeps both records. Tell EnrollPro. |
+| D4 | A rehire retains the same `employeeId` (corrected 2026-12-06). | **DECIDED — reactivation required** | Same `teacherId` in EnrollPro and ATLAS; same SMART `Teacher` row, history preserved. A departed account must be reactivated (status, suspension, departure fields). No new-row path. |
 | D5 | Keep automatic term assignment (`termIndex` authoritative, `gradedAt` fallback). Manual override only if it happens in practice. | **DECIDED** | No code change. Override deferred. |
 | D6 | Cover teacher may enter grades; the permanent successor is the new owner; locks still need an approved edit request; the returning owner sees the recorded scores. | **DECIDED — implemented** | Manual grade writes and AIMS import both allow `coverTeacherId` (`grades-sub/classes.ts:511`, `:775`; `grades-sub/aims.ts:48-56`). Course unlink stays owner-only. Provenance is in AuditLog/GradeSnapshot, not per score cell. |
 | D7 | Stay on 3 terms. 4 quarters is future scalability, not now. | **DECIDED — HOLD** | No T4 work. Guard in place: AIMS `termIndex=4` is accepted at the schema boundary and skipped with a warning, so a future EnrollPro switch cannot reject the whole course payload. |
@@ -75,6 +75,23 @@ Final replies are stored:
 [ATLAS_CONTRACT_ROUND2_2026-12-05.md](ATLAS_CONTRACT_ROUND2_2026-12-05.md), and
 [AIMS_CONTRACT_ROUND2_2026-12-05.md](AIMS_CONTRACT_ROUND2_2026-12-05.md).
 Each asks only what is still unresolved; the AIMS file is separate and focused.
+
+**Correction (2026-12-06) — rehire identity.** The earlier "rehire = new `employeeId`" decision
+is withdrawn. EnrollPro retains the same `employeeId` on rehire (same `teacherId`), and ATLAS
+keeps one faculty row when `teacherId`/`externalId` is unchanged (`faculty.id` is the ATLAS
+identity). SMART must reuse the existing `Teacher` row and **reactivate** it, not create a second
+one.
+
+Verified gaps for the reactivation work:
+- `recordDeparture` suspends the user and sets `departureEffectiveAt` (`departure.ts:304-313`,
+  `:351`), and `cancelDeparture` refuses an applied departure (`:404`).
+- `teacherSync` matches by `employeeId` but never clears the suspension or departure fields.
+- The admin reactivate route clears `status`/`suspendedAt`/`suspensionReason` but leaves
+  `departureEffectiveAt`/`departureReason`/`departureState`/`departureSource` in place
+  (`routes/admin-sub/users.ts:419-427`).
+
+D4 is therefore not just a policy change; it needs a reactivation path and tests.
+
 
 **D1 placement proposal.** Put it on `Enrollment`, next to the existing exit fields
 (`dropOutDate`, `transferOutDate`, `dropOutReason`), not on `Student`:

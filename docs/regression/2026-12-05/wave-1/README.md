@@ -168,3 +168,9 @@ No partner answers required; no schema change (D1 deliberately skipped).
 - ATLAS `includeStale=true` and the stale-preserve guard were already present and are
   now verified, not reimplemented.
 - No schema migration was applied in this pass.
+
+**Correction (2026-12-06):** a rehire retains the same `employeeId`, so SMART must reuse the
+existing `Teacher` row and reactivate it. Current gap: `teacherSync` finds by `employeeId` but
+never clears the suspension/departure fields, `cancelDeparture` rejects an applied departure,
+and the admin reactivate route leaves `departureEffectiveAt`/`reason`/`state`/`source` set.
+No code change yet; D4 implementation item.

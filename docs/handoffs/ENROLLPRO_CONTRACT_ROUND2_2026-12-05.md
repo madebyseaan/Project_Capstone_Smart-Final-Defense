@@ -7,6 +7,10 @@
 file, `AIMS_CONTRACT_ROUND2_2026-12-05.md`.
 **Purpose:** close the remaining unknowns in one pass so SMART never has to guess.
 
+> **Correction (2026-12-06):** SMART's rehire assumption in this document ("a rehire gets a new
+> `employeeId`") is withdrawn. A rehire retains the same `employeeId`; the existing `Teacher`
+> row must be reused and reactivated. See `REALIGNMENT_PLAN_2026-12-05.md` D4.
+
 **How to answer:** write in the `Answer` column. Short answers are fine. If something is
 unknown or not built yet, write `UNKNOWN` or `NOT PLANNED` — that is a valid answer and better
 than a guess. If a question is out of scope, write `OUT OF SCOPE`.
@@ -83,7 +87,7 @@ Read-only GETs on 2026-12-05. This is what we will assume unless you correct it.
 ## 4. Decisions SMART has already made (no action needed, flag only if wrong)
 
 - Death is a **reason, never a status**; SMART records it locally with an effective date, registrar-only.
-- Rehire = new `employeeId`.
+- Rehire retains the same `employeeId`; the existing teacher row is reused and reactivated.
 - 3 terms for now; 4 quarters is future scalability, not in this release.
 - Cover teachers may enter grades; the returning owner sees the recorded scores.
 - SMART never deletes learners because they are absent from a filtered feed.
