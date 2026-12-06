@@ -127,8 +127,9 @@ Read-only GETs; nothing written to EnrollPro, ATLAS, or AIMS.
 **ATLAS**
 - 66 faculty rows: `ACTIVE` 55, `DROPPED_FROM_ROLLS` 5, `ON_LEAVE` 3, `RETIRED_RESIGNED` 3.
   `serviceReason` null on all. No live `SEPARATED`.
-- `serviceEffectiveDate`: no populated value; the key is absent on the non-active rows.
-  `departures[]` carries one date (`2026-12-05`). Every status-only separation is dateless.
+- `serviceEffectiveDate`: populated for all 3 `RETIRED_RESIGNED` rows; absent for all 5
+  `DROPPED_FROM_ROLLS` rows. `ON_LEAVE` uses `serviceUntilDate` only. `departures[]` carries one
+  date (`2026-12-05`). Resign/retired records; dropped is skipped until ATLAS fills the date.
 - 18 rows have `externalId <= 0` (placeholders), 19 have no `employeeId`; no duplicates.
 - `/faculty/advisers` with `schoolYearId=4` vs `1`: same count and first row → no history.
 - `/schedules/published`: 520 entries, 0 missing `section.externalId`.

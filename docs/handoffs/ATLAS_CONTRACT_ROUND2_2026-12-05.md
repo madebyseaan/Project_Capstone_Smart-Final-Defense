@@ -27,7 +27,7 @@ Read-only GETs on 2026-12-05. This is what we will assume unless you correct it.
 | `/faculty?includeStale=true` rows | 66 |
 | `serviceStatus` distribution | `ACTIVE` 55, `DROPPED_FROM_ROLLS` 5, `ON_LEAVE` 3, `RETIRED_RESIGNED` 3 |
 | `serviceReason` distribution | all `null` (66) |
-| `serviceEffectiveDate` | no row has a populated value; the key is absent on the non-active rows we inspected |
+| `serviceEffectiveDate` | populated for `RETIRED_RESIGNED` (3/3), absent for `DROPPED_FROM_ROLLS` (0/5); `ON_LEAVE` uses `serviceUntilDate` |
 | `serviceUntilDate` present | 3 rows (`ON_LEAVE`) |
 | `externalId <= 0` or missing | 18 rows (placeholders such as `-1`, `-2`, `-11`) |
 | `employeeId` missing | 19 rows |
