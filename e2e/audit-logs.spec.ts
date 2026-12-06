@@ -31,7 +31,7 @@ test("audit logs: pagination, filters, staff dedupe, dashboard labels", async ({
   const firstPageFirstRow = await rows.first().innerText();
 
   // Page 2 must fetch a different server window.
-  await page.getByRole("button", { name: "Go to page 2" }).click();
+  await page.getByRole("button", { name: "Go to page 2", exact: true }).click();
   await expect(footer).toContainText("Showing 11 to 20 of");
   const page2FirstRow = await rows.first().innerText();
   expect(page2FirstRow).not.toBe(firstPageFirstRow);
