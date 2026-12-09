@@ -78,6 +78,12 @@ interface DashboardData {
     until: string | null;
     classes: number;
   } | null;
+  covering?: {
+    ownerNames: string[];
+    from: string | null;
+    until: string | null;
+    classes: number;
+  } | null;
 }
 
 function formatLeaveDate(value: string | null): string {
@@ -452,6 +458,23 @@ export default function TeacherDashboard() {
               <p className="text-sm sm:text-base text-white/80 font-normal mt-2 max-w-xl leading-relaxed">
                 Welcome back to your academic workspace. Monitor grading deadlines, track student mastery, and manage your advisory roster.
               </p>
+
+              {data.covering && (
+                <div
+                  data-testid="covering-banner"
+                  className="mt-3 inline-flex flex-wrap items-center gap-2 rounded-xl border border-white/30 bg-white/15 px-3 py-2 text-xs font-semibold text-white backdrop-blur-md"
+                >
+                  <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em] text-primary">
+                    Covering
+                  </span>
+                  <span>
+                    {data.covering.ownerNames.length > 0 ? data.covering.ownerNames.join(", ") : "another teacher"}
+                    {" · "}
+                    {data.covering.until ? `until ${formatLeaveDate(data.covering.until)}` : "until further notice"}
+                    {` · ${data.covering.classes} ${data.covering.classes === 1 ? "class" : "classes"}`}
+                  </span>
+                </div>
+              )}
 
               {data.onLeave && (
                 <div className="mt-3 inline-flex flex-wrap items-center gap-2 rounded-xl border border-amber-200/40 bg-amber-300/15 px-3 py-2 text-xs font-semibold text-amber-50 backdrop-blur-md">

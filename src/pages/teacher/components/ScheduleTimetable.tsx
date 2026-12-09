@@ -181,6 +181,14 @@ export default function ScheduleTimetable({
                                 ) : (
                                   <span className="text-[11px] text-muted-foreground">&nbsp;</span>
                                 )}
+                                {entry.coverFor && (
+                                  <span
+                                    className="ml-auto rounded-full border border-border/60 bg-background/70 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground"
+                                    title={entry.coverFor.teacherName ? `Covering for ${entry.coverFor.teacherName}` : 'Covering class'}
+                                  >
+                                    Cover
+                                  </span>
+                                )}
                               </div>
                             </div>
                           </td>

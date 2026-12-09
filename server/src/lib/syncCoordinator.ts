@@ -109,6 +109,8 @@ export interface UnifiedSyncResult {
   branding: boolean;
   aims?: AimsSyncResult | null;
   error?: string;
+  /** True when the cycle did not run (already running, circuit open, both offline). */
+  skipped?: boolean;
   /** One dependency was offline; the cycle ran the healthy subset only. */
   partial?: boolean;
   partialReason?: string | null;
@@ -152,17 +154,67 @@ export interface DependencyHealthSnapshot {
  *
  * Safe to call from anywhere — will skip if already running.
  */
-export async function runUnifiedSync(options?: {
+export interface UnifiedSyncOptions {
   forceBranding?: boolean;
+  /**
+   * Run every step whose normal cadence is "every Nth cycle" (branding,
+   * student profiles). Used by the admin global sync so one click refreshes
+   * the whole system instead of waiting for the hourly slots.
+   */
+  forceFull?: boolean;
   source?: string;
   /** Extra context persisted to SyncHistory (e.g. inbound webhook payload). */
   metadata?: Record<string, unknown>;
-}): Promise<UnifiedSyncResult> {
+}
+
+/**
+ * The currently reserved cycle. `syncRunning` is only set after the dependency
+ * probe, so two callers could otherwise both start while the first one is still
+ * probing. The reservation closes that window.
+ */
+let activeCycle: Promise<UnifiedSyncResult> | null = null;
+
+export async function runUnifiedSync(options?: UnifiedSyncOptions): Promise<UnifiedSyncResult> {
+  const source = options?.source ?? 'scheduled';
+
+  if (activeCycle) {
+    console.log('[SyncCoordinator] Sync already running, skipping.');
+    const skippedAt = new Date();
+    const skippedResult: UnifiedSyncResult = {
+      ...(lastSyncResult ?? buildEmptyResult('skipped — already running')),
+      skipped: true,
+      error: 'skipped — already running',
+    };
+    await persistSyncHistory({
+      source,
+      status: 'SKIPPED',
+      startedAt: skippedAt,
+      completedAt: skippedAt,
+      result: skippedResult,
+      metadata: { reason: 'already-running' },
+    });
+    return skippedResult;
+  }
+
+  const cycle = runUnifiedSyncCycle(options);
+  activeCycle = cycle;
+  try {
+    return await cycle;
+  } finally {
+    if (activeCycle === cycle) activeCycle = null;
+  }
+}
+
+async function runUnifiedSyncCycle(options?: UnifiedSyncOptions): Promise<UnifiedSyncResult> {
   const source = options?.source ?? 'scheduled';
 
   if (syncRunning) {
     console.log('[SyncCoordinator] Sync already running, skipping.');
-    const skippedResult = lastSyncResult ?? buildEmptyResult('skipped — already running');
+    const skippedResult: UnifiedSyncResult = {
+      ...(lastSyncResult ?? buildEmptyResult('skipped — already running')),
+      skipped: true,
+      error: 'skipped — already running',
+    };
     await persistSyncHistory({
       source,
       status: 'SKIPPED',
@@ -176,7 +228,10 @@ export async function runUnifiedSync(options?: {
 
   if (isCircuitOpen()) {
     const skippedAt = new Date();
-    const skippedResult = buildEmptyResult(`skipped — circuit breaker open (${circuitOpenReason ?? 'critical dependency unavailable'})`);
+    const skippedResult = {
+      ...buildEmptyResult(`skipped — circuit breaker open (${circuitOpenReason ?? 'critical dependency unavailable'})`),
+      skipped: true,
+    };
     lastSyncResult = skippedResult;
 
     broadcastSyncStatus({
@@ -217,7 +272,7 @@ export async function runUnifiedSync(options?: {
     consecutiveCriticalFailures += 1;
     const skippedAt = new Date();
     const reason = `skipped — both dependencies offline (EnrollPro: offline, Atlas: offline)`;
-    const skippedResult = buildEmptyResult(reason);
+    const skippedResult = { ...buildEmptyResult(reason), skipped: true };
     lastSyncResult = skippedResult;
 
     if (consecutiveCriticalFailures >= CIRCUIT_BREAKER_FAILURE_THRESHOLD) {
@@ -425,7 +480,8 @@ export async function runUnifiedSync(options?: {
     // ── Step 3: Branding Sync (low frequency) ───────────────────────────
     // Only runs every Nth cycle unless forced. Depends on EnrollPro.
     if (!epOffline && !rolloverBlocked) {
-      const shouldSyncBranding = options?.forceBranding || (syncCycleCount % BRANDING_SYNC_EVERY_N_CYCLES === 0);
+      const shouldSyncBranding =
+        options?.forceBranding || options?.forceFull || (syncCycleCount % BRANDING_SYNC_EVERY_N_CYCLES === 0);
       if (shouldSyncBranding) {
         try {
           logger.debug('[SyncCoordinator] Step 3/5: Branding sync...');
@@ -446,7 +502,8 @@ export async function runUnifiedSync(options?: {
     // ── Step 4: Student Profile Sync (hourly) ──────────────────────────
     // Enriches student profile fields from EnrollPro. Runs every Nth cycle.
     if (!epOffline && !rolloverBlocked) {
-      const shouldSyncStudentProfiles = syncCycleCount % STUDENT_PROFILE_SYNC_EVERY_N_CYCLES === 0;
+      const shouldSyncStudentProfiles =
+        options?.forceFull || syncCycleCount % STUDENT_PROFILE_SYNC_EVERY_N_CYCLES === 0;
       if (shouldSyncStudentProfiles) {
         try {
           logger.debug('[SyncCoordinator] Step 4/5: Student profile sync...');
@@ -602,6 +659,54 @@ export function triggerImmediateSync(source = 'manual'): void {
   });
 }
 
+/** How long a manual global sync waits for an in-flight cycle before giving up. */
+const MANUAL_SYNC_WAIT_TIMEOUT_MS = parseInt(
+  process.env.SYNC_MANUAL_WAIT_TIMEOUT_MS ?? '120000',
+  10,
+);
+
+/**
+ * Manual "Sync All" from the admin UI.
+ *
+ * A plain `runUnifiedSync` call is skipped while the scheduler holds the lock,
+ * which made the button report success without refreshing anything — the admin
+ * only saw their change after the next scheduled cycle (up to 5 minutes later).
+ * Instead, wait for the in-flight cycle to finish, then run a forced full cycle
+ * so one click refreshes EnrollPro, ATLAS (including on-leave covers), AIMS,
+ * branding and student profiles.
+ */
+export async function runGlobalSyncNow(options?: {
+  source?: string;
+  waitTimeoutMs?: number;
+}): Promise<{ result: UnifiedSyncResult; waitedMs: number; waitedForRunningCycle: boolean }> {
+  const waitStartedAt = Date.now();
+  const deadline = waitStartedAt + (options?.waitTimeoutMs ?? MANUAL_SYNC_WAIT_TIMEOUT_MS);
+  let waitedForRunningCycle = false;
+
+  // Wait on the reservation, not `syncRunning`: a cycle that is still probing
+  // dependencies has not set `syncRunning` yet but is already reserved.
+  while (activeCycle && Date.now() < deadline) {
+    waitedForRunningCycle = true;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+
+  const waitedMs = Date.now() - waitStartedAt;
+  if (activeCycle) {
+    logger.warn(
+      `[SyncCoordinator] Manual global sync still found a running cycle after ${waitedMs}ms — attempt anyway.`,
+    );
+  }
+
+  const result = await runUnifiedSync({
+    source: options?.source ?? 'admin-manual-global',
+    forceBranding: true,
+    forceFull: true,
+    metadata: waitedForRunningCycle ? { waitedForRunningCycleMs: waitedMs } : undefined,
+  });
+
+  return { result, waitedMs, waitedForRunningCycle };
+}
+
 // ---------------------------------------------------------------------------
 // Scheduler
 // ---------------------------------------------------------------------------
@@ -681,7 +786,7 @@ export function stopUnifiedSyncScheduler(): void {
 
 export function getUnifiedSyncStatus() {
   return {
-    running: syncRunning,
+    running: syncRunning || activeCycle !== null,
     cycleCount: syncCycleCount,
     lastSyncAt: lastFullSyncAt?.toISOString() ?? null,
     lastResult: lastSyncResult,
@@ -700,7 +805,7 @@ export function getUnifiedSyncStatus() {
 }
 
 export function isUnifiedSyncRunning(): boolean {
-  return syncRunning;
+  return syncRunning || activeCycle !== null;
 }
 
 export function getLastUnifiedSyncResult(): UnifiedSyncResult | null {

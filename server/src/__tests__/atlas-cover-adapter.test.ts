@@ -120,6 +120,23 @@ describe("parseCoveredBy (G1 adapter)", () => {
     expect(String(coverWarnings[0][0])).toContain("weird");
   });
 
+  it("treats an ENDED cover as no cover (early reclaim)", () => {
+    const read = readCoveredBy({
+      facultyId: 42,
+      facultyName: "Maria Santos",
+      from: FROM,
+      until: UNTIL,
+      state: "ENDED",
+    });
+    expect(read).toEqual({ input: null, unrecognised: false });
+    expect(parseCoveredBy({ facultyId: 42, state: "ended" })).toBeNull();
+  });
+
+  it("keeps an ACTIVE cover and a cover with no state", () => {
+    expect(parseCoveredBy({ facultyId: 42, state: "ACTIVE" })?.teacherAtlasId).toBe(42);
+    expect(parseCoveredBy({ facultyId: 42 })?.teacherAtlasId).toBe(42);
+  });
+
   it("never throws on hostile input", () => {
     const hostile = new Proxy(
       {},

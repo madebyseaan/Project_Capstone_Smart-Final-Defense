@@ -212,4 +212,25 @@ describe("applyAtlasCovers (G3 sync)", () => {
     expect(await prisma.grade.count({ where: { id: gradeId } })).toBe(1);
     expect(await prisma.termGradeLock.count({ where: { schoolYear: { label: YEAR } } })).toBe(locksBefore);
   });
+
+  it("clears the cover when ATLAS reports state ENDED (early reclaim)", async () => {
+    await applyAtlasCovers(prisma, {
+      schoolYear: YEAR,
+      entries: entry({ facultyId: ATLAS_COVER, facultyName: "Maria Santos", from: "2026-12-01", until: "2026-12-15", state: "ACTIVE" }),
+      atlasIdToTeacherId: atlasMap,
+    });
+    const result = await applyAtlasCovers(prisma, {
+      schoolYear: YEAR,
+      entries: entry({ facultyId: ATLAS_COVER, facultyName: "Maria Santos", from: "2026-12-01", until: "2026-12-15", state: "ENDED" }),
+      atlasIdToTeacherId: atlasMap,
+    });
+    expect(result).toEqual({ covers: 0, cleared: 1 });
+    const row = await prisma.classAssignment.findUniqueOrThrow({ where: { id: assignmentId } });
+    expect(row.coverTeacherId).toBeNull();
+    expect(row.coverFrom).toBeNull();
+    expect(row.coverUntil).toBeNull();
+    expect(row.coverSource).toBeNull();
+    expect(row.teacherId).toBe(ownerTeacherId);
+    expect(row.isActive).toBe(true);
+  });
 });

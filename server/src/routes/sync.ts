@@ -1,11 +1,8 @@
 import { Router, Response } from 'express';
 import { authenticateToken, authorizeRoles, AuthRequest } from '../middleware/auth';
 import {
-  runUnifiedSync,
+  runGlobalSyncNow,
   getUnifiedSyncStatus,
-  isUnifiedSyncRunning,
-  getLastUnifiedSyncResult,
-  triggerImmediateSync,
   checkCriticalDependencies,
 } from '../lib/syncCoordinator';
 import { runAtlasSync } from '../lib/atlasSync';
@@ -24,15 +21,22 @@ function requireAdmin(req: AuthRequest, res: Response, next: () => void): void {
   next();
 }
 
-// POST /api/sync/all — Full unified sync (EnrollPro → Atlas → Branding)
+// POST /api/sync/all — Full global sync (EnrollPro → ATLAS → AIMS → Branding).
+// Waits for an in-flight scheduler cycle instead of silently skipping: the admin
+// clicked Sync All because something must refresh now, not at the next tick.
 router.post('/all', authenticateToken, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    if (isUnifiedSyncRunning()) {
-      res.json({ message: 'Sync already in progress', running: true });
-      return;
-    }
-    const result = await runUnifiedSync({ source: 'admin-manual', forceBranding: true });
-    res.json({ message: 'Full sync complete', result });
+    const { result, waitedMs, waitedForRunningCycle } = await runGlobalSyncNow({
+      source: 'admin-manual',
+    });
+    const skipped = Boolean(result.skipped || result.error?.startsWith('skipped'));
+    res.json({
+      message: skipped ? 'Sync skipped' : 'Full sync complete',
+      skipped,
+      waitedMs,
+      waitedForRunningCycle,
+      result,
+    });
   } catch (error: any) {
     logger.error("Full sync failed:", error);
     res.status(500).json({ message: 'Sync failed' });

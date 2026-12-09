@@ -435,6 +435,14 @@ export default function MobileSchedule({
                             Now
                           </span>
                         )}
+                        {entry.coverFor && (
+                          <span
+                            className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 font-semibold text-muted-foreground"
+                            title={entry.coverFor.teacherName ? `Covering for ${entry.coverFor.teacherName}` : "Covering class"}
+                          >
+                            Cover
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>

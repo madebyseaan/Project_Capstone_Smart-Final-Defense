@@ -13,7 +13,7 @@ import { invalidateEnrollProCredentials } from "../../lib/enrollproClient";
 import { getEnrollProPublicUrl } from "../../lib/companionSso";
 import { getAtlasSsoConfig } from "../../services/atlasSsoService";
 import { getAimsReverseConfig } from "../../services/aimsReverseSsoService";
-import { getRecentSyncHistory, runUnifiedSync } from "../../lib/syncCoordinator";
+import { getRecentSyncHistory, runGlobalSyncNow } from "../../lib/syncCoordinator";
 import { runPruneFromLiveSources } from "../../lib/prune";
 import { getSystemHealthSnapshot } from "../../lib/systemHealth";
 import { getActiveTermLabels, invalidateSchoolYearCache, getActiveSchoolYearLabel } from "../../lib/schoolYearResolver";
@@ -85,8 +85,20 @@ export default function (router: Router) {
 
   router.post("/system/sync/run", authenticateToken, requireAdmin, async (_req: AuthRequest, res: Response): Promise<void> => {
     try {
-      const result = await runUnifiedSync({ source: 'admin-system-health', forceBranding: false });
-      res.json({ message: "Unified sync complete", result });
+      // Global sync: waits for an in-flight cycle instead of silently skipping,
+      // and forces the hourly steps so one click refreshes the whole system
+      // (EnrollPro, ATLAS covers/on-leave, AIMS, branding, student profiles).
+      const { result, waitedMs, waitedForRunningCycle } = await runGlobalSyncNow({
+        source: 'admin-system-settings',
+      });
+      const skipped = Boolean(result.skipped || result.error?.startsWith('skipped'));
+      res.json({
+        message: skipped ? "Sync skipped" : "Global sync complete",
+        skipped,
+        waitedMs,
+        waitedForRunningCycle,
+        result,
+      });
     } catch (error: any) {
       logger.error("Error running unified sync:", error);
       res.status(500).json({ message: "Failed to run unified sync" });

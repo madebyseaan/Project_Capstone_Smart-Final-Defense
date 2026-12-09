@@ -147,7 +147,13 @@ export default function SystemHealth() {
   const runSyncNow = async () => {
     setSyncing(true);
     try {
-      await adminApi.runSystemSync();
+      const response = await adminApi.runSystemSync();
+      const result = response.data?.result;
+      if (response.data?.skipped || result?.error) {
+        setError(result?.error ?? "Sync skipped — try again in a moment.");
+      } else if (result?.partial) {
+        setError(`Partial sync — ${result.partialReason ?? "a dependency is offline"}.`);
+      }
       await fetchAll(true);
     } catch (err) {
       const e = err as { response?: { data?: { message?: string } }; message?: string };

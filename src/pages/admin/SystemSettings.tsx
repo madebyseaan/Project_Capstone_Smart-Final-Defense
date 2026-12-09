@@ -211,29 +211,53 @@ export default function SystemSettings() {
     try {
       setFullSyncing(true);
       const response = await adminApi.runSystemSync();
-      const result = response.data?.result as
-        | {
-            error?: string;
-            enrollpro?: {
-              studentsFetched?: number;
-              studentsSynced?: number;
-              advisoriesSynced?: number;
-            } | null;
-            atlas?: { matched?: number; created?: number } | null;
-          }
-        | undefined;
+      const result = response.data?.result;
+      const skipped = response.data?.skipped || Boolean(result?.error?.startsWith("skipped"));
+
+      if (skipped) {
+        toast.warning("Sync skipped", {
+          description:
+            result?.error ??
+            "A sync cycle is still busy — try again in a moment.",
+        });
+        return;
+      }
 
       if (result?.error) {
         toast.error(result.error);
         return;
       }
 
-      const students = result?.enrollpro?.studentsFetched ?? 0;
+      const learners = result?.enrollpro?.studentsSynced ?? 0;
+      const unchanged = result?.enrollpro?.studentsSkipped ?? 0;
       const sections = result?.enrollpro?.advisoriesSynced ?? 0;
       const teachingLoads = result?.atlas?.matched ?? 0;
-      toast.success(
-        `Sync complete — ${students} students, ${sections} sections, ${teachingLoads} teaching loads`
-      );
+      const aimsScores = result?.aims?.scoresUpserted ?? 0;
+      const branding = result?.branding ? " · branding refreshed" : "";
+      const summary =
+        `${learners} learners updated, ${unchanged} unchanged · ${sections} sections · ` +
+        `${teachingLoads} teaching loads · ${aimsScores} AIMS scores${branding}`;
+
+      if (result?.partial) {
+        toast.warning(`Partial sync — ${result.partialReason ?? "a source is offline"}`, {
+          description: summary,
+        });
+      } else {
+        toast.success("Global sync complete", {
+          description:
+            summary +
+            (response.data?.waitedForRunningCycle
+              ? " (waited for the previous cycle to finish)"
+              : ""),
+        });
+      }
+
+      // Branding + EnrollPro-owned fields may have changed. Never clobber
+      // unsaved local edits on this page.
+      if (!hasChangesRef.current) {
+        await fetchSettings(true);
+        await refreshTheme();
+      }
     } catch (err) {
       const e = err as { response?: { data?: { message?: string } }; message?: string };
       toast.error(e?.response?.data?.message || e?.message || "Sync failed");
@@ -302,10 +326,11 @@ export default function SystemSettings() {
               size="sm"
               onClick={handleSyncAll}
               disabled={fullSyncing}
+              title="Global sync — EnrollPro, ATLAS (teaching loads and on-leave covers), AIMS, branding, and student profiles"
               className="border-border/70 bg-background hover:bg-muted/70 text-foreground font-medium text-xs"
             >
               <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${fullSyncing ? "animate-spin" : ""}`} />
-              {fullSyncing ? "Syncing..." : "Sync All"}
+              {fullSyncing ? "Syncing all..." : "Sync All"}
             </Button>
             <Button
               variant="outline"

@@ -45,12 +45,14 @@ export default function registerDashboard(router: Router): void {
 
         const classAssignments = await prisma.classAssignment.findMany({
           where: {
-            teacherId: teacher.id,
             schoolYear: currentSchoolYear,
             isActive: true,
+            // Phase 1B: a substitute sees the classes they are covering, read-only.
+            OR: [{ teacherId: teacher.id }, { coverTeacherId: teacher.id }],
           },
           include: {
             subject: true,
+            teacher: { include: { user: { select: { firstName: true, lastName: true } } } },
             coverTeacher: {
               include: { user: { select: { firstName: true, lastName: true } } },
             },
@@ -69,8 +71,19 @@ export default function registerDashboard(router: Router): void {
         });
 
         // Temporary cover from ATLAS: the owner is on leave, someone else teaches.
-        // Read-only; it never changes ownership or grades.
-        const coveredAssignments = classAssignments.filter((ca: any) => ca.coverTeacherId);
+        // Read-only; it never changes ownership or grades. A cover is live until the
+        // end of its inclusive `coverUntil` date (AT-Q11); `null` means no known end.
+        const startOfToday = new Date();
+        startOfToday.setHours(0, 0, 0, 0);
+        const isLiveCover = (ca: any) => !ca.coverUntil || new Date(ca.coverUntil) >= startOfToday;
+        // A substitute's expired covers must drop off their dashboard like any other ended class.
+        const visibleAssignments = classAssignments.filter(
+          (ca: any) => ca.teacherId === teacher.id || isLiveCover(ca)
+        );
+        // Owner-side notice: only rows this teacher actually owns can put them on leave.
+        const coveredAssignments = visibleAssignments.filter(
+          (ca: any) => ca.teacherId === teacher.id && ca.coverTeacherId && isLiveCover(ca)
+        );
         const coverFroms = coveredAssignments.map((ca: any) => ca.coverFrom).filter(Boolean) as Date[];
         const coverUntils = coveredAssignments.map((ca: any) => ca.coverUntil).filter(Boolean) as Date[];
         const firstCover = coveredAssignments[0] as any;
@@ -82,6 +95,26 @@ export default function registerDashboard(router: Router): void {
               from: coverFroms.length ? new Date(Math.min(...coverFroms.map((d) => d.getTime()))).toISOString() : null,
               until: coverUntils.length ? new Date(Math.max(...coverUntils.map((d) => d.getTime()))).toISOString() : null,
               classes: coveredAssignments.length,
+            }
+          : null;
+
+        // Substitute-side notice: the viewer is covering someone else's classes.
+        const coveringAssignments = visibleAssignments.filter(
+          (ca: any) => ca.coverTeacherId === teacher.id && ca.teacherId !== teacher.id
+        );
+        const coverOwnerNames = [...new Set(
+          coveringAssignments
+            .map((ca: any) => `${ca.teacher?.user?.firstName ?? ""} ${ca.teacher?.user?.lastName ?? ""}`.trim())
+            .filter(Boolean)
+        )];
+        const myCoverFroms = coveringAssignments.map((ca: any) => ca.coverFrom).filter(Boolean) as Date[];
+        const myCoverUntils = coveringAssignments.map((ca: any) => ca.coverUntil).filter(Boolean) as Date[];
+        const covering = coveringAssignments.length > 0
+          ? {
+              ownerNames: coverOwnerNames,
+              from: myCoverFroms.length ? new Date(Math.min(...myCoverFroms.map((d) => d.getTime()))).toISOString() : null,
+              until: myCoverUntils.length ? new Date(Math.max(...myCoverUntils.map((d) => d.getTime()))).toISOString() : null,
+              classes: coveringAssignments.length,
             }
           : null;
 
@@ -137,12 +170,12 @@ export default function registerDashboard(router: Router): void {
         const removedCount = archivedClasses.filter(a => a.kind !== 'TRANSFERRED' && a.kind !== 'YEAR_ARCHIVE').length;
         const transferredCount = archivedClasses.filter(a => a.kind === 'TRANSFERRED').length;
 
-        const activeTeachingAssignments = classAssignments.filter(
+        const activeTeachingAssignments = visibleAssignments.filter(
           (ca: ClassAssignmentWithRelations) => !isHomeroomGuidanceSubjectCode(ca.subject.code) && ca.section._count.enrollments > 0
         );
 
         const uniqueSectionEnrollments = new Map<string, number>();
-        for (const ca of classAssignments) {
+        for (const ca of visibleAssignments) {
           if (!uniqueSectionEnrollments.has(ca.sectionId)) {
             uniqueSectionEnrollments.set(ca.sectionId, ca.section._count.enrollments);
           }
@@ -185,15 +218,16 @@ export default function registerDashboard(router: Router): void {
             totalClasses: totalTeachingClasses,
             totalSections,
             totalStudents,
-            subjects: [...new Set(classAssignments.map((ca: ClassAssignmentWithRelations) => ca.subject.name))],
+            subjects: [...new Set(visibleAssignments.map((ca: ClassAssignmentWithRelations) => ca.subject.name))],
             archivedClassesCount: archivedAssignments.length,
           },
-          classAssignments,
+          classAssignments: visibleAssignments,
           archivedClassesCount: archivedAssignments.length,
           removedCount,
           transferredCount,
           archivedClasses,
           onLeave,
+          covering,
           currentTerm,
           currentSchoolYear,
           gradeDeadline,
@@ -226,9 +260,10 @@ export default function registerDashboard(router: Router): void {
 
         const classAssignments = await prisma.classAssignment.findMany({
           where: {
-            teacherId: teacher.id,
             schoolYear: currentSY,
             isActive: true,
+            // Phase 1B: count the classes a substitute is currently covering.
+            OR: [{ teacherId: teacher.id }, { coverTeacherId: teacher.id }],
           },
           include: {
             subject: true,
@@ -249,7 +284,13 @@ export default function registerDashboard(router: Router): void {
         });
 
         // Calculate stats for each class
-        const classStats = await Promise.all(classAssignments.map(async (ca: any) => {
+        const startOfTodayStats = new Date();
+        startOfTodayStats.setHours(0, 0, 0, 0);
+        // Drop expired covers so a substitute stops seeing classes whose cover ended.
+        const scopedAssignments = classAssignments.filter(
+          (ca: any) => ca.teacherId === teacher.id || !ca.coverUntil || new Date(ca.coverUntil) >= startOfTodayStats
+        );
+        const classStats = await Promise.all(scopedAssignments.map(async (ca: any) => {
           const isHG = isHomeroomGuidanceSubjectCode(ca.subject.code);
           const totalStudents = ca.section.enrollments.length;
 
@@ -701,8 +742,8 @@ export default function registerDashboard(router: Router): void {
         const currentTerm = await resolveCurrentTerm();
 
         const classAssignmentFilter: any = {
-          teacherId: teacher.id,
           isActive: true,
+          OR: [{ teacherId: teacher.id }, { coverTeacherId: teacher.id }],
         };
 
         if (sectionId) {
@@ -745,9 +786,9 @@ export default function registerDashboard(router: Router): void {
 
         const allSections = await prisma.classAssignment.findMany({
           where: {
-            teacherId: teacher.id,
             schoolYear: currentSYForMastery,
             isActive: true,
+            OR: [{ teacherId: teacher.id }, { coverTeacherId: teacher.id }],
           },
           include: { section: true, subject: true },
           distinct: ['sectionId'],

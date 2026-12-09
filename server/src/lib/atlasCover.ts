@@ -14,6 +14,10 @@
  *    keys exactly once per process ("[AtlasCover] unrecognised coveredBy keys: …").
  *  - Dates are parsed as ISO; anything unparseable becomes null (the UI then
  *    renders "until further notice").
+ *  - `state: "ENDED"` → no cover. ATLAS keeps the historical cover object on the
+ *    load row after an early reclaim and flips its state (AT-Q11 in
+ *    docs/handoffs/ATLAS_CONFIRMATION.md). Storing it would leave the owner
+ *    marked ON LEAVE forever.
  *  - Never throws. Extra keys are ignored, not rejected.
  */
 
@@ -134,6 +138,15 @@ export function readCoveredBy(raw: unknown): CoverReadResult {
     const teacherIdRaw = pick(record, ["facultyId", "teacherId", "id"]);
     const teacherAtlasId = parseTeacherId(teacherIdRaw);
     const teacherNameRaw = pick(record, ["facultyName", "teacherName", "name"]);
+
+    // ATLAS marks a reclaimed cover `ENDED` but keeps the object on the load row.
+    // That is history, not an active cover (AT-Q11). Unknown/missing state keeps
+    // the cover so an older payload shape cannot silently hide a live substitute.
+    const stateRaw = record.state;
+    const state = typeof stateRaw === "string" ? stateRaw.trim().toUpperCase() : null;
+    if (state === "ENDED") {
+      return { input: null, unrecognised: false };
+    }
 
     if (teacherAtlasId === null) {
       logUnrecognisedCover(record);

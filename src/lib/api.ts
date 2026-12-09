@@ -2265,6 +2265,8 @@ export interface ScheduleEntryDto {
   roomBuilding: string | null;
   subject: { id: string; code: string; name: string };
   section: { id: string; name: string; gradeLevel: string; program: string };
+  /** Set when the logged-in teacher is only covering this class (owner on leave). */
+  coverFor?: { teacherId: string; teacherName: string | null } | null;
 }
 
 export interface ScheduleDataDto {
@@ -2991,7 +2993,40 @@ export const adminApi = {
     api.get<{ history: SyncHistoryItem[]; count: number }>("/admin/system/sync-history", { params: { limit } }),
 
   runSystemSync: () =>
-    api.post<{ message: string; result: any }>("/admin/system/sync/run", {}),
+    api.post<{
+      message: string;
+      skipped?: boolean;
+      waitedMs?: number;
+      waitedForRunningCycle?: boolean;
+      result: {
+        timestamp?: string;
+        durationMs?: number;
+        error?: string;
+        skipped?: boolean;
+        partial?: boolean;
+        partialReason?: string | null;
+        enrollpro?: {
+          advisoriesSynced?: number;
+          studentsFetched?: number;
+          studentsSynced?: number;
+          studentsSkipped?: number;
+          studentsDropped?: number;
+          teachersMatched?: number;
+          errors?: string[];
+          rolloverBlocked?: boolean;
+        } | null;
+        atlas?: {
+          matched?: number;
+          created?: number;
+          deleted?: number;
+          teachersWithLoads?: number;
+          errors?: string[];
+        } | null;
+        transferees?: { tagged?: number } | null;
+        aims?: { status?: string; coursesSynced?: number; scoresUpserted?: number } | null;
+        branding?: boolean;
+      };
+    }>("/admin/system/sync/run", {}),
 
   // Grading Config
   getGradingConfig: () => api.get<{ configs: GradingConfig[]; termLabels: TermLabels }>("/admin/grading-config"),

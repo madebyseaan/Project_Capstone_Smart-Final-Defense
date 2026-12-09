@@ -1,13 +1,13 @@
-import { toast as sonnerToast } from "sonner";
+import { toast as sonnerToast, type ExternalToast } from "sonner";
 
 type ToastMessage = string | React.ReactNode;
 
-function success(message: ToastMessage) {
-  sonnerToast.success(message);
+function success(message: ToastMessage, options?: ExternalToast) {
+  sonnerToast.success(message, options);
 }
 
-function error(message: ToastMessage) {
-  sonnerToast.error(message);
+function error(message: ToastMessage, options?: ExternalToast) {
+  sonnerToast.error(message, options);
 }
 
 function promise<T>(
@@ -21,12 +21,12 @@ function promise<T>(
   return sonnerToast.promise(promise, opts);
 }
 
-function info(message: ToastMessage) {
-  sonnerToast.info(message);
+function info(message: ToastMessage, options?: ExternalToast) {
+  sonnerToast.info(message, options);
 }
 
-function warning(message: ToastMessage) {
-  sonnerToast.warning(message);
+function warning(message: ToastMessage, options?: ExternalToast) {
+  sonnerToast.warning(message, options);
 }
 
 function dismiss(id?: string | number) {
