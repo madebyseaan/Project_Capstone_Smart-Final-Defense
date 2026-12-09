@@ -670,6 +670,78 @@ async function findTeacherScheduleEntries(teacherId: string, schoolYear: string,
 }
 
 /**
+ * Timetable rows for classes this teacher is currently covering.
+ *
+ * ATLAS keeps ownership with the on-leave teacher (`coveredBy` on the effective
+ * teaching load), so the owner's ScheduleEntry rows are the only published
+ * timetable — a substitute has none of their own. Cover windows are inclusive
+ * (AT-Q11); `coverFrom`/`coverUntil` null means open-ended.
+ */
+async function findTeacherCoverEntries(teacherId: string, schoolYear: string, termIndex: number | null) {
+  const now = new Date();
+  // ATLAS sends cover dates as date-only (`YYYY-MM-DDT00:00:00.000Z`), so compare
+  // calendar labels instead of instants — a cover starting today must be live.
+  const todayLabel = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+  const coverRows = await prisma.classAssignment.findMany({
+    where: {
+      coverTeacherId: teacherId,
+      schoolYear,
+      isActive: true,
+    },
+    select: {
+      teacherId: true,
+      subjectId: true,
+      sectionId: true,
+      coverFrom: true,
+      coverUntil: true,
+      teacher: { select: { user: { select: { firstName: true, lastName: true } } } },
+    },
+  });
+
+  // Inclusive window (AT-Q11); null bound means open-ended.
+  const covers = coverRows.filter((cover) => {
+    const from = cover.coverFrom ? cover.coverFrom.toISOString().slice(0, 10) : null;
+    const until = cover.coverUntil ? cover.coverUntil.toISOString().slice(0, 10) : null;
+    return (!from || from <= todayLabel) && (!until || until >= todayLabel);
+  });
+  if (covers.length === 0) return [];
+
+  const rows = await prisma.scheduleEntry.findMany({
+    where: {
+      schoolYear,
+      AND: [
+        { OR: covers.map((cover) => ({ teacherId: cover.teacherId, subjectId: cover.subjectId, sectionId: cover.sectionId })) },
+        ...(termIndex ? [{ OR: [{ termIndex }, { termIndex: null }] }] : []),
+      ],
+    },
+    include: {
+      subject: { select: { id: true, code: true, name: true } },
+      section: { select: { id: true, name: true, gradeLevel: true, program: true } },
+    },
+    orderBy: [{ day: 'asc' }, { startTime: 'asc' }],
+  });
+
+  const coverByKey = new Map(
+    covers.map((cover) => [`${cover.teacherId}:${cover.subjectId}:${cover.sectionId}`, cover]),
+  );
+
+  return rows.map((row) => {
+    const cover = coverByKey.get(`${row.teacherId}:${row.subjectId}:${row.sectionId}`);
+    const ownerName = cover?.teacher?.user
+      ? `${cover.teacher.user.firstName ?? ''} ${cover.teacher.user.lastName ?? ''}`.trim()
+      : '';
+    return {
+      ...row,
+      coverFor: {
+        teacherId: cover?.teacherId ?? row.teacherId,
+        teacherName: ownerName || null,
+      },
+    };
+  });
+}
+
+/**
  * Compose the teacher schedule response for a term (default: the locally
  * resolved current term). Term labels come from `source.orderedTerms` via the
  * persisted AtlasScheduleMeta (label authority §4.1 — never hardcoded); room
@@ -681,11 +753,16 @@ async function buildScheduleResponse(teacherId: string, requestedTermIndex: numb
   const resolvedTermIndex = TERM_INDEX_BY_LABEL[await resolveCurrentTerm()] ?? null;
   const termIndex = requestedTermIndex ?? resolvedTermIndex;
 
-  const [allEntries, meta, operatingGradeLevels] = await Promise.all([
+  const [ownEntries, coverEntries, meta, operatingGradeLevels] = await Promise.all([
     findTeacherScheduleEntries(teacherId, schoolYear, termIndex),
+    findTeacherCoverEntries(teacherId, schoolYear, termIndex),
     prisma.atlasScheduleMeta.findUnique({ where: { schoolYear } }),
     findOperatingGradeLevels(schoolYear),
   ]);
+
+  // A substitute's own timetable is empty; the classes they cover live on the
+  // on-leave owner's published rows. Merge both so covers actually appear.
+  const allEntries = [...ownEntries, ...coverEntries];
 
   // Hide timetable rows for grade levels the school is no longer operating in
   // this school year (upstream sections/schedule can lag behind enrollment).
@@ -719,6 +796,9 @@ async function buildScheduleResponse(teacherId: string, requestedTermIndex: numb
   for (const entry of entriesWithRooms) {
     const day = entry.day.toUpperCase();
     if (byDay[day]) byDay[day].push(entry);
+  }
+  for (const day of Object.keys(byDay)) {
+    byDay[day].sort((a, b) => a.startTime.localeCompare(b.startTime));
   }
 
   const terms: ScheduleTermRow[] = ((meta?.terms ?? []) as any[])
