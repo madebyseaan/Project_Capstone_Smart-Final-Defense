@@ -344,6 +344,24 @@ export interface GradeDeadlineInfo {
   gradeLock?: boolean;
 }
 
+export interface TermWindow {
+  identity: string;
+  displayLabel: string;
+  order: number;
+  startDate: string;
+  endDate: string;
+  daysUntilStart?: number | null;
+  startsWithinDays?: boolean | null;
+}
+
+export type TermState =
+  | 'ACTIVE'
+  | 'UPCOMING'
+  | 'BETWEEN_TERMS'
+  | 'ENDED'
+  | 'UNSCHEDULED'
+  | 'UNKNOWN';
+
 export interface ArchivedClassInfo {
   id: string;
   kind: 'TRANSFERRED' | 'REMOVED' | 'ENROLLPRO_REMOVED' | 'SUSPENDED' | 'ADMIN_REMOVED' | 'YEAR_ARCHIVE';
@@ -447,6 +465,11 @@ export const gradesApi = {
       archivedClasses?: ArchivedClassInfo[];
       currentTerm: string;
       currentSchoolYear?: string;
+      /** Additive EnrollPro term context (FIX-03a). */
+      termState?: TermState;
+      currentDate?: string | null;
+      timeSource?: 'SYSTEM' | 'MOCKED' | 'UNKNOWN';
+      upcomingTerm?: TermWindow | null;
       gradeDeadline?: GradeDeadlineInfo | null;
     }>("/grades/dashboard"),
 
@@ -2560,6 +2583,11 @@ export interface SystemSettings {
   gradeSnapshotRetentionDays?: number;
   /** Computed by the server: true only when DEMO_TERM_MODE is enabled. */
   demoTermMode?: boolean;
+  /** Computed by the server: additive EnrollPro term context (FIX-03a). */
+  termState?: TermState;
+  currentDate?: string | null;
+  timeSource?: 'SYSTEM' | 'MOCKED' | 'UNKNOWN';
+  upcomingTerm?: TermWindow | null;
 }
 
 export interface GradingConfig {

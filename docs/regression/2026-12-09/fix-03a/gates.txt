@@ -1,0 +1,8 @@
+﻿FIX-03a gates — 2026-12-10T00:22:02.1940288+08:00
+
+typecheck: exit=0
+server_build: exit=0
+root_build: exit=0
+lint: exit=0 (0 errors; warnings ok)
+
+server_suite: 156 passed | 14 skipped files; 1196 passed | 77 skipped tests; 0 failed (vitest, smart_test_db)

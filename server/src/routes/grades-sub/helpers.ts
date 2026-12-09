@@ -5,7 +5,8 @@ import { getTransmutationTable } from "../../lib/transmutationCache";
 import { computeTermGrade } from "../../lib/gradingMode";
 import { getActiveSchoolYearLabel } from "../../lib/schoolYearResolver";
 import { logger } from "../../lib/logger";
-import { getIntegrationV1ActiveTerm, getEnrollProNow } from "../../lib/enrollproClient";
+import { getEnrollProNow } from "../../lib/enrollproClient";
+import { getTermContext } from "../../lib/termContext";
 import { isDemoTermMode } from "../../lib/demoTermMode";
 import { GENERIC_FALLBACK_WEIGHTS } from "../../lib/gradingWeightsCore";
 
@@ -67,23 +68,19 @@ export async function resolveCurrentTerm(): Promise<string> {
     return cachedTerm.term;
   }
 
-  try {
-    const activeTermData = await getIntegrationV1ActiveTerm();
-    if (activeTermData?.activeTerm) {
-      const termUpper = activeTermData.activeTerm.toUpperCase();
-      if (['T1', 'T2', 'T3'].includes(termUpper)) {
-        cachedTerm = { term: termUpper, fetchedAt: now };
-        // Also persist to DB so offline fallback is correct
-        await prisma.systemSettings.upsert({
-          where: { id: 'main' },
-          update: { currentTerm: termUpper as any },
-          create: { id: 'main', currentTerm: termUpper as any },
-        }).catch(() => {});
-        return termUpper;
-      }
-    }
-  } catch (err: any) {
-    logger.warn(`[Grades] Live term fetch from EnrollPro failed (non-fatal): ${err.message}`);
+  // Read model (60 s cache) — the output here must stay identical to before:
+  // live term when it is a SMART-supported identity, DB fallback otherwise.
+  const termContext = await getTermContext();
+  if (termContext.activeTerm && ['T1', 'T2', 'T3'].includes(termContext.activeTerm)) {
+    const termUpper = termContext.activeTerm;
+    cachedTerm = { term: termUpper, fetchedAt: now };
+    // Also persist to DB so offline fallback is correct
+    await prisma.systemSettings.upsert({
+      where: { id: 'main' },
+      update: { currentTerm: termUpper as any },
+      create: { id: 'main', currentTerm: termUpper as any },
+    }).catch(() => {});
+    return termUpper;
   }
 
   // Fallback: read from database

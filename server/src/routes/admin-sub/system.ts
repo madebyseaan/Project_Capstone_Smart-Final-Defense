@@ -17,6 +17,7 @@ import { getRecentSyncHistory, runGlobalSyncNow } from "../../lib/syncCoordinato
 import { runPruneFromLiveSources } from "../../lib/prune";
 import { getSystemHealthSnapshot } from "../../lib/systemHealth";
 import { getActiveTermLabels, invalidateSchoolYearCache, getActiveSchoolYearLabel } from "../../lib/schoolYearResolver";
+import { getTermContext } from "../../lib/termContext";
 import { syncActiveYearSnapshot } from "../../lib/schoolSettingsSnapshot";
 import { setSecurityPolicy } from "../../lib/securityPolicy";
 import { isDemoTermMode } from "../../lib/demoTermMode";
@@ -199,7 +200,19 @@ export default function (router: Router) {
         // Non-fatal: use defaults if school year not linked yet
       }
 
-      res.json({ settings: sanitizeSettings(settings), termLabels });
+      // Additive read-only term context (FIX-03a) — never persisted.
+      const termContext = await getTermContext();
+
+      res.json({
+        settings: {
+          ...sanitizeSettings(settings),
+          termState: termContext.termState,
+          currentDate: termContext.currentDate,
+          timeSource: termContext.timeSource,
+          upcomingTerm: termContext.upcomingTerm,
+        },
+        termLabels,
+      });
     } catch (error) {
       logger.error("Error fetching settings:", error);
       res.status(500).json({ message: "Failed to fetch settings" });

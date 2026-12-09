@@ -762,6 +762,48 @@ export async function getIntegrationV1ActiveSchoolYear(): Promise<{ id: number; 
   return result?.data as { id: number; yearLabel: string };
 }
 
+/** A term window as published by EnrollPro's active-term contract. */
+export interface TermWindow {
+  identity: string;
+  displayLabel: string;
+  order: number;
+  startDate: string;
+  endDate: string;
+  daysUntilStart?: number | null;
+  startsWithinDays?: boolean | null;
+}
+
+export type EnrollProTermFormat = "TRIMESTER" | "QUARTERS";
+
+export type EnrollProTermState =
+  | "ACTIVE"
+  | "UPCOMING"
+  | "BETWEEN_TERMS"
+  | "ENDED"
+  | "UNSCHEDULED";
+
+/**
+ * Full `GET /api/integration/v1/active-term` payload.
+ * `activeTerm` is null while no term is active (rollover gap, between terms,
+ * after the last term) — never synthesize T1. `termState` explains the window.
+ */
+export interface EnrollProActiveTermPayload {
+  schoolYearId: number;
+  schoolYearLabel: string;
+  termFormat: EnrollProTermFormat;
+  termState: EnrollProTermState;
+  /** Effective Manila calendar date, YYYY-MM-DD. */
+  currentDate: string;
+  /** Effective ISO timestamp (already mocked when Time Machine is on). */
+  currentDateTime: string;
+  timeSource: "SYSTEM" | "MOCKED";
+  /** T1..T4 or null. */
+  activeTerm: string | null;
+  activeTermLabel: string | null;
+  upcomingTerm: TermWindow | null;
+  previousTerm: TermWindow | null;
+}
+
 /**
  * Returns the active term state from EnrollPro's master configuration node.
  * GET /api/integration/v1/active-term
@@ -772,11 +814,11 @@ export async function getIntegrationV1ActiveSchoolYear(): Promise<{ id: number; 
  * Endpoint runs on-the-fly date comparison logic evaluating the server timestamp
  * against the stored grading period boundaries.
  */
-export async function getIntegrationV1ActiveTerm(): Promise<{ activeTerm: string; schoolYearId: number }> {
+export async function getIntegrationV1ActiveTerm(): Promise<EnrollProActiveTermPayload> {
   const result = await fetchJSON(`${await getEnrollProBase()}/integration/v1/active-term`, {
     headers: await getIntegrationHeaders(),
   });
-  return result?.data as { activeTerm: string; schoolYearId: number };
+  return result?.data as EnrollProActiveTermPayload;
 }
 
 /**

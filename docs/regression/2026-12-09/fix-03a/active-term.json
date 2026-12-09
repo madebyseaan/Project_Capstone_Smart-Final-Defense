@@ -1,0 +1,21 @@
+﻿{
+    "schoolYearId":  5,
+    "schoolYearLabel":  "2026-2027",
+    "termFormat":  "TRIMESTER",
+    "termState":  "ACTIVE",
+    "currentDate":  "2026-06-10",
+    "currentDateTime":  "2026-06-10T11:37:54.486Z",
+    "timeSource":  "MOCKED",
+    "activeTerm":  "T1",
+    "activeTermLabel":  "TERM 1",
+    "upcomingTerm":  {
+                         "identity":  "T2",
+                         "displayLabel":  "TERM 2",
+                         "order":  2,
+                         "startDate":  "2026-09-16",
+                         "endDate":  "2026-12-18",
+                         "daysUntilStart":  98,
+                         "startsWithinDays":  false
+                     },
+    "previousTerm":  null
+}

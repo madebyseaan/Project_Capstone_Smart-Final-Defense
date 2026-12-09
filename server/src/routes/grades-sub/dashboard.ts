@@ -5,6 +5,7 @@ import { authenticateToken, AuthRequest, authorizeRoles } from "../../middleware
 import { getActiveSchoolYearLabel } from "../../lib/schoolYearResolver";
 import { getTransmutationTable } from "../../lib/transmutationCache";
 import { getGradingModeForSchoolYear } from "../../lib/gradingMode";
+import { getTermContext } from "../../lib/termContext";
 import { logger } from "../../lib/logger";
 import {
   ClassAssignmentWithRelations,
@@ -42,6 +43,9 @@ export default function registerDashboard(router: Router): void {
 
         const currentSchoolYear = await getActiveSchoolYearLabel();
         const currentTerm = await resolveCurrentTerm();
+        // Additive read-only context (FIX-03a). Fetched once per request; the
+        // resolver above shares the same 60 s cache.
+        const termContext = await getTermContext();
 
         const classAssignments = await prisma.classAssignment.findMany({
           where: {
@@ -231,6 +235,10 @@ export default function registerDashboard(router: Router): void {
           covering,
           currentTerm,
           currentSchoolYear,
+          termState: termContext.termState,
+          currentDate: termContext.currentDate,
+          timeSource: termContext.timeSource,
+          upcomingTerm: termContext.upcomingTerm,
           gradeDeadline,
         });
       } catch (error) {
