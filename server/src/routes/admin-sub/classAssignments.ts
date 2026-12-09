@@ -169,7 +169,7 @@ export default function (router: Router) {
         }),
         prisma.subject.findMany({ where: { retiredAt: null }, orderBy: { name: "asc" } }),
         prisma.section.findMany({
-          where: { schoolYear },
+          where: { schoolYear, isPlaceholder: false },
           orderBy: [{ gradeLevel: "asc" }, { name: "asc" }],
         }),
       ]);

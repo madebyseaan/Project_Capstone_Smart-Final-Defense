@@ -54,29 +54,47 @@ export function isEpTerminalStatus(
 /**
  * Best-effort lifecycle status string from any EnrollPro row shape.
  *
- * Precedence: an explicit terminal status wins over a non-terminal one, because
- * an archived application status ("ARCHIVED") or a lagging application status
- * ("OFFICIALLY_ENROLLED") must not mask `learnerStatus: "TRANSFERRED_OUT"`.
- * Otherwise the first non-empty value is returned (application status first).
+ * Authority precedence: `status`, `enrollmentStatus`, `eosyStatus` (and the
+ * nested enrollment equivalents). Within that set an explicit terminal value
+ * wins over a non-terminal one, because a lagging application status
+ * ("OFFICIALLY_ENROLLED") must not mask a real `eosyStatus: "TRANSFERRED_OUT"`.
+ *
+ * `learnerStatus` / `learner.learnerStatus` is consulted ONLY when the
+ * authoritative fields are empty or still say `ARCHIVED` (archived school years
+ * keep the real outcome there). A stale `learnerStatus: "TRANSFERRED_OUT"` must
+ * never override an active application status.
  */
 export function readEpLifecycleStatus(row: any): string {
   if (!row) return "";
-  const candidates = nonEmptyStrings([
+  const authoritative = nonEmptyStrings([
     row.status,
     row.enrollmentStatus,
     row.eosyStatus,
-    row.lifecycleOutcome,
-    row.learnerStatus,
-    row.learner?.learnerStatus,
-    row.learner?.status,
     row.enrollment?.status,
     row.enrollment?.enrollmentStatus,
   ]);
 
-  for (const candidate of candidates) {
+  for (const candidate of authoritative) {
     if (isEpTerminalStatus(classifyEpStatus(candidate))) return candidate;
   }
-  return candidates[0] ?? "";
+
+  // A real, non-terminal lifecycle status on the row blocks the learner-level
+  // fallback: a stale `learnerStatus` must never override an active status.
+  // Values without lifecycle meaning ("ARCHIVED", a promotion outcome) do not
+  // block it — archived year rows keep the real outcome on `learnerStatus`.
+  const lifecycleAuthoritative = authoritative.find((candidate) => classifyEpStatus(candidate) !== null);
+  if (lifecycleAuthoritative) return lifecycleAuthoritative;
+
+  const learnerFallback = nonEmptyStrings([
+    row.learnerStatus,
+    row.learner?.learnerStatus,
+    row.learner?.status,
+    row.lifecycleOutcome,
+  ]);
+  for (const candidate of learnerFallback) {
+    if (isEpTerminalStatus(classifyEpStatus(candidate))) return candidate;
+  }
+  return authoritative[0] ?? learnerFallback[0] ?? "";
 }
 
 /** Convenience: classify straight from a feed row. */

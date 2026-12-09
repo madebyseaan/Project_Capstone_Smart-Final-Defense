@@ -49,15 +49,40 @@ describe("readEpLifecycleStatus", () => {
     ).toBe("TRANSFERRED_OUT");
   });
 
-  it("reads the flat learnerStatus on admin-shaped rows", () => {
+  it("never lets a stale learnerStatus override an active application status", () => {
     expect(classifyEpRow({ status: "OFFICIALLY_ENROLLED", learnerStatus: "TRANSFERRED_OUT" })).toBe(
-      "TRANSFERRED",
+      "ENROLLED",
     );
   });
 
   it("treats an explicit lifecycle date as terminal when no status string is readable", () => {
     expect(classifyEpRow({ transferOutDate: "2026-03-01T00:00:00.000Z" })).toBe("TRANSFERRED");
     expect(classifyEpRow({ dropOutDate: "2026-03-01T00:00:00.000Z" })).toBe("DROPPED");
+  });
+});
+
+describe("lifecycle authority", () => {
+  it("reports ENROLLED when an active status carries a stale learnerStatus", () => {
+    const row = { status: "OFFICIALLY_ENROLLED", learnerStatus: "TRANSFERRED_OUT" };
+    expect(readEpLifecycleStatus(row)).toBe("OFFICIALLY_ENROLLED");
+    expect(classifyEpRow(row)).toBe("ENROLLED");
+  });
+
+  it("falls back to learnerStatus when the application status is ARCHIVED", () => {
+    const row = { status: "ARCHIVED", learnerStatus: "TRANSFERRED_OUT" };
+    expect(readEpLifecycleStatus(row)).toBe("TRANSFERRED_OUT");
+    expect(classifyEpRow(row)).toBe("TRANSFERRED");
+  });
+
+  it("keeps TRANSFERRING_OUT classified as TRANSFERRED", () => {
+    expect(classifyEpRow({ status: "TRANSFERRING_OUT" })).toBe("TRANSFERRED");
+    expect(readEpLifecycleStatus({ status: "TRANSFERRING_OUT" })).toBe("TRANSFERRING_OUT");
+  });
+
+  it("reads a terminal eosyStatus on an ARCHIVED row", () => {
+    const row = { status: "ARCHIVED", eosyStatus: "TRANSFERRED_OUT" };
+    expect(readEpLifecycleStatus(row)).toBe("TRANSFERRED_OUT");
+    expect(classifyEpRow(row)).toBe("TRANSFERRED");
   });
 });
 

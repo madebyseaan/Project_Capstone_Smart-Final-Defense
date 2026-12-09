@@ -117,7 +117,7 @@ router.get("/dashboard", authenticateToken, async (req: AuthRequest, res: Respon
 
     // Get all sections for current school year (local fallback)
     const sections = await prisma.section.findMany({
-      where: { schoolYear: currentSchoolYear },
+      where: { schoolYear: currentSchoolYear, isPlaceholder: false },
       include: {
         _count: {
           select: { 
@@ -816,7 +816,7 @@ router.get("/students", authenticateToken, async (req: AuthRequest, res: Respons
 
     // Get sections for filter
     const sections = await prisma.section.findMany({
-      where: { schoolYear: currentSchoolYear },
+      where: { schoolYear: currentSchoolYear, isPlaceholder: false },
       select: {
         id: true,
         name: true,
@@ -2245,7 +2245,7 @@ router.get("/sections", authenticateToken, async (req: AuthRequest, res: Respons
     const { schoolYear, gradeLevel } = req.query;
     const currentSchoolYear = (schoolYear as string) || await resolveCurrentSchoolYearLabel();
 
-    const whereClause: any = { schoolYear: currentSchoolYear };
+    const whereClause: any = { schoolYear: currentSchoolYear, isPlaceholder: false };
     if (gradeLevel && gradeLevel !== "all") {
       whereClause.gradeLevel = gradeLevel;
     }

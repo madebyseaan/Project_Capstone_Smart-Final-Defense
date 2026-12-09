@@ -86,7 +86,7 @@ router.get("/eosy/sections", authenticateToken, async (req: AuthRequest, res: Re
         const sy = await prisma.schoolYear.findFirst({ where: { externalId: schoolYearId }, select: { label: true } });
         if (sy) {
           const rows = await prisma.section.findMany({
-            where: { schoolYear: sy.label },
+            where: { schoolYear: sy.label, isPlaceholder: false },
             orderBy: [{ gradeLevel: "asc" }, { name: "asc" }],
             select: { id: true, name: true, gradeLevel: true },
           });

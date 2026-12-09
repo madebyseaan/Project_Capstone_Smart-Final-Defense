@@ -1,0 +1,106 @@
+# FIX-02 — gates
+
+Run 2026-12-09 on `main` (base `0536d51359b1cda5c4ca6d6a39f435a8835ddaba`).
+
+## typecheck
+
+```
+$ pnpm run typecheck
+$ tsc -b
+```
+exit 0, no diagnostics.
+
+## server build
+
+```
+$ pnpm -C server run build
+$ tsc
+```
+exit 0, no diagnostics.
+
+## root build
+
+```
+$ pnpm run build
+...
+✓ built in 5.69s
+PWA v2.0.0
+mode      generateSW
+precache  189 entries (3264.39 KiB)
+files generated
+  dist/sw.js
+  dist/workbox-9c191d2f.js
+```
+exit 0.
+
+## lint
+
+```
+$ pnpm run lint
+✖ 1411 problems (0 errors, 1411 warnings)
+```
+0 errors; warnings = 1411 baseline.
+
+## server suite (`smart_test_db`)
+
+```
+$ $env:DATABASE_URL=$testUrl; pnpm -C server test
+...
+ ❯ src/__tests__/auth-enrollpro-restricted.test.ts (4 tests | 1 failed)
+ FAIL  src/__tests__/auth-enrollpro-restricted.test.ts > ... > never reports an EnrollPro outage for a restricted account
+ Unique constraint failed on the fields: (`username`)
+ Test Files  1 failed | 154 passed | 14 skipped (169)
+      Tests  1 failed | 1184 passed | 77 skipped (1262)
+```
+
+**Pre-existing failure, not caused by FIX-02.** The spec creates the same
+`EPR-EXISTING-<suffix>` user in two `it` blocks without deleting it between them
+(`auth-enrollpro-restricted.test.ts:96` and `:115`; `Date.now()` suffix is fixed at
+module load). Verified on the untouched base tree:
+
+```
+$ git stash push -u   # remove every FIX-02 change
+$ pnpm exec vitest run src/__tests__/auth-enrollpro-restricted.test.ts
+ ❯ src/__tests__/auth-enrollpro-restricted.test.ts (4 tests | 1 failed)
+ Unique constraint failed on the fields: (`username`)
+ Test Files  1 failed (1)
+      Tests  1 failed | 3 passed (4)
+$ git stash pop
+```
+
+The file is outside FIX-02's allowed files, so it was not edited.
+FIX-02's own tests (28) all pass; full output in `server-suite.txt`.
+
+## data:check (`smart_test_db`)
+
+```
+$ $env:DATABASE_URL=$testUrl; pnpm -C server run data:check
+[data-integrity] School year: 2088-2089
+[data-integrity] Sections: 0 | Subject families: 0 | Archived assignments with grades: 0
+[data-integrity] OK — no stranded grade placement found.
+```
+exit 0.
+
+## Playwright
+
+```
+$ pnpm exec playwright test e2e/alumni-records.spec.ts
+Running 1 test using 1 worker
+  ok 1 e2e\alumni-records.spec.ts:12:3 › registrar records vault (former students) › opens SF10 and document tabs in-page with no console/API errors (22.1s)
+  1 passed (23.9s)
+```
+Full output in `playwright.txt`.
+
+## PM2 + health
+
+```
+$ pm2 restart server
+[PM2] Applying action restartProcessId on app [server](ids: [ 0 ])
+[PM2] [server](0) ✓
+$ pm2 status
+│ 0 │ server │ ... │ online │ ... │ ↺ 1 │
+$ Invoke-RestMethod http://localhost:5003/api/health
+HEALTH 200 {"status":"ok","timestamp":"2026-12-09T13:45:18.371Z"}
+```
+Logs in `pm2-server.log`. No new `ERROR` / `Unhandled` / `PrismaClient` lines after
+the restart (13:4xZ window); old entries in `server-error.log` are from 2026-12-07.

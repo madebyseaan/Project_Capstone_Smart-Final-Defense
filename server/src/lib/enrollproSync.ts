@@ -43,10 +43,11 @@ import { shouldLogCondition } from './auditThrottle';
 import { isConfidentData, exceedsRatio, MAX_DEACTIVATION_RATIO } from './syncGuard';
 import { carryForwardRemedialCyclesForStudents } from './remedial';
 import { recordDeparture, reactivateUserAfterRehire, type DepartureReason } from './departure';
-import { classifyEpRow, classifyEpStatus, isEpTerminalStatus } from './enrollproLifecycleStatus';
+import { classifyEpRow, classifyEpStatus, isEpTerminalStatus, type EpLifecycleStatus } from './enrollproLifecycleStatus';
 import { migrateAimsCourseLinksForReassignedClasses } from './aimsLinkMigration';
 import { isValidLrn, normalizeLrn, isOfficiallyEnrolled, mapGradeLevelToEnum, sanitizeSf9EligibilityStatus, sanitizeConditionalSubjectCodes, sanitizeOptionalBoolean, sanitizeOptionalNumber, sanitizeOptionalText, type Sf9EligibilityStatusValue } from './transfereeValidation';
 import { normalizeProgramCode } from './programCode';
+import { getPlaceholderSection, PLACEHOLDER_SECTION_NAME } from './sync/placeholderSection';
 import { createHash } from 'crypto';
 
 // ---------------------------------------------------------------------------
@@ -170,13 +171,17 @@ export function resolveLrnChange(params: {
  * Where a learner row goes when the feed gives no section.
  *
  * EnrollPro (2026-12-08 Not-Returning contract) can publish a terminal learner
- * before sectioning. SMART must never invent a Section named "" for that row.
- * Until the placeholder section exists, a terminal sectionless row is held with
- * a warning (never dropped silently); a non-terminal sectionless row is also
- * held because it cannot be enrolled anywhere real.
+ * before sectioning. SMART must never invent a Section named "" for that row:
+ * a terminal sectionless row goes into the hidden `UNASSIGNED` placeholder
+ * section, and a non-terminal sectionless row is held with a warning because it
+ * cannot be enrolled anywhere real yet.
  */
-export function resolveSectionlessLearnerAction(sectionName: string): 'section' | 'hold' {
-  return sectionName.trim() ? 'section' : 'hold';
+export function resolveSectionlessLearnerAction(
+  status: EpLifecycleStatus | null,
+  sectionName: string | null | undefined,
+): 'section' | 'placeholder' | 'hold' {
+  if (String(sectionName ?? '').trim()) return 'section';
+  return isEpTerminalStatus(status) ? 'placeholder' : 'hold';
 }
 
 export function mapEpServiceReason(serviceStatus: unknown, serviceReason: unknown): DepartureReason {
@@ -905,35 +910,61 @@ export async function runEnrollProSync() {
       if (!learner?.lrn || !gradeLevel) continue;
 
       // Not-Returning learners can be terminal before they are sectioned
-      // (EnrollPro 2026-12-08 contract). Never upsert a blank-named section;
-      // hold the row and log it until the Unassigned section work lands.
-      if (resolveSectionlessLearnerAction(sectionName) === 'hold') {
+      // (EnrollPro 2026-12-08 contract). Never upsert a blank-named section:
+      // a terminal row is stored in the hidden placeholder section, a
+      // non-terminal row is held (it cannot be enrolled anywhere real yet).
+      const sectionlessAction = resolveSectionlessLearnerAction(smartStatus, sectionName);
+      if (sectionlessAction === 'hold') {
         studentsHeldSectionless += 1;
         logger.warn(
-          `[EnrollProSync] Held learner ${learner.lrn} (${smartStatus}) with no section` +
-            `${isEpTerminalStatus(smartStatus) ? ' — terminal Not-Returning row' : ''}; ` +
+          `[EnrollProSync] Held learner ${learner.lrn} (${smartStatus}) with no section; ` +
             'no enrollment written and no blank section created.',
         );
         continue;
       }
 
-      const key = `${sectionName}:${gradeLevel}`;
-      let resolvedSectionId = epSectionKeyToSmartSectionId.get(key);
-      if (!resolvedSectionId) {
+      let resolvedSectionId: string | undefined;
+      if (sectionlessAction === 'placeholder') {
         try {
-          const sec = await (prisma.section as any).upsert({
-            where: {
-              name_gradeLevel_schoolYear: {
-                name: sectionName, gradeLevel, schoolYear: schoolYearLabel,
+          resolvedSectionId = await getPlaceholderSection(schoolYearLabel, gradeLevel);
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          errors.push(`Placeholder section ${PLACEHOLDER_SECTION_NAME}/${gradeLevel}: ${message}`);
+          logger.warn(
+            `[EnrollProSync] Placeholder section upsert failed for ${PLACEHOLDER_SECTION_NAME}/${gradeLevel}: ${message}`,
+          );
+          continue;
+        }
+        logger.info(
+          `[EnrollProSync] Learner ${learner.lrn} (${smartStatus}) has no EnrollPro section — ` +
+            `enrollment assigned to placeholder ${PLACEHOLDER_SECTION_NAME}/${gradeLevel} (${schoolYearLabel}).`,
+        );
+      } else {
+        // Defense in depth: a section row is only ever written with a real name.
+        if (!sectionName.trim()) {
+          studentsHeldSectionless += 1;
+          logger.warn(`[EnrollProSync] Refused blank section name for learner ${learner.lrn}; no enrollment written.`);
+          continue;
+        }
+
+        const key = `${sectionName}:${gradeLevel}`;
+        resolvedSectionId = epSectionKeyToSmartSectionId.get(key);
+        if (!resolvedSectionId) {
+          try {
+            const sec = await (prisma.section as any).upsert({
+              where: {
+                name_gradeLevel_schoolYear: {
+                  name: sectionName, gradeLevel, schoolYear: schoolYearLabel,
+                },
               },
-            },
-            update: {},
-            create: { name: sectionName, gradeLevel, schoolYear: schoolYearLabel, adviserId: null },
-          });
-          epSectionKeyToSmartSectionId.set(key, sec.id);
-          resolvedSectionId = sec.id;
-        } catch (err: any) {
-          logger.warn({ err: err.message, sectionName, gradeLevel }, 'Section upsert failed during learner sync');
+              update: {},
+              create: { name: sectionName, gradeLevel, schoolYear: schoolYearLabel, adviserId: null },
+            });
+            epSectionKeyToSmartSectionId.set(key, sec.id);
+            resolvedSectionId = sec.id;
+          } catch (err: any) {
+            logger.warn({ err: err.message, sectionName, gradeLevel }, 'Section upsert failed during learner sync');
+          }
         }
       }
 
@@ -1370,7 +1401,10 @@ export async function runEnrollProSync() {
       );
       try {
         const allSmartSections = await prisma.section.findMany({
-          where: { schoolYear: schoolYearLabel },
+          // Placeholders are SMART-owned storage for terminal learners, not
+          // EnrollPro sections: they have no enrollproSectionId and must never
+          // enter orphan cleanup (deleting one cascades over its enrollments).
+          where: { schoolYear: schoolYearLabel, isPlaceholder: false },
           select: { id: true, name: true, enrollproSectionId: true },
         });
         // Stable id first; fall back to name only for legacy rows that have no

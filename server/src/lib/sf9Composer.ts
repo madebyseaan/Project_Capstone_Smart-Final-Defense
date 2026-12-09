@@ -35,6 +35,7 @@ import {
 import { getGradeLockState } from "./gradeLocks";
 import { OBSERVED_VALUE_GROUPS } from "./observedValues";
 import { computeDisplayName } from "./subjectDisplay";
+import { sectionDisplayName } from "./sectionVisibility";
 import { gradeSignalScore } from "./advisoryStudentGrades";
 import {
   isHomeroomGuidanceSubjectCode,
@@ -535,7 +536,7 @@ export async function composeSf9Section(options: ComposeSf9SectionOptions): Prom
 
   const sectionInfo: Sf9SectionInfo = {
     id: section.id,
-    name: section.name,
+    name: sectionDisplayName(section),
     gradeLevel: section.gradeLevel,
     schoolYear: section.schoolYear,
     adviser: adviserName(section),
@@ -727,7 +728,7 @@ export async function composeSf9Section(options: ComposeSf9SectionOptions): Prom
       gender: normalizeDisplaySex(gender),
       birthDate: student.birthDate,
       age: computeAge(student.birthDate),
-      section: section.name,
+      section: sectionDisplayName(section),
       gradeLevel: section.gradeLevel,
       schoolYear: enrollment.schoolYear,
       adviser: adviserName(section),

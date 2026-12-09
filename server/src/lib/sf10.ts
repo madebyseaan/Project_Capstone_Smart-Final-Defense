@@ -20,6 +20,7 @@ import {
 import { computeDisplayName } from './subjectDisplay';
 import { buildSf10LearningAreas, resolveSf10Area } from './subjectDisplay';
 import { mergeExternalRecords } from './externalRecordMerge';
+import { sectionDisplayName } from './sectionVisibility';
 
 export interface Sf10Response {
   student: {
@@ -237,7 +238,7 @@ export async function buildSf10Records(studentId: string): Promise<Sf10Response 
       academicHistory[sy] = {
         schoolYear: sy,
         gradeLevel: enrollment.section.gradeLevel,
-        section: enrollment.section.name,
+        section: sectionDisplayName(enrollment.section),
         program: enrollment.section.program ?? 'REGULAR',
         subjects: {}
       };
@@ -291,7 +292,7 @@ export async function buildSf10Records(studentId: string): Promise<Sf10Response 
       academicHistory[sy] = {
         schoolYear: sy,
         gradeLevel: grade.classAssignment.section.gradeLevel,
-        section: grade.classAssignment.section.name,
+        section: sectionDisplayName(grade.classAssignment.section),
         program: grade.classAssignment.section.program ?? 'REGULAR',
         subjects: {}
       };

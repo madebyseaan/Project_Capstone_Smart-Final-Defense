@@ -185,8 +185,12 @@ export async function runPrune(inputs: PruneInputs): Promise<PruneResult> {
   });
 
   // Phase C — Sections to delete
+  // Placeholder sections (`UNASSIGNED`, isPlaceholder) are SMART-owned storage
+  // for terminal learners EnrollPro never sectioned. They have no
+  // enrollproSectionId and are not in the EnrollPro section feed, so they would
+  // always look orphaned; deleting one cascades over its enrollments.
   const activeSections = await prisma.section.findMany({
-    where: { schoolYear: activeYearLabel },
+    where: { schoolYear: activeYearLabel, isPlaceholder: false },
     select: { id: true, name: true, gradeLevel: true, enrollproSectionId: true },
   });
 

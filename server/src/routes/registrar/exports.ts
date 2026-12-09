@@ -578,7 +578,7 @@ router.get("/export/year-backup", authenticateToken, async (req: AuthRequest, re
     }
     const schoolYear = (req.query.schoolYear as string) || await resolveCurrentSchoolYearLabel();
 
-    const sections = await prisma.section.findMany({ where: { schoolYear }, orderBy: [{ gradeLevel: "asc" }, { name: "asc" }] });
+    const sections = await prisma.section.findMany({ where: { schoolYear, isPlaceholder: false }, orderBy: [{ gradeLevel: "asc" }, { name: "asc" }] });
     const enrollments = await prisma.enrollment.findMany({ where: { schoolYear }, include: { student: true, section: true } });
     const classAssignments = await prisma.classAssignment.findMany({ where: { schoolYear }, include: { subject: true, teacher: { include: { user: true } } } });
     const grades = await prisma.grade.findMany({ where: { classAssignment: { schoolYear } }, include: { classAssignment: { include: { subject: true } } } });

@@ -254,9 +254,9 @@ router.get("/forms/sf8", authenticateToken, async (req: AuthRequest, res: Respon
     const currentSchoolYear = (schoolYear as string) || await resolveCurrentSchoolYearLabel();
     const preferLive = await isActiveSchoolYearLabel(currentSchoolYear);
 
-    // Get all sections for school year
+    // Get all sections for school year (placeholders are storage, never a picker)
     const sections = await prisma.section.findMany({
-      where: { schoolYear: currentSchoolYear },
+      where: { schoolYear: currentSchoolYear, isPlaceholder: false },
       include: {
         adviser: {
           include: { user: true }

@@ -187,6 +187,7 @@ export default function registerDashboard(router: Router): void {
             where: {
               adviserId: teacher.id,
               schoolYear: currentSchoolYear,
+              isPlaceholder: false,
               id: { notIn: [...uniqueSectionEnrollments.keys()] },
             },
             include: {
