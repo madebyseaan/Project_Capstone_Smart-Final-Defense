@@ -43,7 +43,7 @@ import { shouldLogCondition } from './auditThrottle';
 import { isConfidentData, exceedsRatio, MAX_DEACTIVATION_RATIO } from './syncGuard';
 import { carryForwardRemedialCyclesForStudents } from './remedial';
 import { recordDeparture, reactivateUserAfterRehire, type DepartureReason } from './departure';
-import { classifyEpRow, classifyEpStatus } from './enrollproLifecycleStatus';
+import { classifyEpRow, classifyEpStatus, isEpTerminalStatus } from './enrollproLifecycleStatus';
 import { migrateAimsCourseLinksForReassignedClasses } from './aimsLinkMigration';
 import { isValidLrn, normalizeLrn, isOfficiallyEnrolled, mapGradeLevelToEnum, sanitizeSf9EligibilityStatus, sanitizeConditionalSubjectCodes, sanitizeOptionalBoolean, sanitizeOptionalNumber, sanitizeOptionalText, type Sf9EligibilityStatusValue } from './transfereeValidation';
 import { normalizeProgramCode } from './programCode';
@@ -166,6 +166,19 @@ export function resolveLrnChange(params: {
   };
 }
 
+/**
+ * Where a learner row goes when the feed gives no section.
+ *
+ * EnrollPro (2026-12-08 Not-Returning contract) can publish a terminal learner
+ * before sectioning. SMART must never invent a Section named "" for that row.
+ * Until the placeholder section exists, a terminal sectionless row is held with
+ * a warning (never dropped silently); a non-terminal sectionless row is also
+ * held because it cannot be enrolled anywhere real.
+ */
+export function resolveSectionlessLearnerAction(sectionName: string): 'section' | 'hold' {
+  return sectionName.trim() ? 'section' : 'hold';
+}
+
 export function mapEpServiceReason(serviceStatus: unknown, serviceReason: unknown): DepartureReason {
   const status = String(serviceStatus ?? '').toUpperCase();
   const reason = String(serviceReason ?? '').toUpperCase();
@@ -230,6 +243,7 @@ export async function runEnrollProSync() {
   let studentsEnrolled = 0;
   let studentsSynced = 0;
   let studentsSkipped = 0;
+  let studentsHeldSectionless = 0;
   let teachersMatched = 0;
 
   try {
@@ -890,6 +904,19 @@ export async function runEnrollProSync() {
 
       if (!learner?.lrn || !gradeLevel) continue;
 
+      // Not-Returning learners can be terminal before they are sectioned
+      // (EnrollPro 2026-12-08 contract). Never upsert a blank-named section;
+      // hold the row and log it until the Unassigned section work lands.
+      if (resolveSectionlessLearnerAction(sectionName) === 'hold') {
+        studentsHeldSectionless += 1;
+        logger.warn(
+          `[EnrollProSync] Held learner ${learner.lrn} (${smartStatus}) with no section` +
+            `${isEpTerminalStatus(smartStatus) ? ' — terminal Not-Returning row' : ''}; ` +
+            'no enrollment written and no blank section created.',
+        );
+        continue;
+      }
+
       const key = `${sectionName}:${gradeLevel}`;
       let resolvedSectionId = epSectionKeyToSmartSectionId.get(key);
       if (!resolvedSectionId) {
@@ -1521,7 +1548,7 @@ export async function runEnrollProSync() {
     logger.debug(
       `[EnrollProSync] ✓ Done: advisories=${advisoriesSynced}, learners=${studentsFetched} fetched, ` +
       `${studentsSynced} updated, ${studentsSkipped} unchanged, ${studentsDropped} dropped, ` +
-      `matched=${teachersMatched}, errors=${errors.length}`
+      `${studentsHeldSectionless} held (no section), matched=${teachersMatched}, errors=${errors.length}`
     );
 
     broadcastSyncStatus({
