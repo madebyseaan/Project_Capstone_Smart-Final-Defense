@@ -43,6 +43,7 @@ import { shouldLogCondition } from './auditThrottle';
 import { isConfidentData, exceedsRatio, MAX_DEACTIVATION_RATIO } from './syncGuard';
 import { carryForwardRemedialCyclesForStudents } from './remedial';
 import { recordDeparture, reactivateUserAfterRehire, type DepartureReason } from './departure';
+import { classifyEpRow, classifyEpStatus } from './enrollproLifecycleStatus';
 import { migrateAimsCourseLinksForReassignedClasses } from './aimsLinkMigration';
 import { isValidLrn, normalizeLrn, isOfficiallyEnrolled, mapGradeLevelToEnum, sanitizeSf9EligibilityStatus, sanitizeConditionalSubjectCodes, sanitizeOptionalBoolean, sanitizeOptionalNumber, sanitizeOptionalText, type Sf9EligibilityStatusValue } from './transfereeValidation';
 import { normalizeProgramCode } from './programCode';
@@ -61,23 +62,10 @@ function mapGradeLevel(name: string | null | undefined): GradeLevel | null {
 }
 
 // ---------------------------------------------------------------------------
-// EnrollPro status classification
-// EnrollPro uses several variants (TRANSFERRED_OUT, TRANSFERRED_OUT_TO_ALS,
-// DROPPED_OUT, OFFICIALLY_ENROLLED, GRADUATED, COMPLETED, ...). Classify by keyword so no variant
-// is silently skipped. TRANSFERRED_IN means the learner is enrolled HERE.
-// Returns null for statuses we should ignore entirely.
+// EnrollPro status classification lives in lib/enrollproLifecycleStatus so the
+// learners feed (`status`), the SMART students feed (`enrollmentStatus`) and
+// EOSY records (`eosyStatus`) all classify terminal learners the same way.
 // ---------------------------------------------------------------------------
-function mapEpEnrollmentStatus(raw: string | null | undefined): 'ENROLLED' | 'DROPPED' | 'TRANSFERRED' | 'GRADUATED' | null {
-  const s = String(raw ?? '').toUpperCase().trim().replace(/[\s-]+/g, '_');
-  if (!s) return null;
-  if (s.includes('TRANSFER')) {
-    return s.includes('_IN') || s.startsWith('TRANSFERRED_IN') ? 'ENROLLED' : 'TRANSFERRED';
-  }
-  if (s.includes('DROP')) return 'DROPPED';
-  if (s.includes('GRADUAT') || s.includes('COMPLETED')) return 'GRADUATED';
-  if (s.includes('ENROLL') || s === 'SECTIONED') return 'ENROLLED';
-  return null;
-}
 
 // ---------------------------------------------------------------------------
 // Change detection — hash the fields we care about for a student record.
@@ -892,10 +880,7 @@ export async function runEnrollProSync() {
 
     for (const record of allLearners) {
       // EnrollPro may expose status at record level or nested on the learner/enrollment
-      const epStatus = String(
-        record.status ?? record.learner?.status ?? record.enrollment?.status ?? ''
-      ).toUpperCase();
-      const smartStatus = mapEpEnrollmentStatus(epStatus);
+      const smartStatus = classifyEpRow(record);
       if (!smartStatus) continue;
 
       const learner = record.learner;
@@ -1427,7 +1412,7 @@ export async function runEnrollProSync() {
       for (const student of smartStudents) {
         const lrn = student.lrn;
         if (!lrn) { lifecycleSkippedNoLrn++; continue; }
-        const eosyStatus = String(student.eosyStatus ?? student.status ?? '').toUpperCase();
+        const mappedStatus = classifyEpRow(student);
         const dropOutDate = student.dropOutDate ? new Date(student.dropOutDate) : null;
         const transferOutDate = student.transferOutDate ? new Date(student.transferOutDate) : null;
         const dropOutReason = student.dropOutReason ?? null;
@@ -1437,16 +1422,15 @@ export async function runEnrollProSync() {
         const dbStudent = await prisma.student.findUnique({ where: { lrn }, select: { id: true } });
         if (!dbStudent) { lifecycleSkippedNoDbStudent++; continue; }
 
-        // Match ENROLLED and DROPPED: the stale-roster cleanup above marks
-        // transferred-out learners DROPPED (they vanish from the learners feed),
-        // so this pass must be able to correct that to TRANSFERRED.
+        // Match ENROLLED, DROPPED and TRANSFERRED: the learners feed may already
+        // have applied TRANSFERRED while the lifecycle fields (transfer date)
+        // only arrive from this feed — do not skip those rows.
         const enrollment = await prisma.enrollment.findFirst({
-          where: { studentId: dbStudent.id, schoolYear: schoolYearLabel, status: { in: ['ENROLLED', 'DROPPED'] } },
+          where: { studentId: dbStudent.id, schoolYear: schoolYearLabel, status: { in: ['ENROLLED', 'DROPPED', 'TRANSFERRED'] } },
           select: { id: true, dropOutDate: true, transferOutDate: true },
         });
         if (!enrollment) { lifecycleSkippedNoEnrollment++; continue; }
 
-        const mappedStatus = mapEpEnrollmentStatus(eosyStatus);
         const updateData: Record<string, any> = {};
         if (mappedStatus === 'DROPPED') {
           updateData.status = 'DROPPED';
@@ -1667,7 +1651,7 @@ export async function reconcileEosyLifecycle(opts: {
       const application = record?.enrollmentApplication ?? {};
       const learner = application.learner ?? record?.learner ?? {};
       const rawStatus = String(record?.eosyStatus ?? application.status ?? '');
-      const mapped = mapEpEnrollmentStatus(rawStatus);
+      const mapped = classifyEpStatus(rawStatus);
       const hasDropDate = Boolean(record?.dropOutDate);
       const hasTransferDate = Boolean(record?.transferOutDate);
 

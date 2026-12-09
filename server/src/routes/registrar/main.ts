@@ -30,6 +30,71 @@ import {
 } from "./helpers";
 import { getSectionRosterWithStatus, getCachedLearnersPage, getCachedIntegrationV1Sections } from "../../lib/syncCache";
 import { normalizeProgramCode } from "../../lib/programCode";
+import { classifyEpRow, classifyEpStatus, isEpTerminalStatus } from "../../lib/enrollproLifecycleStatus";
+
+// ── Archived school-year learners (Former Students) ─────────────────────────
+// A learner transferred out at the end of a previous year, and not re-enrolled,
+// only exists in that year's scoped EnrollPro learners feed. Fetching it on every
+// alumni request is too expensive (the page also requests per-status counts), so
+// the raw rows are memoised and the concurrent requests share one in-flight pull.
+const ARCHIVED_LEARNER_CACHE_TTL_MS = 10 * 60 * 1000;
+let archivedLearnerCache: { fetchedAt: number; rows: any[] } = { fetchedAt: 0, rows: [] };
+let archivedLearnerPending: Promise<any[]> | null = null;
+
+/** Test hook: clear the archived-year learner cache. */
+export function clearArchivedLearnerCache(): void {
+  archivedLearnerCache = { fetchedAt: 0, rows: [] };
+  archivedLearnerPending = null;
+}
+
+async function getArchivedSchoolYearLearners(activeSchoolYearLabel: string): Promise<any[]> {
+  if (Date.now() - archivedLearnerCache.fetchedAt < ARCHIVED_LEARNER_CACHE_TTL_MS) {
+    return archivedLearnerCache.rows;
+  }
+  if (archivedLearnerPending) return archivedLearnerPending;
+
+  archivedLearnerPending = (async () => {
+    let rows: any[] = [];
+    try {
+      const years = await prisma.schoolYear.findMany({
+        where: { externalId: { not: null } },
+        select: { label: true, externalId: true },
+      });
+      const targets = years.filter(
+        (year) => year.label !== activeSchoolYearLabel && Number(year.externalId) > 0,
+      );
+      const pages = await Promise.allSettled(
+        targets.map(async (year) => {
+          const yearRows: any[] = [];
+          let page = 1;
+          while (page <= 20) {
+            const res = await getCachedLearnersPage(Number(year.externalId), page, 200);
+            const data = res.data ?? [];
+            yearRows.push(...data);
+            const totalPages = Number(res.meta?.totalPages ?? 1);
+            if (data.length === 0 || page >= totalPages) break;
+            page++;
+          }
+          return yearRows;
+        }),
+      );
+      for (const result of pages) {
+        if (result.status === "fulfilled") rows.push(...result.value);
+        else logger.warn(`[Alumni] Archived learners feed failed (non-fatal): ${result.reason?.message ?? result.reason}`);
+      }
+      archivedLearnerCache = { fetchedAt: Date.now(), rows };
+    } catch (err: any) {
+      // Do not cache a failure for the full TTL.
+      logger.warn(`[Alumni] Archived school-year fetch failed (non-fatal): ${err.message}`);
+      rows = [];
+    }
+    return rows;
+  })().finally(() => {
+    archivedLearnerPending = null;
+  });
+
+  return archivedLearnerPending;
+}
 
 export default function registerMainRoutes(router: Router): void {
 
@@ -834,18 +899,9 @@ function mapGradeLevel(name: string | null | undefined): GradeLevel | null {
   return null;
 }
 
-// Keyword-based EnrollPro status classification (mirrors mapEpEnrollmentStatus in enrollproSync.ts)
-function classifyEpStatus(raw: string | null | undefined): 'ENROLLED' | 'DROPPED' | 'TRANSFERRED' | 'GRADUATED' | null {
-  const s = String(raw ?? '').toUpperCase().trim().replace(/[\s-]+/g, '_');
-  if (!s) return null;
-  if (s.includes('TRANSFER')) {
-    return s.includes('_IN') || s.startsWith('TRANSFERRED_IN') ? 'ENROLLED' : 'TRANSFERRED';
-  }
-  if (s.includes('DROP')) return 'DROPPED';
-  if (s.includes('GRADUAT') || s.includes('COMPLETED')) return 'GRADUATED';
-  if (s.includes('ENROLL') || s === 'SECTIONED') return 'ENROLLED';
-  return null;
-}
+// Keyword-based EnrollPro status classification lives in
+// lib/enrollproLifecycleStatus so every feed (learners, SMART lifecycle, EOSY)
+// reads `status` / `enrollmentStatus` / `eosyStatus` consistently.
 
 // Lightweight sync: fetch inactive students (TRANSFERRED/DROPPED) directly from EnrollPro
 // Uses both the learners feed AND the SMART students lifecycle feed to catch all inactive students.
@@ -866,8 +922,7 @@ router.post("/sync-inactive-students", authenticateToken, async (req: AuthReques
 
     const inactiveFromFeed: Array<{ record: any; smartStatus: 'TRANSFERRED' | 'DROPPED' | 'GRADUATED' }> = [];
     for (const record of allLearners) {
-      const raw = String(record.status ?? record.learner?.status ?? record.enrollment?.status ?? '');
-      const classified = classifyEpStatus(raw);
+      const classified = classifyEpRow(record);
       if (classified === 'TRANSFERRED' || classified === 'DROPPED' || classified === 'GRADUATED') {
         inactiveFromFeed.push({ record, smartStatus: classified });
       }
@@ -884,8 +939,7 @@ router.post("/sync-inactive-students", authenticateToken, async (req: AuthReques
         const l = record.learner ?? record;
         const lrn = String(l.lrn ?? '').trim();
         if (!lrn) continue;
-        const raw = String(record.status ?? l.status ?? record.enrollment?.status ?? '');
-        const classified = classifyEpStatus(raw);
+        const classified = classifyEpRow(record);
         if (classified === 'TRANSFERRED' || classified === 'DROPPED' || classified === 'GRADUATED') {
           // Dedup by LRN — only add if not already found from scoped feed
           const alreadyFound = inactiveFromFeed.some(e => {
@@ -907,8 +961,7 @@ router.post("/sync-inactive-students", authenticateToken, async (req: AuthReques
     try {
       const smartStudents = await getSmartStudentsFeed();
       for (const s of smartStudents) {
-        const raw = String(s.eosyStatus ?? s.status ?? '').toUpperCase();
-        const classified = classifyEpStatus(raw);
+        const classified = classifyEpRow(s);
         if (classified !== 'TRANSFERRED' && classified !== 'DROPPED' && classified !== 'GRADUATED') continue;
 
         const lrn = String(s.lrn ?? '').trim();
@@ -1069,6 +1122,90 @@ router.post("/sync-inactive-students", authenticateToken, async (req: AuthReques
       }
     }
 
+    // ── Source 3: archived school years (explicit schoolYearId per year) ──
+    // The active-year and unscoped feeds only return the active year. A learner
+    // transferred out at the end of a previous year — and never re-enrolled — is
+    // visible only through that year's scoped feed, with the terminal state on
+    // `learner.learnerStatus` (application status is "ARCHIVED", EOSY is a
+    // promotion outcome). Apply it to the learner's LATEST enrollment only so
+    // completed history is never rewritten.
+    try {
+      const smartYears = await prisma.schoolYear.findMany({
+        where: { externalId: { not: null } },
+        select: { label: true, externalId: true },
+        orderBy: { label: 'desc' },
+      });
+
+      type ArchivedTerminal = {
+        lrn: string;
+        schoolYear: string;
+        status: 'TRANSFERRED' | 'DROPPED';
+        transferOutDate: Date | null;
+        dropOutDate: Date | null;
+        dropOutReason: string | null;
+      };
+      const archivedTerminal = new Map<string, ArchivedTerminal>();
+
+      for (const year of smartYears) {
+        if (year.label === schoolYearLabel) continue; // covered by Sources 1/2
+        const externalId = Number(year.externalId);
+        if (!Number.isFinite(externalId) || externalId <= 0) continue;
+        try {
+          const rows = await getAllIntegrationV1Learners(externalId);
+          for (const record of rows) {
+            const l = record.learner ?? record;
+            const lrn = String(l.lrn ?? '').trim();
+            const classified = classifyEpRow(record);
+            if (!lrn || (classified !== 'TRANSFERRED' && classified !== 'DROPPED')) continue;
+            const prev = archivedTerminal.get(lrn);
+            if (prev && prev.schoolYear > year.label) continue;
+            archivedTerminal.set(lrn, {
+              lrn,
+              schoolYear: year.label,
+              status: classified,
+              transferOutDate: record.transferOutDate ? new Date(record.transferOutDate) : null,
+              dropOutDate: record.dropOutDate ? new Date(record.dropOutDate) : null,
+              dropOutReason: record.dropOutReason ?? null,
+            });
+          }
+        } catch (yearErr: any) {
+          logger.warn(`[Registrar] Inactive sync: learners feed for SY ${year.label} failed (non-fatal): ${yearErr.message}`);
+        }
+      }
+
+      for (const entry of archivedTerminal.values()) {
+        const student = await prisma.student.findUnique({
+          where: { lrn: entry.lrn },
+          select: {
+            id: true,
+            enrollments: {
+              orderBy: { schoolYear: 'desc' },
+              take: 1,
+              select: { id: true, schoolYear: true, status: true, transferOutDate: true, dropOutDate: true, dropOutReason: true },
+            },
+          },
+        });
+        const latest = student?.enrollments[0];
+        // Only the latest year is a lifecycle statement about the learner today.
+        if (!latest || latest.schoolYear !== entry.schoolYear) continue;
+
+        const updateData: Record<string, any> = {};
+        if (latest.status !== entry.status) updateData.status = entry.status;
+        if (entry.transferOutDate && !latest.transferOutDate) updateData.transferOutDate = entry.transferOutDate;
+        if (entry.dropOutDate && !latest.dropOutDate) updateData.dropOutDate = entry.dropOutDate;
+        if (entry.dropOutReason && !latest.dropOutReason) updateData.dropOutReason = entry.dropOutReason;
+        if (Object.keys(updateData).length > 0) {
+          await prisma.enrollment.update({ where: { id: latest.id }, data: updateData });
+          upserted++;
+        }
+      }
+    } catch (archivedErr: any) {
+      logger.warn(`[Registrar] Inactive sync: archived-year reconcile failed (non-fatal): ${archivedErr.message}`);
+    }
+
+    // Force the Former Students archived-year pull to refetch after an explicit sync.
+    archivedLearnerCache = { fetchedAt: 0, rows: [] };
+
     res.json({
       message: `Inactive sync complete: ${upserted} students updated`,
       fetched: allLearners.length,
@@ -1156,133 +1293,196 @@ router.get("/alumni", authenticateToken, async (req: AuthRequest, res: Response)
 
     logger.info(`[Alumni] DB query: ${students.length} alumni from ${allEnrollments.length} total enrollments, ${currentlyEnrolled.size} currently enrolled, schoolYear=${currentSchoolYear}`);
 
-    // Also fetch inactive students directly from EnrollPro (merge with DB results)
-    // Uses both learners feed and SMART students lifecycle feed
+    // Also fetch inactive students directly from EnrollPro and reconcile them into
+    // the DB list. EnrollPro is the lifecycle source of truth: a learner SMART still
+    // lists as ENROLLED can already be TRANSFERRED_OUT upstream, and a mid-year
+    // transfer carries the status on `enrollmentStatus` while `eosyStatus` is null.
     try {
       const { getAllIntegrationV1Learners, getSmartStudentsFeed } = await import("../../lib/enrollproClient");
-      const existingLrns = new Set(students.map((s: any) => s.lrn));
 
-      // Source 1: learners feed with keyword-based status matching
+      type EpTerminalRow = {
+        lrn: string;
+        enrollmentStatus: 'TRANSFERRED' | 'DROPPED' | 'GRADUATED';
+        firstName: string;
+        middleName: string | null;
+        lastName: string;
+        suffix: string | null;
+        gender: string | null;
+        lastGradeLevel: string;
+        lastSection: string;
+        lastSchoolYear: string;
+        lastProgram: string;
+        dropOutDate: string | null;
+        dropOutReason: string | null;
+        transferOutDate: string | null;
+      };
+
+      const terminalByLrn = new Map<string, EpTerminalRow>();
+      const addTerminal = (row: EpTerminalRow) => {
+        if (!row.lrn) return;
+        const prev = terminalByLrn.get(row.lrn);
+        if (!prev) {
+          terminalByLrn.set(row.lrn, row);
+          return;
+        }
+        // Keep the newest school year; on a tie keep the first terminal status
+        // and fill in whatever the other source is missing.
+        if (row.lastSchoolYear < prev.lastSchoolYear) return;
+        if (row.lastSchoolYear === prev.lastSchoolYear) {
+          terminalByLrn.set(row.lrn, {
+            ...prev,
+            enrollmentStatus: prev.enrollmentStatus,
+            firstName: prev.firstName || row.firstName,
+            middleName: prev.middleName ?? row.middleName,
+            lastName: prev.lastName || row.lastName,
+            suffix: prev.suffix ?? row.suffix,
+            gender: prev.gender ?? row.gender,
+            lastGradeLevel: prev.lastGradeLevel && prev.lastGradeLevel !== 'GRADE_7' ? prev.lastGradeLevel : row.lastGradeLevel,
+            lastSection: prev.lastSection && prev.lastSection !== '—' ? prev.lastSection : row.lastSection,
+            lastProgram: prev.lastProgram && prev.lastProgram !== 'REGULAR' ? prev.lastProgram : row.lastProgram,
+            dropOutDate: prev.dropOutDate ?? row.dropOutDate,
+            dropOutReason: prev.dropOutReason ?? row.dropOutReason,
+            transferOutDate: prev.transferOutDate ?? row.transferOutDate,
+          });
+          return;
+        }
+        terminalByLrn.set(row.lrn, row);
+      };
+
+      // Collects terminal rows from any learners-feed shape (active years use
+      // `status`, archived years use `status: "ARCHIVED"` + `learner.learnerStatus`).
+      const collectLearnerRows = (records: any[]) => {
+        for (const record of records) {
+          const l = record.learner ?? record;
+          const lrn = String(l.lrn ?? '').trim();
+          const epStatus = classifyEpRow(record);
+          if (!lrn || !isEpTerminalStatus(epStatus)) continue;
+          const epGradeName = typeof record.gradeLevel === 'object' && record.gradeLevel !== null
+            ? record.gradeLevel.name
+            : (record.gradeLevel ?? (typeof l.gradeLevel === 'object' ? l.gradeLevel?.name : l.gradeLevel));
+          addTerminal({
+            lrn,
+            enrollmentStatus: epStatus,
+            firstName: l.firstName ?? '',
+            middleName: l.middleName ?? null,
+            lastName: l.lastName ?? '',
+            suffix: l.extensionName ?? l.suffix ?? null,
+            gender: l.sex ?? record.sex ?? null,
+            lastGradeLevel: mapGradeLevel(epGradeName) ?? 'GRADE_7',
+            lastSection: record.section?.name ?? l.section?.name ?? l.sectionName ?? '—',
+            lastSchoolYear: record.schoolYear?.yearLabel ?? currentSchoolYear,
+            lastProgram: record.section?.programType ?? l.program ?? 'REGULAR',
+            dropOutDate: record.dropOutDate ?? l.dropOutDate ?? null,
+            dropOutReason: record.dropOutReason ?? l.dropOutReason ?? null,
+            transferOutDate: record.transferOutDate ?? l.transferOutDate ?? null,
+          });
+        }
+      };
+
+      // Source 1: learners feed scoped to the active school year.
       const allLearners = await getAllIntegrationV1Learners();
-      for (const record of allLearners) {
-        const l = record.learner ?? record;
-        const lrn = String(l.lrn ?? '').trim();
-        if (!lrn || existingLrns.has(lrn)) continue;
+      collectLearnerRows(allLearners);
 
-        const raw = String(record.status ?? l.status ?? record.enrollment?.status ?? '');
-        const smartStatus = classifyEpStatus(raw);
-        if (smartStatus !== 'TRANSFERRED' && smartStatus !== 'DROPPED') continue;
-
-        students.push({
-          id: `ep-${lrn}`,
-          enrollmentId: `ep-${lrn}`,
-          lrn,
-          firstName: l.firstName ?? '',
-          middleName: l.middleName ?? null,
-          lastName: l.lastName ?? '',
-          suffix: l.suffix ?? null,
-          gender: String(l.sex ?? '').toUpperCase().startsWith('F') ? 'Female' : 'Male',
-          lastGradeLevel: l.gradeLevel ?? l.section?.gradeLevel ?? 'GRADE_7',
-          lastSection: l.sectionName ?? l.section?.name ?? l.advisoryName ?? '—',
-          lastSchoolYear: currentSchoolYear,
-          lastProgram: l.program ?? 'REGULAR',
-          enrollmentStatus: smartStatus,
-          dropOutDate: l.dropOutDate ?? record.dropOutDate ?? null,
-          dropOutReason: l.dropOutReason ?? record.dropOutReason ?? null,
-          transferOutDate: l.transferOutDate ?? record.transferOutDate ?? null,
-          birthDate: l.birthdate ?? null,
-          homeAddress: null,
-          guardianName: null,
-        });
-        existingLrns.add(lrn);
-      }
-
-      // Source 2: SMART students lifecycle feed (catches transferred-out students
-      // that may not appear in the learners feed)
+      // Source 2: SMART students lifecycle feed (application status in
+      // `enrollmentStatus`, EOSY outcome in `eosyStatus`).
       try {
         const smartStudents = await getSmartStudentsFeed();
         for (const s of smartStudents) {
           const lrn = String(s.lrn ?? '').trim();
-          if (!lrn || existingLrns.has(lrn)) continue;
-
-          const raw = String(s.eosyStatus ?? s.status ?? '').toUpperCase();
-          const smartStatus = classifyEpStatus(raw);
-          if (smartStatus !== 'TRANSFERRED' && smartStatus !== 'DROPPED' && smartStatus !== 'GRADUATED') continue;
-
-          // gradeLevel from SMART feed is an object { id, name, displayOrder } — extract and map
+          const epStatus = classifyEpRow(s);
+          if (!lrn || !isEpTerminalStatus(epStatus)) continue;
           const epGradeName = typeof s.gradeLevel === 'object' && s.gradeLevel !== null
             ? s.gradeLevel.name
             : s.gradeLevel;
-          const mappedGrade = mapGradeLevel(epGradeName) ?? 'GRADE_7';
-          students.push({
-            id: `ep-${lrn}`,
-            enrollmentId: `ep-${lrn}`,
+          addTerminal({
             lrn,
+            enrollmentStatus: epStatus,
             firstName: s.firstName ?? '',
             middleName: s.middleName ?? null,
             lastName: s.lastName ?? '',
-            suffix: s.suffix ?? null,
-            gender: String(s.sex ?? '').toUpperCase().startsWith('F') ? 'Female' : 'Male',
-            lastGradeLevel: mappedGrade,
-            lastSection: s.sectionName ?? s.section?.name ?? '—',
+            suffix: s.extensionName ?? s.suffix ?? null,
+            gender: s.sex ?? null,
+            lastGradeLevel: mapGradeLevel(epGradeName) ?? 'GRADE_7',
+            lastSection: s.section?.name ?? s.sectionName ?? '—',
             lastSchoolYear: s.schoolYear?.yearLabel ?? currentSchoolYear,
             lastProgram: s.section?.programType ?? 'REGULAR',
-            enrollmentStatus: smartStatus,
             dropOutDate: s.dropOutDate ?? null,
             dropOutReason: s.dropOutReason ?? null,
             transferOutDate: s.transferOutDate ?? null,
-            birthDate: null,
-            homeAddress: null,
-            guardianName: null,
           });
-          existingLrns.add(lrn);
         }
       } catch (lifecycleErr: any) {
         logger.warn(`[Alumni] Lifecycle feed fallback failed (non-fatal): ${lifecycleErr.message}`);
       }
 
-      // Source 3: Unscoped learners feed (no school year filter — catches inactive students
-      // that may not appear in the scoped learners feed or the SMART lifecycle feed)
+      // Source 3: unscoped learners feed (no school year filter).
       try {
-        const unscopedLearners = await getAllIntegrationV1Learners(null);
-        for (const record of unscopedLearners) {
-          const l = record.learner ?? record;
-          const lrn = String(l.lrn ?? '').trim();
-          if (!lrn || existingLrns.has(lrn)) continue;
-
-          const raw = String(record.status ?? l.status ?? record.enrollment?.status ?? '');
-          const smartStatus = classifyEpStatus(raw);
-          if (smartStatus !== 'TRANSFERRED' && smartStatus !== 'DROPPED' && smartStatus !== 'GRADUATED') continue;
-
-          const epGradeName = typeof l.gradeLevel === 'object' && l.gradeLevel !== null
-            ? l.gradeLevel.name
-            : (l.gradeLevel ?? record.gradeLevel?.name);
-          const mappedGrade = mapGradeLevel(epGradeName) ?? 'GRADE_7';
-          students.push({
-            id: `ep-${lrn}`,
-            enrollmentId: `ep-${lrn}`,
-            lrn,
-            firstName: l.firstName ?? '',
-            middleName: l.middleName ?? null,
-            lastName: l.lastName ?? '',
-            suffix: l.suffix ?? null,
-            gender: String(l.sex ?? '').toUpperCase().startsWith('F') ? 'Female' : 'Male',
-            lastGradeLevel: mappedGrade,
-            lastSection: l.sectionName ?? l.section?.name ?? record.section?.name ?? '—',
-            lastSchoolYear: record.schoolYear?.yearLabel ?? currentSchoolYear,
-            lastProgram: record.section?.programType ?? 'REGULAR',
-            enrollmentStatus: smartStatus,
-            dropOutDate: l.dropOutDate ?? record.dropOutDate ?? null,
-            dropOutReason: l.dropOutReason ?? record.dropOutReason ?? null,
-            transferOutDate: l.transferOutDate ?? record.transferOutDate ?? null,
-            birthDate: l.birthdate ?? null,
-            homeAddress: null,
-            guardianName: null,
-          });
-          existingLrns.add(lrn);
-        }
+        collectLearnerRows(await getAllIntegrationV1Learners(null));
       } catch (unscopedErr: any) {
         logger.warn(`[Alumni] Unscoped learners feed failed (non-fatal): ${unscopedErr.message}`);
+      }
+
+      // Source 4: archived school years (one scoped feed per year, memoised above).
+      // This is the only place a learner transferred out in a previous school year
+      // (and not re-enrolled) becomes visible — the active/scoped feeds never
+      // return those rows, and their terminal state sits on `learner.learnerStatus`.
+      try {
+        collectLearnerRows(await getArchivedSchoolYearLearners(currentSchoolYear));
+      } catch (archivedErr: any) {
+        logger.warn(`[Alumni] Archived school-year fetch failed (non-fatal): ${archivedErr.message}`);
+      }
+
+      // Learners SMART still lists as ENROLLED this year.
+      const enrolledLrns = new Set<string>();
+      for (const enr of allEnrollments) {
+        if (enr.schoolYear === currentSchoolYear && enr.status === 'ENROLLED') {
+          enrolledLrns.add(enr.student.lrn);
+        }
+      }
+
+      // 1) Correct DB rows that EnrollPro has already terminated for the same or
+      //    a newer school year (their SMART row is stale).
+      for (const s of students as any[]) {
+        const ep = terminalByLrn.get(s.lrn);
+        if (!ep || ep.lastSchoolYear < s.lastSchoolYear) continue;
+        s.enrollmentStatus = ep.enrollmentStatus;
+        s.transferOutDate = ep.transferOutDate ?? s.transferOutDate ?? null;
+        s.dropOutDate = ep.dropOutDate ?? s.dropOutDate ?? null;
+        s.dropOutReason = ep.dropOutReason ?? s.dropOutReason ?? null;
+        if (!s.lastSection || s.lastSection === '—') s.lastSection = ep.lastSection;
+        if (!s.lastGradeLevel) s.lastGradeLevel = ep.lastGradeLevel;
+        if (!s.lastProgram) s.lastProgram = ep.lastProgram;
+      }
+
+      // 2) Add terminal learners absent from the DB alumni list.
+      const mergedLrns = new Set(students.map((s: any) => s.lrn));
+      for (const ep of terminalByLrn.values()) {
+        if (mergedLrns.has(ep.lrn)) continue;
+        // A current-year ENROLLED learner is only superseded by an EnrollPro row
+        // for the current year; an older terminal row must not hide a re-enrollment.
+        if (enrolledLrns.has(ep.lrn) && ep.lastSchoolYear !== currentSchoolYear) continue;
+        students.push({
+          id: `ep-${ep.lrn}`,
+          enrollmentId: `ep-${ep.lrn}`,
+          lrn: ep.lrn,
+          firstName: ep.firstName,
+          middleName: ep.middleName,
+          lastName: ep.lastName,
+          suffix: ep.suffix,
+          gender: ep.gender,
+          lastGradeLevel: ep.lastGradeLevel,
+          lastSection: ep.lastSection,
+          lastSchoolYear: ep.lastSchoolYear,
+          lastProgram: ep.lastProgram,
+          enrollmentStatus: ep.enrollmentStatus,
+          dropOutDate: ep.dropOutDate,
+          dropOutReason: ep.dropOutReason,
+          transferOutDate: ep.transferOutDate,
+          birthDate: null,
+          homeAddress: null,
+          guardianName: null,
+        });
+        mergedLrns.add(ep.lrn);
       }
     } catch (err: any) {
       logger.warn(`[Alumni] EnrollPro fallback fetch failed (non-fatal): ${err.message}`);
@@ -2157,6 +2357,11 @@ export function isStudentAlumni(
   }
   // JHS completers are always alumni
   if (latestEnrollment.promotionStatus === "JHS_COMPLETER") return true;
+  // A terminal status on the latest enrollment is the lifecycle outcome, even if
+  // a stale promotion result (PROMOTED/RETAINED, recorded before the learner
+  // transferred out) is still attached to the row.
+  const statusIsTerminal =
+    latestEnrollment.status === "TRANSFERRED" || latestEnrollment.status === "DROPPED";
   // PROMOTED/CONDITIONALLY_PROMOTED/RETAINED without current-year enrollment
   // are awaiting re-enrollment, not alumni — unless they have a terminal enrollment.
   // Students with null promotionStatus + ENROLLED status are also awaiting
@@ -2164,7 +2369,7 @@ export function isStudentAlumni(
   const ps = latestEnrollment.promotionStatus;
   const isContinuing = ps === "PROMOTED" || ps === "CONDITIONALLY_PROMOTED" || ps === "RETAINED";
   const isPendingPromotion = ps === null && latestEnrollment.status === "ENROLLED";
-  if (isContinuing || isPendingPromotion) {
+  if (!statusIsTerminal && (isContinuing || isPendingPromotion)) {
     const hasTerminal = allEnrollments.some(
       (e) =>
         e.studentId === latestEnrollment.studentId &&

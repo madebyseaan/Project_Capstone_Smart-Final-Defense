@@ -34,6 +34,8 @@ import request from "supertest";
 import { prisma } from "../lib/prisma";
 import { signAccessToken } from "../lib/tokens";
 import registrarRoutes from "../routes/registrar";
+import { getIntegrationV1LearnersPage, getSmartStudentsFeed } from "../lib/enrollproClient";
+import { clearArchivedLearnerCache } from "../routes/registrar/main";
 
 const YEAR = "2092-2093";
 const app = express();
@@ -152,5 +154,133 @@ describe("GET /registrar/alumni — dropped learners", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.students.every((s: any) => s.enrollmentStatus === "DROPPED")).toBe(true);
+  });
+});
+
+describe("GET /registrar/alumni — transferred-out learners from EnrollPro", () => {
+  const epOnlyLrn = "LRN-ALUMDROP-EPTRANS";
+  const staleLrn = "LRN-ALUMDROP-STALETRANS";
+
+  afterAll(async () => {
+    await prisma.student.deleteMany({ where: { lrn: { in: [epOnlyLrn, staleLrn] } } });
+  });
+
+  it("surfaces a learner EnrollPro marks TRANSFERRED_OUT on enrollmentStatus (eosyStatus null)", async () => {
+    vi.mocked(getSmartStudentsFeed).mockResolvedValueOnce([
+      {
+        lrn: epOnlyLrn,
+        enrollmentStatus: "TRANSFERRED_OUT",
+        eosyStatus: null,
+        firstName: "Ep",
+        lastName: "Transfer",
+        sex: "FEMALE",
+        gradeLevel: { name: "Grade 8" },
+        section: { name: "Section EP", programType: "REGULAR" },
+        schoolYear: { yearLabel: YEAR },
+        transferOutDate: "2026-03-01T00:00:00.000Z",
+      },
+    ]);
+
+    const res = await request(app)
+      .get("/api/registrar/alumni")
+      .query({ status: "TRANSFERRED", limit: 50 })
+      .set(auth());
+
+    expect(res.status).toBe(200);
+    const row = res.body.students.find((s: any) => s.lrn === epOnlyLrn);
+    expect(row).toBeTruthy();
+    expect(row.enrollmentStatus).toBe("TRANSFERRED");
+    expect(row.transferOutDate).toBeTruthy();
+  });
+
+  it("reclassifies a SMART learner still stored ENROLLED when EnrollPro says TRANSFERRED_OUT", async () => {
+    const student = await prisma.student.create({
+      data: { lrn: staleLrn, firstName: "Stale", lastName: "Transfer" },
+    });
+    await prisma.enrollment.create({
+      data: { studentId: student.id, sectionId, schoolYear: YEAR, status: "ENROLLED" },
+    });
+
+    vi.mocked(getSmartStudentsFeed).mockResolvedValueOnce([
+      {
+        lrn: staleLrn,
+        enrollmentStatus: "TRANSFERRED_OUT",
+        eosyStatus: null,
+        firstName: "Stale",
+        lastName: "Transfer",
+        gradeLevel: { name: "Grade 8" },
+        section: { name: "Section EP", programType: "REGULAR" },
+        schoolYear: { yearLabel: YEAR },
+        transferOutDate: "2026-03-02T00:00:00.000Z",
+      },
+    ]);
+
+    const res = await request(app)
+      .get("/api/registrar/alumni")
+      .query({ status: "TRANSFERRED", limit: 50 })
+      .set(auth());
+
+    expect(res.status).toBe(200);
+    const row = res.body.students.find((s: any) => s.lrn === staleLrn);
+    expect(row).toBeTruthy();
+    expect(row.enrollmentStatus).toBe("TRANSFERRED");
+  });
+});
+
+describe("GET /registrar/alumni — transfer-out recorded on an archived school year", () => {
+  const archivedYear = "2091-2092";
+  const archivedExternalId = 990091;
+  const archivedLrn = "LRN-ALUMDROP-ARCHTRANS";
+
+  beforeAll(async () => {
+    clearArchivedLearnerCache();
+    await prisma.schoolYear.upsert({
+      where: { label: archivedYear },
+      update: { externalId: archivedExternalId },
+      create: { label: archivedYear, externalId: archivedExternalId, status: "ARCHIVED" },
+    });
+    await prisma.student.deleteMany({ where: { lrn: archivedLrn } });
+    const student = await prisma.student.create({
+      data: { lrn: archivedLrn, firstName: "Archived", lastName: "Transfer" },
+    });
+    await prisma.enrollment.create({
+      data: { studentId: student.id, sectionId, schoolYear: archivedYear, status: "ENROLLED", promotionStatus: "PROMOTED" },
+    });
+  });
+
+  afterAll(async () => {
+    await prisma.student.deleteMany({ where: { lrn: archivedLrn } });
+    await prisma.schoolYear.deleteMany({ where: { label: archivedYear } });
+    clearArchivedLearnerCache();
+  });
+
+  it("surfaces a learner whose terminal state is only on learner.learnerStatus", async () => {
+    // Archived-year rows carry `status: "ARCHIVED"`; the transfer-out lives on
+    // `learner.learnerStatus`. The learner was never re-enrolled, so the
+    // active-year feeds cannot see them.
+    vi.mocked(getIntegrationV1LearnersPage).mockResolvedValue({
+      data: [
+        {
+          status: "ARCHIVED",
+          learner: { lrn: archivedLrn, learnerStatus: "TRANSFERRED_OUT", firstName: "Archived", lastName: "Transfer", sex: "MALE" },
+          gradeLevel: { name: "Grade 7" },
+          section: { name: "Archived Section", programType: "REGULAR" },
+          schoolYear: { yearLabel: archivedYear },
+          eosyStatus: "CONDITIONALLY_PROMOTED",
+          transferOutDate: null,
+        },
+      ],
+      meta: { total: 1, page: 1, limit: 200, totalPages: 1 },
+    });
+
+    const res = await request(app)
+      .get("/api/registrar/alumni")
+      .query({ status: "TRANSFERRED", limit: 50 })
+      .set(auth());
+
+    expect(res.status).toBe(200);
+    const row = res.body.students.find((s: any) => s.lrn === archivedLrn);
+    expect(row).toBeTruthy();
+    expect(row.enrollmentStatus).toBe("TRANSFERRED");
   });
 });

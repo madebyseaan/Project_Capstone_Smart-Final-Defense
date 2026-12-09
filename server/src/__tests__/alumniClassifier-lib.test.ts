@@ -49,6 +49,18 @@ describe("T11 — isStudentAlumni classification", () => {
     expect(isStudentAlumni(latest, [latest], new Set(), CURRENT_YEAR)).toBe(true);
   });
 
+  it("PROMOTED then TRANSFERRED in the latest year is alumni", () => {
+    // EnrollPro records the promotion first; the learner transfers out afterwards,
+    // so the latest row keeps a stale promotionStatus but is terminal.
+    const latest = enr({
+      studentId: "s6b",
+      promotionStatus: "PROMOTED",
+      status: "TRANSFERRED",
+      schoolYear: "2025-2026",
+    });
+    expect(isStudentAlumni(latest, [latest], new Set(), CURRENT_YEAR)).toBe(true);
+  });
+
   it("DROPPED student is alumni", () => {
     const latest = enr({ studentId: "s7", status: "DROPPED", schoolYear: "2025-2026" });
     expect(isStudentAlumni(latest, [latest], new Set(), CURRENT_YEAR)).toBe(true);
