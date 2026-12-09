@@ -57,6 +57,7 @@ import { ensureAtlasClassAssignment } from './atlasClassAssignmentSync';
 
 import { getActiveSchoolYearLabel } from './schoolYearResolver';
 import { computeResolutionConfidence, exceedsRatio, MAX_ARCHIVE_RATIO } from './syncGuard';
+import { resolveEffectiveLoadState } from './sync/effectiveLoadState';
 
 /**
  * Resolve an ATLAS adviser row to a SMART section.
@@ -753,20 +754,52 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
       const effectiveLoad = effectiveResult.data;
       // Cache the response for consumption by teacherSync and teacherDashboardComposer
       setCachedEffectiveTeachingLoad(ATLAS_SCHOOL_ID, atlasSchoolYearId, effectiveLoad);
-      effectiveLoadState = effectiveLoad.source.state;
+
+      // Guardrail: ATLAS can publish EMPTY state together with a populated
+      // assignment list (observed 2026-12-07 for SY 2026-2027: state=EMPTY with
+      // 128 assignments). Acting on the flag alone mass-archives a full year.
+      // The assignment list is the published ownership data, so it wins; state
+      // and archive decisions are always derived from this resolution.
+      const loadStateResolution = resolveEffectiveLoadState(
+        effectiveLoad.source.state,
+        effectiveLoad.assignments.length,
+      );
+      effectiveLoadState = loadStateResolution.state;
       effectiveAssignmentsCount = effectiveLoad.assignments.length;
       markTeachingLoadSuccess(
-        effectiveLoad.source.state,
+        loadStateResolution.state,
         atlasSchoolYearId,
         atlasYearSource,
         effectiveLoad.assignments.length,
       );
+
+      if (loadStateResolution.contradictory) {
+        const message =
+          `ATLAS reported state=${loadStateResolution.rawState ?? 'UNKNOWN'} but published ` +
+          `${effectiveLoad.assignments.length} assignment(s) ` +
+          `(schoolYearId=${atlasSchoolYearId}, version=${effectiveLoad.source.version}). ` +
+          'Treating the load as POPULATED; no assignments archived.';
+        logger.error(`[AtlasSync] ${message}`);
+        if (shouldLogCondition('atlas:empty-state-contradiction', 60 * 60_000)) {
+          await createAuditLog(
+            AuditAction.UPDATE,
+            { id: null, role: 'SYSTEM', firstName: 'Atlas', lastName: 'Sync' },
+            'ClassAssignment',
+            'SYNC',
+            message,
+            undefined,
+            AuditSeverity.CRITICAL,
+          ).catch(() => {});
+        }
+      }
+
       logger.info(
-        `[AtlasSync] Effective teaching load: state=${effectiveLoad.source.state}, ` +
+        `[AtlasSync] Effective teaching load: state=${loadStateResolution.state}` +
+        `${loadStateResolution.contradictory ? ` (ATLAS raw state=${loadStateResolution.rawState ?? 'UNKNOWN'})` : ''}, ` +
         `assignments=${effectiveLoad.assignments.length}, version=${effectiveLoad.source.version}`,
       );
 
-      if (effectiveLoad.source.state === 'EMPTY') {
+      if (loadStateResolution.state === 'EMPTY') {
         // Contract: EMPTY is valid current-year truth. No fallback to prior years.
         // All current-year ClassAssignments for Atlas-matched teachers are stale.
         logger.info('[AtlasSync] Teaching load state is EMPTY â€” all current-year assignments for Atlas-matched teachers will be archived.');
@@ -1251,6 +1284,18 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
       // EMPTY-load safety guard: require two consecutive EMPTY cycles
       let proceedWithArchive = true;
 
+      // Defense in depth: the EMPTY branch is only valid when ATLAS actually
+      // published zero assignments. A contradictory payload (state=EMPTY with
+      // assignments) must never trigger the mass-archive even if the
+      // normalization above is bypassed by a future code path.
+      const isEmptyLoadTruth = effectiveLoadState === 'EMPTY' && effectiveAssignmentsCount === 0;
+      if (effectiveLoadState === 'EMPTY' && !isEmptyLoadTruth) {
+        proceedWithArchive = false;
+        logger.error(
+          `[AtlasSync] Blocked EMPTY-load archive: state=EMPTY with ${effectiveAssignmentsCount} assignment(s). No assignments archived.`,
+        );
+      }
+
       // Fail-closed POPULATED guard (incident 2026-09-10): if ATLAS reported a
       // load but we could not resolve it against EnrollPro sections, the desired
       // set is untrustworthy â€” never archive based on it.
@@ -1281,7 +1326,7 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
         }
       }
 
-      if (effectiveLoadState === 'EMPTY') {
+      if (isEmptyLoadTruth) {
         const settingsRow = await prisma.systemSettings.findUnique({
           where: { id: 'main' },
           select: { atlasEmptyLoadSeenAt: true },
@@ -1402,7 +1447,7 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
           const successorTeacherId = desiredSubjectSectionToTeacher.get(ssKey) ?? null;
           const isReassignment = successorTeacherId !== null && successorTeacherId !== assignment.teacherId;
 
-          if (effectiveLoadState === 'EMPTY') {
+          if (isEmptyLoadTruth) {
             archiveIds.push(assignment.id);
             archiveMeta.set(assignment.id, { isReassignment, successorTeacherId });
           } else if (effectiveLoadState === 'POPULATED' && assignment.isActive) {

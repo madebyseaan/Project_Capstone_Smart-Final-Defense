@@ -39,6 +39,7 @@ import {
 import { atlasGet, ATLAS_SCHOOL_ID, resolveAtlasSchoolYear, DEFAULT_ATLAS_SCHOOL_YEAR_ID, invalidateAtlasSchoolYearCache, ATLAS_REQUEST_TIMEOUT_MS, ATLAS_REQUEST_RETRIES } from './sync/httpClient';
 import { alignAtlasYearWithRuntime } from './atlasYearAlignment';
 import { upsertLearner, dropStaleEnrollments, upsertSection } from './sync/utils';
+import { resolveEffectiveLoadState } from './sync/effectiveLoadState';
 
 import { getActiveSchoolYearLabel } from './schoolYearResolver';
 import { isOfficiallyEnrolled } from './transfereeValidation';
@@ -536,7 +537,24 @@ export async function syncTeacherOnLogin(
         }
       }
 
-      const effectiveAssignments = effectiveLoad?.assignments ?? [];
+      // Same state rule as the global ATLAS sync: a payload that reports EMPTY
+      // but carries assignments is treated as POPULATED. Without this, login
+      // sync and the global sync disagree about the same payload and a bad
+      // ATLAS state flag silently empties the section's subject list.
+      const loadStateResolution = resolveEffectiveLoadState(
+        effectiveLoad?.source?.state,
+        effectiveLoad?.assignments?.length ?? 0,
+      );
+      if (loadStateResolution.contradictory) {
+        logger.warn(
+          `[TeacherSync] ATLAS reported state=${loadStateResolution.rawState ?? 'UNKNOWN'} with ` +
+          `${loadStateResolution.assignmentCount} assignment(s) - treating as POPULATED`,
+        );
+      }
+
+      const effectiveAssignments = loadStateResolution.state === 'POPULATED'
+        ? effectiveLoad?.assignments ?? []
+        : [];
       const effectiveFaculty = effectiveAssignments.filter(
         (a: any) => Number(a.facultyId) === Number(atlasMember.id),
       );
