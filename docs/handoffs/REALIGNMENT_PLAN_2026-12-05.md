@@ -652,7 +652,21 @@ full Playwright **56 passed / 0 failed / 4 skipped**, root build GREEN, lint **0
 PM2 `/api/health` 200. EnrollPro returned HTTP 502 during the gate; SMART failed soft with DB
 fallback and Playwright stayed green. Push/merge: **not done**.
 
+### Push and commit split (2026-12-09)
 
+The checkpoint commit `e615e5f` and the six commits after it were pushed to `origin/main`
+(`ca35230..329abb4`). The uncommitted batch was then split and pushed (`329abb4..2f957d1`):
 
+| Commit | Scope |
+|---|---|
+| `2d4405e` | EnrollPro portal-restricted login (`403` is password proof, not an outage) |
+| `f2f1739` | ATLAS `state=EMPTY` vs published assignments guardrail |
+| `c6a3401` | `learnerStatus` classification + Former Students archived-year feed |
+| `56c1ffa` | Cover visibility, ENDED-cover handling, Sync All waits instead of skipping |
+| `a3f9c08` | AIMS null-`termIndex` clamp to the live active term |
+| `3bcc485` | SMART Buddy FAQ + 60-second tour |
+| `2f957d1` | Covered classes in the substitute timetable |
 
-
+Gates this pass: `typecheck` 0, root build 0, server build 0, lint 0 errors / 1411 warnings
+(warnings pre-existing). **Not run:** server suite (`DATABASE_URL` targets `smart_db`, the test
+guard refuses) and Playwright. This is an evidence gap, not a green run.
