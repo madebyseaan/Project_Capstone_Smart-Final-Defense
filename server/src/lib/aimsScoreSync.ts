@@ -24,6 +24,7 @@ import { getEnrollProStudentDetail } from './enrollproClient';
 import { getExternalState } from './externalState';
 import { aimsPublicScoresSchema } from '../schemas/aims';
 import type { AimsPublicScoresPayload } from '../schemas/aims';
+import { resolveCurrentTerm } from '../routes/grades-sub/helpers';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -66,6 +67,26 @@ export function binTerm(gradedAt: Date, endDates: TermEndDates): Term | null {
   if (endDates.t3EndDate && gradedAt <= endDates.t3EndDate) return 'T3';
 
   return null; // After all term end dates
+}
+
+const TERM_RANK: Record<Term, number> = { T1: 1, T2: 2, T3: 3 };
+
+export function asTerm(value: string | null | undefined): Term | null {
+  return value === 'T1' || value === 'T2' || value === 'T3' ? value : null;
+}
+
+/**
+ * AIMS leaves `termIndex` null for quiz rows created before term stamping (or
+ * when EnrollPro was offline at grade time). Date-binning those rows against
+ * SMART's local term dates can file a current-term quiz into a *future* term —
+ * e.g. a Quiz 1 graded today while EnrollPro's active term is still T1 but
+ * `t1EndDate` has already passed. The live active term is authoritative: a
+ * null-termIndex row may never land after it. Historical rows binned into the
+ * active term or an earlier one are left untouched.
+ */
+export function clampToActiveTerm(term: Term | null, activeTerm?: Term | null): Term | null {
+  if (!term || !activeTerm) return term;
+  return TERM_RANK[term] > TERM_RANK[activeTerm] ? activeTerm : term;
 }
 
 /**
@@ -118,12 +139,14 @@ export function dedupLatestAttempt(rows: AimsPublicScoresPayload['rows']): AimsP
  * @param validatedData - Already-validated AIMS scores payload
  * @param termEndDates - Term date boundaries for binning
  * @param epResolveCache - Per-run cache for EnrollPro student lookups (avoids N× API calls)
+ * @param opts.activeTerm - Live EnrollPro active term; clamps date-binned null-termIndex rows
  */
 export async function processAimsCourseData(
   classAssignmentId: string,
   validatedData: AimsPublicScoresPayload,
   termEndDates: TermEndDates,
   epResolveCache?: Map<number, { id: string; enrollproId: number | null; aimsUserId: string | null } | null>,
+  opts?: { activeTerm?: Term | null },
 ): Promise<CourseProcessResult> {
   const localCache =
     epResolveCache ?? new Map<number, { id: string; enrollproId: number | null; aimsUserId: string | null } | null>();
@@ -163,9 +186,11 @@ export async function processAimsCourseData(
 
     // termIndex is authoritative when present (active EP term at grade time).
     // Null = pre-feature row or EP offline at grade time → fall back to date binning.
+    // Never let the fallback push the row past the live active term (stale local
+    // term-end dates otherwise hide the quiz in the next term).
     const term = row.termIndex === 1 || row.termIndex === 2 || row.termIndex === 3
       ? (`T${row.termIndex}` as Term)
-      : binTerm(gradedAt, termEndDates);
+      : clampToActiveTerm(binTerm(gradedAt, termEndDates), opts?.activeTerm);
     if (!term) {
       unbinnedCount++;
       continue;
@@ -369,7 +394,8 @@ export async function syncAimsScoresForAssignment(classAssignmentId: string): Pr
     t3EndDate: settings?.t3EndDate ?? null,
   };
 
-  return processAimsCourseData(classAssignmentId, parsed.data, termEndDates);
+  const activeTerm = asTerm(await resolveCurrentTerm().catch(() => null));
+  return processAimsCourseData(classAssignmentId, parsed.data, termEndDates, undefined, { activeTerm });
 }
 
 // ---------------------------------------------------------------------------
@@ -423,6 +449,10 @@ export async function runAimsScoreSync(): Promise<AimsSyncResult> {
     // P1-4: Per-run cache shared across all courses (avoids repeated EP calls)
     const epResolveCache = new Map<number, { id: string; enrollproId: number | null; aimsUserId: string | null } | null>();
 
+    // Live active term — clamps null-termIndex rows so they never land in a
+    // future term when SMART's local term dates lag EnrollPro.
+    const activeTerm = asTerm(await resolveCurrentTerm().catch(() => null));
+
     // 3. Process each linked assignment
     for (const assignment of linkedAssignments) {
       if (getExternalState('aims').status === 'down') {
@@ -447,7 +477,7 @@ export async function runAimsScoreSync(): Promise<AimsSyncResult> {
           continue;
         }
 
-        const result = await processAimsCourseData(classAssignmentId, parsed.data, termEndDates, epResolveCache);
+        const result = await processAimsCourseData(classAssignmentId, parsed.data, termEndDates, epResolveCache, { activeTerm });
         scoresUpserted += result.scoresUpserted;
         skippedUnsupportedTerm += result.skippedUnsupportedTerm ?? 0;
         allUnmatched.push(...result.unmatched);

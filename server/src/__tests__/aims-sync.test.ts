@@ -6,7 +6,7 @@
  *   If migration is missing, lib tests are skipped (not failed).
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-import { binTerm, dedupLatestAttempt, processAimsCourseData, type TermEndDates } from "../lib/aimsScoreSync";
+import { binTerm, clampToActiveTerm, dedupLatestAttempt, processAimsCourseData, type TermEndDates } from "../lib/aimsScoreSync";
 import { importAimsScoresToGrades } from "../lib/aimsImport";
 import { computeCourseWarnings, rankCoursesForAssignment, scoreCourseMatch } from "../lib/aimsCourseMatch";
 import { aimsPublicScoresSchema, type AimsPublicScoresPayload } from "../schemas/aims";
@@ -28,6 +28,21 @@ describe("binTerm", () => {
   it("null after all", () => expect(binTerm(new Date("2027-04-16"), d)).toBeNull());
   it("null when no dates", () => expect(binTerm(new Date("2026-09-01"), { t1EndDate: null, t2EndDate: null, t3EndDate: null })).toBeNull());
   it("partial dates", () => expect(binTerm(new Date("2026-10-16"), { t1EndDate: new Date("2026-10-15"), t2EndDate: null, t3EndDate: null })).toBeNull());
+});
+
+describe("clampToActiveTerm", () => {
+  it("keeps a term at or before the active term", () => {
+    expect(clampToActiveTerm("T1", "T1")).toBe("T1");
+    expect(clampToActiveTerm("T1", "T2")).toBe("T1");
+  });
+  it("clamps a date-binned future term back to the active term", () => {
+    expect(clampToActiveTerm("T2", "T1")).toBe("T1");
+    expect(clampToActiveTerm("T3", "T2")).toBe("T2");
+  });
+  it("is a no-op without a term or active term", () => {
+    expect(clampToActiveTerm(null, "T1")).toBeNull();
+    expect(clampToActiveTerm("T2", null)).toBe("T2");
+  });
 });
 
 describe("dedupLatestAttempt", () => {
@@ -266,6 +281,26 @@ describe("processAimsCourseData", () => {
     expect(score!.term).toBe("T1");
     // Clean up
     await prisma.aimsScore.deleteMany({ where: { classAssignmentId: caId, assessmentId: "QUIZ:tinull" } });
+  });
+
+  it("P4-6: null termIndex never bins past the live active term — stale T1 dates keep the quiz in T1", async () => {
+    // gradedAt (2026-12-07) falls in T2 by the configured fallback dates, but
+    // EnrollPro/AIMS still report T1 as the active term. The quiz must stay T1
+    // so it appears alongside the PT in the T1 class record.
+    const r = await processAimsCourseData(
+      caId,
+      mkPayload([
+        mkRow({ assessmentId: "QUIZ:activeclamp", quizTitle: "Active Clamp", termIndex: null, gradedAt: "2026-12-07T06:42:56.509Z" }),
+      ]),
+      TD,
+      undefined,
+      { activeTerm: "T1" },
+    );
+    expect(r.scoresUpserted).toBe(1);
+    const score = await prisma.aimsScore.findFirst({ where: { classAssignmentId: caId, assessmentId: "QUIZ:activeclamp" } });
+    expect(score!.term).toBe("T1");
+    // Clean up
+    await prisma.aimsScore.deleteMany({ where: { classAssignmentId: caId, assessmentId: "QUIZ:activeclamp" } });
   });
 
   it("P4-4: upsert moves term when termIndex changes — T1 then T3", async () => {
