@@ -1,0 +1,22 @@
+﻿=== pnpm exec vitest run src/__tests__/alumni-dropped-api.test.ts ===
+[dotenv@17.3.1] injecting env (46) from .env -- tip: ≡ƒöÉ encrypt with Dotenvx: https://dotenvx.com
+pnpm.exe : [33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned 
+to become the default in a future major version of Vite:
+At C:\Users\Sean\AppData\Roaming\npm\pnpm.ps1:14 char:3
++   & "$basedir/node_modules/pnpm/pnpm.exe"   $args
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([33m(!) Your V...ersion of Vite::String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` 
+in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v4.1.11 C:/Users/Sean/Desktop/SMART_FINAL_CAPSTONE/server
+
+
+ Test Files  1 passed (1)
+      Tests  7 passed (7)
+   Start at  22:32:40
+   Duration  3.95s (transform 1.27s, setup 0ms, import 2.84s, tests 802ms, environment 0ms)
+

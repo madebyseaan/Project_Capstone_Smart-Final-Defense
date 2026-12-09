@@ -31,6 +31,7 @@ import {
 import { getSectionRosterWithStatus, getCachedLearnersPage, getCachedIntegrationV1Sections } from "../../lib/syncCache";
 import { normalizeProgramCode } from "../../lib/programCode";
 import { classifyEpRow, classifyEpStatus, isEpTerminalStatus } from "../../lib/enrollproLifecycleStatus";
+import { sectionDisplayName } from "../../lib/sectionVisibility";
 
 // ── Archived school-year learners (Former Students) ─────────────────────────
 // A learner transferred out at the end of a previous year, and not re-enrolled,
@@ -1279,7 +1280,7 @@ router.get("/alumni", authenticateToken, async (req: AuthRequest, res: Response)
         suffix: enr.student.suffix,
         gender: enr.student.gender,
         lastGradeLevel: enr.section.gradeLevel,
-        lastSection: enr.section.name,
+        lastSection: sectionDisplayName(enr.section),
         lastSchoolYear: enr.schoolYear,
         lastProgram: enr.section.program || 'REGULAR',
         enrollmentStatus: enr.status,

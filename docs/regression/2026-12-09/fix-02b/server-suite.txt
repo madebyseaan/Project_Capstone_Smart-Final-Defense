@@ -1,0 +1,27 @@
+﻿=== pnpm -C server test (DATABASE_URL=smart_test_db) ===
+--- tail ---
+ 
+[dotenv@17.3.1] injecting env (46) from .env -- tip: ≡ƒñû agentic secret storage: https://dotenvx.com/as2
+[test-guard] Using isolated test database: smart_test_db
+[seed-test-base] Active school year fixture ready: 2088-2089 (cmx5oaqfo0000ckvet46o3o0s)
+[dotenv@17.3.1] injecting env (46) from .env -- tip: ≡ƒöÉ prevent building .env in docker: https://dotenvx.com/prebuild
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become 
+the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` 
+in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v4.1.11 C:/Users/Sean/Desktop/SMART_FINAL_CAPSTONE/server
+
+(node:11216) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and 
+will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:15144) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and 
+will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+
+ Test Files  155 passed | 14 skipped (169)
+      Tests  1186 passed | 77 skipped (1263)
+   Start at  22:26:02
+   Duration  247.19s (transform 6.79s, setup 0ms, import 102.91s, tests 80.22s, environment 30ms)
+

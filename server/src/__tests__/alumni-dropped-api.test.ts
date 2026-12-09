@@ -45,6 +45,7 @@ app.use("/api/registrar", registrarRoutes);
 let token = "";
 let userId = "";
 let sectionId = "";
+let sectionName = "";
 let droppedLrn = "";
 let transferredLrn = "";
 let enrolledLrn = "";
@@ -75,6 +76,7 @@ beforeAll(async () => {
     data: { name: `Alumni Dropped ${suffix}`, schoolYear: YEAR, gradeLevel: "GRADE_8", status: "ACTIVE" },
   });
   sectionId = section.id;
+  sectionName = section.name;
 
   droppedLrn = `LRN-ALUMDROP-DROP-${suffix}`;
   transferredLrn = `LRN-ALUMDROP-TRANS-${suffix}`;
@@ -154,6 +156,66 @@ describe("GET /registrar/alumni — dropped learners", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.students.every((s: any) => s.enrollmentStatus === "DROPPED")).toBe(true);
+  });
+});
+
+describe("GET /registrar/alumni — placeholder section label", () => {
+  const placeholderYear = "2090-2091";
+  const placeholderLrn = "LRN-ALUMDROP-PLACEHOLDER";
+  const realSectionLrn = "LRN-ALUMDROP-REALSECTION";
+
+  beforeAll(async () => {
+    await prisma.student.deleteMany({ where: { lrn: { in: [placeholderLrn, realSectionLrn] } } });
+    await prisma.section.deleteMany({ where: { schoolYear: placeholderYear } });
+
+    const placeholder = await prisma.section.create({
+      data: { name: "UNASSIGNED", gradeLevel: "GRADE_8", schoolYear: placeholderYear, isPlaceholder: true },
+    });
+
+    const [placeholderStudent, realSectionStudent] = await Promise.all([
+      prisma.student.create({ data: { lrn: placeholderLrn, firstName: "Placeholder", lastName: "Learner" } }),
+      prisma.student.create({ data: { lrn: realSectionLrn, firstName: "Real", lastName: "Learner" } }),
+    ]);
+
+    await prisma.enrollment.createMany({
+      data: [
+        {
+          studentId: placeholderStudent.id,
+          sectionId: placeholder.id,
+          schoolYear: placeholderYear,
+          status: "TRANSFERRED",
+        },
+        {
+          studentId: realSectionStudent.id,
+          sectionId,
+          schoolYear: placeholderYear,
+          status: "TRANSFERRED",
+        },
+      ],
+    });
+  });
+
+  afterAll(async () => {
+    await prisma.student.deleteMany({ where: { lrn: { in: [placeholderLrn, realSectionLrn] } } });
+    await prisma.section.deleteMany({ where: { schoolYear: placeholderYear } });
+  });
+
+  it("renders — for a placeholder section and the real name unchanged", async () => {
+    const res = await request(app)
+      .get("/api/registrar/alumni")
+      .query({ limit: 200 })
+      .set(auth());
+
+    expect(res.status).toBe(200);
+
+    const placeholderRow = res.body.students.find((s: any) => s.lrn === placeholderLrn);
+    expect(placeholderRow).toBeTruthy();
+    expect(placeholderRow.enrollmentStatus).toBe("TRANSFERRED");
+    expect(placeholderRow.lastSection).toBe("—");
+
+    const realRow = res.body.students.find((s: any) => s.lrn === realSectionLrn);
+    expect(realRow).toBeTruthy();
+    expect(realRow.lastSection).toBe(sectionName);
   });
 });
 

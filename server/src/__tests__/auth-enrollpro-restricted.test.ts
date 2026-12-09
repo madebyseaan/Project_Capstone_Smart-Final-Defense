@@ -54,11 +54,16 @@ function restrictedResult() {
 }
 
 async function createTeacher(username: string, status: "ACTIVE" | "SUSPENDED" = "ACTIVE") {
-  return prisma.user.create({
-    data: {
+  // Idempotent: two tests in this file use the same account. An upsert keeps the
+  // suite order-independent and safe to re-run against a dirty test DB.
+  const password = await bcrypt.hash(OLD_PASSWORD, 10);
+  return prisma.user.upsert({
+    where: { username },
+    update: { status, password },
+    create: {
       username,
       email: `${username}@deped.gov.ph`,
-      password: await bcrypt.hash(OLD_PASSWORD, 10),
+      password,
       role: "TEACHER",
       status,
       firstName: "Restricted",
