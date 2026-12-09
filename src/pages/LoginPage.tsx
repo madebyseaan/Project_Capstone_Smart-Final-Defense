@@ -19,7 +19,7 @@ interface LoginResponse {
   message: string;
   token: string;
   refreshToken?: string;
-  authMode?: "online" | "offline-grace" | "break-glass";
+  authMode?: "online" | "offline-grace" | "break-glass" | "enrollpro-restricted";
   user: {
     id: string;
     username: string;
@@ -41,7 +41,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [errorKind, setErrorKind] = useState<"generic" | "enrollpro" | "departed">("generic");
+  const [errorKind, setErrorKind] = useState<"generic" | "enrollpro" | "restricted" | "departed">("generic");
   const [success, setSuccess] = useState<LoginResponse | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -81,6 +81,8 @@ export default function LoginPage() {
         toast.warning("Signed in using offline verification — EnrollPro is currently unreachable.");
       } else if (response.data.authMode === "break-glass") {
         toast.warning("Signed in using the emergency local fallback — EnrollPro is unreachable.");
+      } else if (response.data.authMode === "enrollpro-restricted") {
+        toast.info("Signed in to SMART. EnrollPro portal access is not enabled for your role — use SMART for grading and class records.");
       }
 
       // Resume an SSO authorize request if login was required first
@@ -96,9 +98,11 @@ export default function LoginPage() {
         setErrorKind(
           data?.code === "ENROLLPRO_UNAVAILABLE"
             ? "enrollpro"
-            : data?.code === "ACCOUNT_DEPARTED"
-              ? "departed"
-              : "generic",
+            : data?.code === "ENROLLPRO_PORTAL_RESTRICTED"
+              ? "restricted"
+              : data?.code === "ACCOUNT_DEPARTED"
+                ? "departed"
+                : "generic",
         );
         setError(data?.message || "Login failed");
       } else {
@@ -254,6 +258,19 @@ export default function LoginPage() {
                     <p className="mt-1 text-xs leading-relaxed text-amber-800/80">
                       Teacher sign-in needs EnrollPro. Admin and registrar sign-in are unaffected.
                     </p>
+                  </div>
+                </m.div>
+              )}
+              {error && errorKind === "restricted" && (
+                <m.div
+                  {...entrance.fadeUp(0, -4)}
+                  role="alert"
+                  className="mb-4 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3"
+                >
+                  <Lock className="w-4 h-4 mt-0.5 shrink-0 text-amber-700" aria-hidden="true" />
+                  <div>
+                    <p className="text-sm font-semibold text-amber-900">EnrollPro portal access is limited</p>
+                    <p className="mt-1 text-xs leading-relaxed text-amber-800">{error}</p>
                   </div>
                 </m.div>
               )}

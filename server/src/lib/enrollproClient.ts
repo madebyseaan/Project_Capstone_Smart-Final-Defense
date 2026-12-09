@@ -20,6 +20,13 @@ import { getActiveSchoolYearLabel, getActiveSchoolYear } from './schoolYearResol
 import { prisma } from './prisma';
 import { getEnrollProSchoolYearId } from '../config/schoolEnv';
 import { getEnrollProBaseUrl } from '../config/services';
+import {
+  classifyEnrollProAuthError,
+  type EnrollProAuthErrorClass,
+} from './enrollproAuthErrors';
+
+export { classifyEnrollProAuthError };
+export type { EnrollProAuthErrorClass };
 
 // Cached EnrollPro credentials from DB (re-fetched periodically)
 let _cachedCredentials: {
@@ -1130,6 +1137,14 @@ export interface EnrollProAuthResult {
   user?: any;
   isReachable: boolean;
   invalidCredentials?: boolean;
+  /**
+   * EnrollPro verified the password but refuses to issue its own portal
+   * session (`403 TEACHER_ACCESS_RESTRICTED` — subject teacher without a class
+   * advisory or administrative assignment). This is still password proof:
+   * EnrollPro checks credentials before the portal gate.
+   */
+  restricted?: boolean;
+  restrictionMessage?: string;
 }
 
 /**
@@ -1150,8 +1165,17 @@ export async function validateEnrollProTeacherCredentials(
     }
     return { isReachable: true, invalidCredentials: true };
   } catch (err: any) {
-    if (err.message?.includes('HTTP 401') || err.message?.includes('HTTP 400')) {
+    const classified = classifyEnrollProAuthError(String(err?.message ?? ''));
+    if (classified.kind === 'invalid-credentials') {
       return { isReachable: true, invalidCredentials: true };
+    }
+    if (classified.kind === 'restricted') {
+      // Password verified; only the EnrollPro portal session is refused.
+      return {
+        isReachable: true,
+        restricted: true,
+        restrictionMessage: classified.message,
+      };
     }
     throw err;
   }

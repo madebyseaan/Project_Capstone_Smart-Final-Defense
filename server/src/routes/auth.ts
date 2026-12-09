@@ -65,7 +65,7 @@ router.post("/login", loginLimiter, validate(loginSchema), async (req: Request, 
     let isValidPassword = false;
     let epAuthResult = null;
     let isEpServiceReachable = false;
-    let authMode: "online" | "offline-grace" | "break-glass" = "online";
+    let authMode: "online" | "offline-grace" | "break-glass" | "enrollpro-restricted" = "online";
 
     // 1. Check local database first (instantly authenticates Developer & local accounts without EnrollPro rejection)
     let localUser = null;
@@ -259,6 +259,57 @@ router.post("/login", loginLimiter, validate(loginSchema), async (req: Request, 
 
         isValidPassword = true;
         logger.info(`[Auth] Authenticated & synced user "${maskId(empId)}" (${assignedRole}) via EnrollPro live SSOT.`);
+      }
+    }
+
+    // 2a. EnrollPro verified the password but refused its own portal session
+    // (403 TEACHER_ACCESS_RESTRICTED — subject teacher without a class advisory
+    // or administrative assignment). The password proof stands: EnrollPro
+    // checks credentials before the portal gate. SMART is exactly where
+    // EnrollPro tells these teachers to work, so an existing teacher account is
+    // admitted with authMode "enrollpro-restricted". No EnrollPro portal
+    // session is created and nothing in EnrollPro is modified.
+    if (!user && epAuthResult?.restricted) {
+      if (localUser && localUser.role === 'TEACHER') {
+        user = localUser;
+        isValidPassword = true; // proven by EnrollPro before the portal gate
+        authMode = "enrollpro-restricted";
+
+        if (localUser.status === 'ACTIVE') {
+          user = await prisma.user.update({
+            where: { id: localUser.id },
+            data: {
+              // Refresh the offline-grace cache: this password is proven.
+              password: await bcrypt.hash(password, 10),
+              lastEnrollProAuthAt: new Date(),
+            },
+          });
+          logger.info(
+            `[Auth] EnrollPro password verified (portal restricted) for "${maskId(user.username)}".`,
+          );
+          await createAuditLog(
+            AuditAction.LOGIN,
+            { id: user.id, username: user.username, firstName: user.firstName, lastName: user.lastName, role: user.role },
+            `Login (EnrollPro portal restricted): ${user.username}`,
+            'Auth',
+            `EnrollPro verified the password but restricted its portal session — ${epAuthResult.restrictionMessage ?? 'TEACHER_ACCESS_RESTRICTED'}`,
+            ipAddress,
+            AuditSeverity.WARNING,
+            undefined,
+            { restriction: 'TEACHER_ACCESS_RESTRICTED' },
+          );
+        }
+        // A non-ACTIVE account falls through to the status gate below, which
+        // reports the accurate deactivation/departure reason.
+      } else {
+        // Credentials verified by EnrollPro, but SMART has no teacher account
+        // to admit. Say so instead of claiming an EnrollPro outage.
+        res.status(403).json({
+          code: "ENROLLPRO_PORTAL_RESTRICTED",
+          message:
+            "Your EnrollPro password is valid, but no SMART teacher account is linked to this employee ID yet. Ask the registrar to sync your teacher record.",
+        });
+        return;
       }
     }
 

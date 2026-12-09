@@ -133,3 +133,42 @@ gitignored).
 - If EnrollPro is under maintenance and teachers must sign in, the grace window
   covers teachers who verified recently. `ALLOW_LOCAL_TEACHER_FALLBACK=true` is
   the last-resort override; unset it immediately after the outage.
+
+---
+
+## 7. EnrollPro portal restriction (2026-12-07)
+
+EnrollPro refuses its **own portal session** to subject teachers without a class
+advisory or administrative assignment: `403 TEACHER_ACCESS_RESTRICTED` with the
+message “Please use SMART for grading and classroom records.” SMART used to
+report that as `503 ENROLLPRO_UNAVAILABLE` (“EnrollPro is unreachable”) and lock
+those teachers out of the system EnrollPro points them to.
+
+Facts verified against the live dev EnrollPro before changing the client:
+
+| probe | result |
+|---|---|
+| unknown employee ID + wrong password | `401` |
+| existing account + wrong password | `401` |
+| existing account + correct password | `403 TEACHER_ACCESS_RESTRICTED` |
+
+EnrollPro validates the password **before** the portal gate, so the 403 is
+credential proof.
+
+Behavior now:
+
+- `enrollproClient.classifyEnrollProAuthError()` maps `400/401` →
+  `invalid-credentials`, `403` + `TEACHER_ACCESS_RESTRICTED` → `restricted`
+  (with EnrollPro's message), everything else → `other` (real outage).
+- An existing `ACTIVE` TEACHER is admitted with `authMode: "enrollpro-restricted"`;
+  the local hash is refreshed and `lastEnrollProAuthAt` is stamped, so the
+  offline-grace window still works later. The login is audited (`WARNING`).
+- No EnrollPro portal session is created and nothing in EnrollPro is modified.
+- Credentials verified but no SMART teacher account linked → `403
+  ENROLLPRO_PORTAL_RESTRICTED` (amber “EnrollPro portal access is limited”
+  banner), never a fake outage.
+- A non-`ACTIVE` account still falls through to the status gate, which reports
+  the accurate deactivation/departure reason.
+
+Tests: `enrollpro-auth-classify.test.ts` (6 cases),
+`auth-enrollpro-restricted.test.ts` (4 route cases).
