@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 140" width="100%" height="100%" role="img" aria-label="SMART Mascot Listening">
+  <style>
+    .m-lst-b { animation: mLstBob 2.8s ease-in-out infinite; }
+    .m-lst-1 { transform-origin: 54px 116px; animation: mLstW 0.9s ease-in-out infinite 0s; }
+    .m-lst-2 { transform-origin: 62px 116px; animation: mLstW 0.9s ease-in-out infinite 0.15s; }
+    .m-lst-3 { transform-origin: 70px 116px; animation: mLstW 0.9s ease-in-out infinite 0.3s; }
+    .m-lst-4 { transform-origin: 78px 116px; animation: mLstW 0.9s ease-in-out infinite 0.45s; }
+    .m-lst-5 { transform-origin: 86px 116px; animation: mLstW 0.9s ease-in-out infinite 0.6s; }
+    .m-lst-t { transform-origin: 88px 41.5px; animation: mLstTas 2.8s ease-in-out infinite; }
+    @keyframes mLstBob { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-2.5px); } }
+    @keyframes mLstW { 0%,100% { transform: scaleY(0.45); } 50% { transform: scaleY(1.25); } }
+    @keyframes mLstTas { 0%,100% { transform: rotate(-3deg); } 50% { transform: rotate(5deg); } }
+  </style>
+  
+  <g>
+    <rect class="m-lst-1" x="52" y="111" width="4" height="10" rx="2" fill="#F0B43C"/>
+    <rect class="m-lst-2" x="60" y="109" width="4" height="14" rx="2" fill="#7A1515"/>
+    <rect class="m-lst-3" x="68" y="107" width="4" height="18" rx="2" fill="#F0B43C"/>
+    <rect class="m-lst-4" x="76" y="109" width="4" height="14" rx="2" fill="#7A1515"/>
+    <rect class="m-lst-5" x="84" y="111" width="4" height="10" rx="2" fill="#F0B43C"/>
+  </g>
+  <g class="m-lst-b">
+    <path d="M35 72 C35 42 105 42 105 72" fill="none" stroke="#F0B43C" stroke-width="4.8" stroke-linecap="round"/>
+    <rect x="29" y="63" width="9.5" height="22" rx="4.75" fill="#F0B43C"/>
+    <rect x="35" y="65.5" width="3.8" height="17" rx="1.9" fill="#7A1515"/>
+    <rect x="101.5" y="63" width="9.5" height="22" rx="4.75" fill="#F0B43C"/>
+    <rect x="101.2" y="65.5" width="3.8" height="17" rx="1.9" fill="#7A1515"/>
+    
+        <rect x="40" y="48" width="60" height="55" rx="27.5" fill="#FFFFFF" stroke="#D5CECE" stroke-width="2"/>
+        <path d="M42.5 84 C48 97 92 97 97.5 84 C93 100 47 100 42.5 84 Z" fill="#EFEFEF"/>
+        <rect x="47" y="59" width="46" height="27" rx="13.5" fill="#1F242B"/>
+        <circle cx="65.5" cy="94" r="2.6" fill="#F0B43C"/>
+        <circle cx="74.5" cy="94" r="2.6" fill="#F0B43C"/>
+      
+    <path d="M56 72 Q60 76 64 72" fill="none" stroke="#F0B43C" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M76 72 Q80 76 84 72" fill="none" stroke="#F0B43C" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M66.5 79 Q70 81.5 73.5 79" fill="none" stroke="#F0B43C" stroke-width="2.1" stroke-linecap="round"/>
+    
+        <g >
+          <path d="M53 49 C53 42.5 87 42.5 87 49 L84 51.5 C76 49.4 64 49.4 56 51.5 Z" fill="#101217"/>
+          <polygon points="70,29 97,39 70,48 43,39" fill="#1A1D24"/>
+          <polyline points="45,39 70,30.5 95,39" fill="none" stroke="#2D333F" stroke-width="1.3" stroke-linecap="round"/>
+          <polygon points="70,48 97,39 97,41 70,50 43,41 43,39" fill="#101217"/>
+          <path d="M70 39 L88 41.5" stroke="#F0B43C" stroke-width="1.8" stroke-linecap="round"/>
+          <circle cx="70" cy="39" r="2.4" fill="#F0B43C"/>
+          <g class="m-lst-t">
+            <line x1="88" y1="41.5" x2="88" y2="53" stroke="#F0B43C" stroke-width="1.9" stroke-linecap="round"/>
+            <path d="M85.8 53 L90.2 53 L91.2 58 L84.8 58 Z" fill="#F0B43C"/>
+          </g>
+        </g>
+      
+  </g>
+</svg>

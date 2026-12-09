@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 140" width="100%" height="100%" role="img" aria-label="SMART Mascot Thinking">
+  <style>
+    .m-thk-g1 { transform-origin: 31px 38px; animation: mThkCW 5s linear infinite; }
+    .m-thk-g2 { transform-origin: 20px 51px; animation: mThkCCW 3.6s linear infinite; }
+    .m-thk-d1 { animation: mThkD 1.4s ease-in-out infinite 0s; }
+    .m-thk-d2 { animation: mThkD 1.4s ease-in-out infinite 0.2s; }
+    .m-thk-d3 { animation: mThkD 1.4s ease-in-out infinite 0.4s; }
+    .m-thk-h { transform-origin: 48px 88px; animation: mThkH 2.6s ease-in-out infinite; }
+    .m-thk-t { transform-origin: 88px 41.5px; animation: mThkTas 2.6s ease-in-out infinite; }
+    @keyframes mThkCW { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    @keyframes mThkCCW { from { transform: rotate(0deg); } to { transform: rotate(-360deg); } }
+    @keyframes mThkD { 0%,60%,100% { transform: translateY(0px); opacity: 0.45; } 30% { transform: translateY(-4px); opacity: 1; } }
+    @keyframes mThkH { 0%,100% { transform: rotate(0deg); } 50% { transform: rotate(-5deg); } }
+    @keyframes mThkTas { 0%,100% { transform: rotate(-3deg); } 50% { transform: rotate(4deg); } }
+  </style>
+  
+  <ellipse cx="70" cy="117" rx="22" ry="4" fill="#1F242B" opacity="0.14" />
+  <g class="m-thk-g1" fill="#7A1515">
+    <circle cx="31" cy="38" r="6.5"/>
+    <rect x="29.3" y="29" width="3.4" height="18" rx="1"/>
+    <rect x="22" y="36.3" width="18" height="3.4" rx="1"/>
+    <rect x="29.3" y="29" width="3.4" height="18" rx="1" transform="rotate(45 31 38)"/>
+    <rect x="29.3" y="29" width="3.4" height="18" rx="1" transform="rotate(-45 31 38)"/>
+    <circle cx="31" cy="38" r="2.8" fill="#FFFFFF"/>
+  </g>
+  <g class="m-thk-g2" fill="#F0B43C">
+    <circle cx="20" cy="51" r="4.8"/>
+    <rect x="18.6" y="44.5" width="2.8" height="13" rx="0.9"/>
+    <rect x="13.5" y="49.6" width="13" height="2.8" rx="0.9"/>
+    <rect x="18.6" y="44.5" width="2.8" height="13" rx="0.9" transform="rotate(45 20 51)"/>
+    <rect x="18.6" y="44.5" width="2.8" height="13" rx="0.9" transform="rotate(-45 20 51)"/>
+    <circle cx="20" cy="51" r="2" fill="#FFFFFF"/>
+  </g>
+  <g fill="#7A1515">
+    <circle class="m-thk-d1" cx="101" cy="38" r="2.8"/>
+    <circle class="m-thk-d2" cx="110" cy="38" r="2.8"/>
+    <circle class="m-thk-d3" cx="119" cy="38" r="2.8"/>
+  </g>
+  <g>
+    
+        <rect x="102" y="69" width="8" height="20" rx="4" fill="#FFFFFF" stroke="#D5CECE" stroke-width="2"/>
+        <rect x="103" y="76" width="6" height="3.2" rx="1" fill="#F0B43C"/>
+      
+    
+        <rect x="40" y="48" width="60" height="55" rx="27.5" fill="#FFFFFF" stroke="#D5CECE" stroke-width="2"/>
+        <path d="M42.5 84 C48 97 92 97 97.5 84 C93 100 47 100 42.5 84 Z" fill="#EFEFEF"/>
+        <rect x="47" y="59" width="46" height="27" rx="13.5" fill="#1F242B"/>
+        <circle cx="65.5" cy="94" r="2.6" fill="#F0B43C"/>
+        <circle cx="74.5" cy="94" r="2.6" fill="#F0B43C"/>
+      
+    <line x1="55" y1="65.5" x2="64" y2="67" stroke="#FAD475" stroke-width="1.8" stroke-linecap="round"/>
+    <line x1="76" y1="66.5" x2="84.5" y2="65" stroke="#FAD475" stroke-width="1.8" stroke-linecap="round"/>
+    <path d="M56 72 Q60 68.5 64 72" fill="none" stroke="#F0B43C" stroke-width="2.5" stroke-linecap="round"/>
+    <circle cx="80" cy="71" r="3.6" fill="#F0B43C"/>
+    <path d="M66 79.5 Q70 77 74 79.5" fill="none" stroke="#F0B43C" stroke-width="2.2" stroke-linecap="round"/>
+    <g class="m-thk-h">
+      <rect x="42" y="84" width="20" height="7.5" rx="3.75" fill="#FFFFFF" stroke="#D5CECE" stroke-width="2" transform="rotate(-24 52 88)"/>
+      <circle cx="57" cy="84" r="2.6" fill="#F0B43C"/>
+    </g>
+    
+        <g >
+          <path d="M53 49 C53 42.5 87 42.5 87 49 L84 51.5 C76 49.4 64 49.4 56 51.5 Z" fill="#101217"/>
+          <polygon points="70,29 97,39 70,48 43,39" fill="#1A1D24"/>
+          <polyline points="45,39 70,30.5 95,39" fill="none" stroke="#2D333F" stroke-width="1.3" stroke-linecap="round"/>
+          <polygon points="70,48 97,39 97,41 70,50 43,41 43,39" fill="#101217"/>
+          <path d="M70 39 L88 41.5" stroke="#F0B43C" stroke-width="1.8" stroke-linecap="round"/>
+          <circle cx="70" cy="39" r="2.4" fill="#F0B43C"/>
+          <g class="m-thk-t">
+            <line x1="88" y1="41.5" x2="88" y2="53" stroke="#F0B43C" stroke-width="1.9" stroke-linecap="round"/>
+            <path d="M85.8 53 L90.2 53 L91.2 58 L84.8 58 Z" fill="#F0B43C"/>
+          </g>
+        </g>
+      
+  </g>
+</svg>

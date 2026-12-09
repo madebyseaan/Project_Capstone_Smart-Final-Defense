@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 140" width="100%" height="100%" role="img" aria-label="SMART Mascot Error">
+  <style>
+    .m-err-b { animation: mErrWig 2.2s ease-in-out infinite; }
+    .m-err-p { transform-origin: 112px 46px; animation: mErrP 1.4s ease-in-out infinite; }
+    .m-err-t { transform-origin: 88px 41.5px; animation: mErrTas 2.2s ease-in-out infinite; }
+    @keyframes mErrWig { 0%,70%,100% { transform: translateX(0px); } 75% { transform: translateX(-3px); } 82% { transform: translateX(3px); } 89% { transform: translateX(-2px); } 95% { transform: translateX(2px); } }
+    @keyframes mErrP { 0%,100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+    @keyframes mErrTas { 0%,100% { transform: rotate(-4deg); } 50% { transform: rotate(5deg); } }
+  </style>
+  
+  <ellipse cx="70" cy="117" rx="22" ry="4" fill="#1F242B" opacity="0.14" />
+  <g class="m-err-p">
+    <polygon points="112,32 125,55 99,55" fill="#7A1515" stroke="#7A1515" stroke-width="2" stroke-linejoin="round"/>
+    <line x1="112" y1="40" x2="112" y2="47.5" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round"/>
+    <circle cx="112" cy="51.5" r="1.6" fill="#FFFFFF"/>
+  </g>
+  <g class="m-err-b">
+    
+        <rect x="30" y="69" width="8" height="20" rx="4" fill="#FFFFFF" stroke="#D5CECE" stroke-width="2"/>
+        <rect x="31" y="76" width="6" height="3.2" rx="1" fill="#F0B43C"/>
+      
+    
+        <rect x="102" y="69" width="8" height="20" rx="4" fill="#FFFFFF" stroke="#D5CECE" stroke-width="2"/>
+        <rect x="103" y="76" width="6" height="3.2" rx="1" fill="#F0B43C"/>
+      
+    
+        <rect x="40" y="48" width="60" height="55" rx="27.5" fill="#FFFFFF" stroke="#D5CECE" stroke-width="2"/>
+        <path d="M42.5 84 C48 97 92 97 97.5 84 C93 100 47 100 42.5 84 Z" fill="#EFEFEF"/>
+        <rect x="47" y="59" width="46" height="27" rx="13.5" fill="#1F242B"/>
+        <circle cx="65.5" cy="94" r="2.6" fill="#F0B43C"/>
+        <circle cx="74.5" cy="94" r="2.6" fill="#F0B43C"/>
+      
+    <circle cx="60" cy="71" r="4.5" fill="none" stroke="#F0B43C" stroke-width="2.6"/>
+    <circle cx="80" cy="71" r="4.5" fill="none" stroke="#F0B43C" stroke-width="2.6"/>
+    <path d="M65 80.5 Q70 77.5 75 80.5" fill="none" stroke="#F0B43C" stroke-width="2.3" stroke-linecap="round"/>
+    
+        <g >
+          <path d="M53 49 C53 42.5 87 42.5 87 49 L84 51.5 C76 49.4 64 49.4 56 51.5 Z" fill="#101217"/>
+          <polygon points="70,29 97,39 70,48 43,39" fill="#1A1D24"/>
+          <polyline points="45,39 70,30.5 95,39" fill="none" stroke="#2D333F" stroke-width="1.3" stroke-linecap="round"/>
+          <polygon points="70,48 97,39 97,41 70,50 43,41 43,39" fill="#101217"/>
+          <path d="M70 39 L88 41.5" stroke="#F0B43C" stroke-width="1.8" stroke-linecap="round"/>
+          <circle cx="70" cy="39" r="2.4" fill="#F0B43C"/>
+          <g class="m-err-t">
+            <line x1="88" y1="41.5" x2="88" y2="53" stroke="#F0B43C" stroke-width="1.9" stroke-linecap="round"/>
+            <path d="M85.8 53 L90.2 53 L91.2 58 L84.8 58 Z" fill="#F0B43C"/>
+          </g>
+        </g>
+      
+  </g>
+</svg>

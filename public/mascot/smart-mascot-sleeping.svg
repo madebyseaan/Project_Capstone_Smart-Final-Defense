@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 140" width="100%" height="100%" role="img" aria-label="SMART Mascot Sleeping">
+  <style>
+    .m-slp-b { animation: mSlpB 4s ease-in-out infinite; }
+    .m-slp-1 { animation: mSlpZ 3s ease-out infinite 0s; }
+    .m-slp-2 { animation: mSlpZ 3s ease-out infinite 1s; }
+    .m-slp-3 { animation: mSlpZ 3s ease-out infinite 2s; }
+    .m-slp-t { transform-origin: 88px 41.5px; animation: mSlpTas 4s ease-in-out infinite; }
+    @keyframes mSlpB { 0%,100% { transform: translateY(0px) scaleY(1); } 50% { transform: translateY(2px) scaleY(0.98); } }
+    @keyframes mSlpZ { 0% { transform: translate(0px, 7px) scale(0.75); opacity: 0; } 30% { opacity: 1; } 100% { transform: translate(7px, -14px) scale(1.1); opacity: 0; } }
+    @keyframes mSlpTas { 0%,100% { transform: rotate(-2deg); } 50% { transform: rotate(2deg); } }
+  </style>
+  
+  <ellipse cx="70" cy="117" rx="22" ry="4" fill="#1F242B" opacity="0.14" />
+  <text class="m-slp-1" x="98" y="48" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="800" fill="#7A1515">Z</text>
+  <text class="m-slp-2" x="108" y="38" font-family="system-ui, -apple-system, sans-serif" font-size="10.5" font-weight="800" fill="#F0B43C">z</text>
+  <text class="m-slp-3" x="116" y="30" font-family="system-ui, -apple-system, sans-serif" font-size="9" font-weight="800" fill="#7A1515">z</text>
+  <g class="m-slp-b">
+    
+        <rect x="30" y="69" width="8" height="20" rx="4" fill="#FFFFFF" stroke="#D5CECE" stroke-width="2"/>
+        <rect x="31" y="76" width="6" height="3.2" rx="1" fill="#F0B43C"/>
+      
+    
+        <rect x="102" y="69" width="8" height="20" rx="4" fill="#FFFFFF" stroke="#D5CECE" stroke-width="2"/>
+        <rect x="103" y="76" width="6" height="3.2" rx="1" fill="#F0B43C"/>
+      
+    
+        <rect x="40" y="48" width="60" height="55" rx="27.5" fill="#FFFFFF" stroke="#D5CECE" stroke-width="2"/>
+        <path d="M42.5 84 C48 97 92 97 97.5 84 C93 100 47 100 42.5 84 Z" fill="#EFEFEF"/>
+        <rect x="47" y="59" width="46" height="27" rx="13.5" fill="#1F242B"/>
+        <circle cx="65.5" cy="94" r="2.6" fill="#F0B43C"/>
+        <circle cx="74.5" cy="94" r="2.6" fill="#F0B43C"/>
+      
+    <line x1="55.5" y1="72" x2="64.5" y2="72" stroke="#F0B43C" stroke-width="2.7" stroke-linecap="round"/>
+    <line x1="75.5" y1="72" x2="84.5" y2="72" stroke="#F0B43C" stroke-width="2.7" stroke-linecap="round"/>
+    <circle cx="70" cy="79.5" r="2.3" fill="#F0B43C"/>
+    
+        <g transform="rotate(-6 70 46)">
+          <path d="M53 49 C53 42.5 87 42.5 87 49 L84 51.5 C76 49.4 64 49.4 56 51.5 Z" fill="#101217"/>
+          <polygon points="70,29 97,39 70,48 43,39" fill="#1A1D24"/>
+          <polyline points="45,39 70,30.5 95,39" fill="none" stroke="#2D333F" stroke-width="1.3" stroke-linecap="round"/>
+          <polygon points="70,48 97,39 97,41 70,50 43,41 43,39" fill="#101217"/>
+          <path d="M70 39 L88 41.5" stroke="#F0B43C" stroke-width="1.8" stroke-linecap="round"/>
+          <circle cx="70" cy="39" r="2.4" fill="#F0B43C"/>
+          <g class="m-slp-t">
+            <line x1="88" y1="41.5" x2="88" y2="53" stroke="#F0B43C" stroke-width="1.9" stroke-linecap="round"/>
+            <path d="M85.8 53 L90.2 53 L91.2 58 L84.8 58 Z" fill="#F0B43C"/>
+          </g>
+        </g>
+      
+  </g>
+</svg>

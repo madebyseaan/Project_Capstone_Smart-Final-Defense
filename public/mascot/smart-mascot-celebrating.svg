@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 140" width="100%" height="100%" role="img" aria-label="SMART Mascot Celebrating">
+  <style>
+    .m-cel-b { animation: mCelB 1.1s ease-in-out infinite; }
+    .m-cel-l { transform-origin: 38px 76px; animation: mCelL 1.1s ease-in-out infinite; }
+    .m-cel-r { transform-origin: 102px 76px; animation: mCelR 1.1s ease-in-out infinite; }
+    .m-cel-1 { animation: mCelF 2.2s linear infinite 0s; }
+    .m-cel-2 { animation: mCelF 2.2s linear infinite 0.7s; }
+    .m-cel-3 { animation: mCelF 2.2s linear infinite 1.4s; }
+    .m-cel-t { transform-origin: 88px 41.5px; animation: mCelTas 1.1s ease-in-out infinite; }
+    @keyframes mCelB { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-6px); } }
+    @keyframes mCelL { 0%,100% { transform: rotate(-10deg); } 50% { transform: rotate(8deg); } }
+    @keyframes mCelR { 0%,100% { transform: rotate(10deg); } 50% { transform: rotate(-8deg); } }
+    @keyframes mCelF { 0% { transform: translateY(-10px); opacity: 0; } 20% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translateY(34px); opacity: 0; } }
+    @keyframes mCelTas { 0%,100% { transform: rotate(-10deg); } 50% { transform: rotate(12deg); } }
+  </style>
+  
+  <ellipse cx="70" cy="117" rx="22" ry="4" fill="#1F242B" opacity="0.14" />
+  <g class="m-cel-1">
+    <rect x="24" y="28" width="5.5" height="5.5" rx="1.2" fill="#F0B43C" transform="rotate(20 27 31)"/>
+    <circle cx="114" cy="34" r="2.8" fill="#7A1515"/>
+  </g>
+  <g class="m-cel-2">
+    <rect x="104" y="22" width="5" height="5" rx="1.2" fill="#F0B43C" transform="rotate(-18 106 24)"/>
+    <circle cx="34" cy="40" r="2.5" fill="#7A1515"/>
+  </g>
+  <g class="m-cel-3">
+    <rect x="116" y="48" width="5" height="5" rx="1.2" fill="#7A1515" transform="rotate(35 118 50)"/>
+    <rect x="19" y="52" width="5" height="5" rx="1.2" fill="#F0B43C" transform="rotate(-25 21 54)"/>
+  </g>
+  <g class="m-cel-b">
+    <g class="m-cel-l">
+      <rect x="29" y="54" width="8.5" height="21" rx="4.25" fill="#FFFFFF" stroke="#D5CECE" stroke-width="2" transform="rotate(-32 33 64)"/>
+      <rect x="30" y="63" width="7" height="3.2" rx="1" fill="#F0B43C" transform="rotate(-32 33 64)"/>
+    </g>
+    <g class="m-cel-r">
+      <rect x="102" y="54" width="8.5" height="21" rx="4.25" fill="#FFFFFF" stroke="#D5CECE" stroke-width="2" transform="rotate(32 106 64)"/>
+      <rect x="103" y="63" width="7" height="3.2" rx="1" fill="#F0B43C" transform="rotate(32 106 64)"/>
+    </g>
+    
+        <rect x="40" y="48" width="60" height="55" rx="27.5" fill="#FFFFFF" stroke="#D5CECE" stroke-width="2"/>
+        <path d="M42.5 84 C48 97 92 97 97.5 84 C93 100 47 100 42.5 84 Z" fill="#EFEFEF"/>
+        <rect x="47" y="59" width="46" height="27" rx="13.5" fill="#1F242B"/>
+        <circle cx="65.5" cy="94" r="2.6" fill="#F0B43C"/>
+        <circle cx="74.5" cy="94" r="2.6" fill="#F0B43C"/>
+      
+    <path d="M60 65 L61.5 69.2 L65.5 70.5 L61.5 71.8 L60 76 L58.5 71.8 L54.5 70.5 L58.5 69.2 Z" fill="#F0B43C"/>
+    <path d="M80 65 L81.5 69.2 L85.5 70.5 L81.5 71.8 L80 76 L78.5 71.8 L74.5 70.5 L78.5 69.2 Z" fill="#F0B43C"/>
+    <path d="M64.5 78 Q70 84.5 75.5 78 Z" fill="#F0B43C"/>
+    
+        <g >
+          <path d="M53 49 C53 42.5 87 42.5 87 49 L84 51.5 C76 49.4 64 49.4 56 51.5 Z" fill="#101217"/>
+          <polygon points="70,29 97,39 70,48 43,39" fill="#1A1D24"/>
+          <polyline points="45,39 70,30.5 95,39" fill="none" stroke="#2D333F" stroke-width="1.3" stroke-linecap="round"/>
+          <polygon points="70,48 97,39 97,41 70,50 43,41 43,39" fill="#101217"/>
+          <path d="M70 39 L88 41.5" stroke="#F0B43C" stroke-width="1.8" stroke-linecap="round"/>
+          <circle cx="70" cy="39" r="2.4" fill="#F0B43C"/>
+          <g class="m-cel-t">
+            <line x1="88" y1="41.5" x2="88" y2="53" stroke="#F0B43C" stroke-width="1.9" stroke-linecap="round"/>
+            <path d="M85.8 53 L90.2 53 L91.2 58 L84.8 58 Z" fill="#F0B43C"/>
+          </g>
+        </g>
+      
+  </g>
+</svg>

@@ -23,6 +23,7 @@ import PixelGridBackground from "@/components/layout/PixelGridBackground";
 import AccessibilityMenu from "@/components/layout/AccessibilityMenu";
 import NotificationBell from "@/components/layout/NotificationBell";
 import TeacherBottomNav from "@/components/layout/TeacherBottomNav";
+import SmartAssistant from "@/components/assistant/SmartAssistant";
 import InstallAppButton from "@/components/pwa/InstallAppButton";
 import OfflineBanner from "@/components/pwa/OfflineBanner";
 import { registerTeacherPwa } from "@/pwa/registerTeacherPwa";
@@ -444,6 +445,7 @@ export default function TeacherLayout() {
       </div>
 
       <TeacherBottomNav />
+      <SmartAssistant />
     </div>
   );
 }

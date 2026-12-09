@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 140" width="100%" height="100%" role="img" aria-label="SMART Mascot Waving">
+  <style>
+    .m-wav-b { animation: mWavBob 2.2s ease-in-out infinite; }
+    .m-wav-a { transform-origin: 100px 78px; animation: mWavArm 0.72s ease-in-out infinite; }
+    .m-wav-p { transform-origin: 112px 44px; animation: mWavPop 2.2s ease-in-out infinite; }
+    .m-wav-t { transform-origin: 88px 41.5px; animation: mWavTas 1.5s ease-in-out infinite; }
+    @keyframes mWavBob { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-3px); } }
+    @keyframes mWavArm { 0%,100% { transform: rotate(-18deg); } 50% { transform: rotate(15deg); } }
+    @keyframes mWavPop { 0%,100% { transform: scale(1) translateY(0px); } 50% { transform: scale(1.06) translateY(-2px); } }
+    @keyframes mWavTas { 0%,100% { transform: rotate(-6deg); } 50% { transform: rotate(8deg); } }
+  </style>
+  
+  <ellipse cx="70" cy="117" rx="22" ry="4" fill="#1F242B" opacity="0.14" />
+  <g class="m-wav-p">
+    <rect x="97" y="29" width="30" height="19" rx="9.5" fill="#7A1515"/>
+    <polygon points="103,47 109,47 101,53" fill="#7A1515"/>
+    <text x="112" y="42" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="10.5" font-weight="800" fill="#FFFFFF">Hi!</text>
+  </g>
+  <g class="m-wav-b">
+    
+        <rect x="30" y="69" width="8" height="20" rx="4" fill="#FFFFFF" stroke="#D5CECE" stroke-width="2"/>
+        <rect x="31" y="76" width="6" height="3.2" rx="1" fill="#F0B43C"/>
+      
+    <g class="m-wav-a">
+      <rect x="100" y="57" width="8.5" height="21" rx="4.25" fill="#FFFFFF" stroke="#D5CECE" stroke-width="2" transform="rotate(28 104 67)"/>
+      <rect x="100.5" y="66" width="7.2" height="3.2" rx="1" fill="#F0B43C" transform="rotate(28 104 67)"/>
+    </g>
+    
+        <rect x="40" y="48" width="60" height="55" rx="27.5" fill="#FFFFFF" stroke="#D5CECE" stroke-width="2"/>
+        <path d="M42.5 84 C48 97 92 97 97.5 84 C93 100 47 100 42.5 84 Z" fill="#EFEFEF"/>
+        <rect x="47" y="59" width="46" height="27" rx="13.5" fill="#1F242B"/>
+        <circle cx="65.5" cy="94" r="2.6" fill="#F0B43C"/>
+        <circle cx="74.5" cy="94" r="2.6" fill="#F0B43C"/>
+      
+    <path d="M55 72.5 Q60 66.5 65 72.5" fill="none" stroke="#F0B43C" stroke-width="2.7" stroke-linecap="round"/>
+    <path d="M75 72.5 Q80 66.5 85 72.5" fill="none" stroke="#F0B43C" stroke-width="2.7" stroke-linecap="round"/>
+    <path d="M65 78 Q70 82.5 75 78" fill="none" stroke="#F0B43C" stroke-width="2.4" stroke-linecap="round"/>
+    
+        <g >
+          <path d="M53 49 C53 42.5 87 42.5 87 49 L84 51.5 C76 49.4 64 49.4 56 51.5 Z" fill="#101217"/>
+          <polygon points="70,29 97,39 70,48 43,39" fill="#1A1D24"/>
+          <polyline points="45,39 70,30.5 95,39" fill="none" stroke="#2D333F" stroke-width="1.3" stroke-linecap="round"/>
+          <polygon points="70,48 97,39 97,41 70,50 43,41 43,39" fill="#101217"/>
+          <path d="M70 39 L88 41.5" stroke="#F0B43C" stroke-width="1.8" stroke-linecap="round"/>
+          <circle cx="70" cy="39" r="2.4" fill="#F0B43C"/>
+          <g class="m-wav-t">
+            <line x1="88" y1="41.5" x2="88" y2="53" stroke="#F0B43C" stroke-width="1.9" stroke-linecap="round"/>
+            <path d="M85.8 53 L90.2 53 L91.2 58 L84.8 58 Z" fill="#F0B43C"/>
+          </g>
+        </g>
+      
+  </g>
+</svg>
