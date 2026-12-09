@@ -37,3 +37,29 @@ Commit `d6e4007` only adds a hold branch; it cannot create enrollments.
 (`prune.ts:193-196`). A placeholder has `enrollproSectionId = null` and is not in
 `epSectionKeys`, so it would be **deleted with a cascade over its enrollments**. FIX-02 must
 exclude placeholders from that selection and prove it with a test.
+
+## Feed ↔ DB parity (verified 2026-12-09T13:10Z)
+
+The 122 enrollments came from the users enrolling learners in EnrollPro. SMART mirrored the feed
+exactly; no duplicates and no section drift.
+
+| Section | EnrollPro | SMART | Diff |
+|---|---|---|---|
+| AGUINALDO | 11 | 11 | 0 |
+| BONIFACIO | 10 | 10 | 0 |
+| GOLD | 11 | 11 | 0 |
+| JADE | 10 | 10 | 0 |
+| MABINI | 11 | 11 | 0 |
+| MAKABANSA | 10 | 10 | 0 |
+| MAKAKALIKASAN | 11 | 11 | 0 |
+| MAKATAO | 9 | 9 | 0 |
+| ORCHID | 10 | 10 | 0 |
+| ROSE | 9 | 9 | 0 |
+| SILVER | 9 | 9 | 0 |
+| TULIP | 11 | 11 | 0 |
+
+Feed: 123 rows = 122 `OFFICIALLY_ENROLLED` + 1 `TRANSFERRED_OUT` (sectionless).
+SMART: 122 `ENROLLED`, 0 students with more than one 2026-2027 enrollment.
+
+FIX-02 must preserve this table: the only new row is the terminal learner in `UNASSIGNED`.
+
