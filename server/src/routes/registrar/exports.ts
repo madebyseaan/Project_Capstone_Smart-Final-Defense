@@ -412,7 +412,17 @@ router.get("/export/sf1/:sectionId", authenticateToken, async (req: AuthRequest,
     const section = await prisma.section.findUnique({
       where: { id: sectionId },
       include: {
-        enrollments: { where: { status: "ENROLLED" }, include: { student: true } },
+        // FIX-05b2: mirror the on-screen SF1 rule — ENROLLED plus recorded
+        // exits (DROPPED with exitReason). Ordinary dropouts stay excluded.
+        enrollments: {
+          where: {
+            OR: [
+              { status: "ENROLLED" },
+              { status: "DROPPED", exitReason: { not: null } },
+            ],
+          },
+          include: { student: true },
+        },
         adviser: { include: { user: true } },
       },
     }) as any;
