@@ -39,6 +39,8 @@ export interface AimsSyncResult {
   reason?: string;
   /** Rows carrying `termIndex: 4` (QUARTERS) — preserved upstream, not imported. */
   skippedUnsupportedTerm?: number;
+  /** Rows whose explicit `termIndex` names a term after the live active term. */
+  skippedFutureTerm?: number;
 }
 
 export interface TermEndDates {
@@ -51,6 +53,7 @@ interface CourseProcessResult {
   scoresUpserted: number;
   unmatched: Array<{ classAssignmentId: string; enrollproId: number | null; studentName: string; studentEmail: string | null }>;
   skippedUnsupportedTerm?: number;
+  skippedFutureTerm?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -87,6 +90,21 @@ export function asTerm(value: string | null | undefined): Term | null {
 export function clampToActiveTerm(term: Term | null, activeTerm?: Term | null): Term | null {
   if (!term || !activeTerm) return term;
   return TERM_RANK[term] > TERM_RANK[activeTerm] ? activeTerm : term;
+}
+
+/**
+ * A row whose explicit `termIndex` (1..3) names a term after the live active
+ * term is not written: the active term is authoritative, and stamping a grade
+ * into a term that has not started is unrecoverable. Without a live active term
+ * the row is left on the existing path (never guessed).
+ */
+export function isFutureExplicitTerm(
+  termIndex: number | null | undefined,
+  activeTerm?: Term | null,
+): boolean {
+  if (termIndex !== 1 && termIndex !== 2 && termIndex !== 3) return false;
+  if (!activeTerm) return false;
+  return TERM_RANK[`T${termIndex}` as Term] > TERM_RANK[activeTerm];
 }
 
 /**
@@ -170,6 +188,7 @@ export async function processAimsCourseData(
   const currentAssessmentIds = new Set(dedupedRows.map(r => r.assessmentId));
   let unbinnedCount = 0;
   let skippedUnsupportedTerm = 0;
+  let skippedFutureTerm = 0;
 
   // 5. Process each deduped row
   for (const row of dedupedRows) {
@@ -181,6 +200,14 @@ export async function processAimsCourseData(
     // Q4 grade under T3. The sweep key-set includes it, so existing rows stay.
     if (row.termIndex === 4) {
       skippedUnsupportedTerm++;
+      continue;
+    }
+
+    // A term later than the live active term cannot be graded yet: skip the row
+    // and leave it upstream. The sweep key-set includes it, so any existing row
+    // stays put instead of being deleted.
+    if (isFutureExplicitTerm(row.termIndex, opts?.activeTerm)) {
+      skippedFutureTerm++;
       continue;
     }
 
@@ -352,7 +379,13 @@ export async function processAimsCourseData(
     );
   }
 
-  return { scoresUpserted, unmatched, skippedUnsupportedTerm };
+  if (skippedFutureTerm > 0) {
+    logger.warn(
+      `[AimsSync] ${skippedFutureTerm} row(s) skipped for ${classAssignmentId} — termIndex is later than the active term`,
+    );
+  }
+
+  return { scoresUpserted, unmatched, skippedUnsupportedTerm, skippedFutureTerm };
 }
 
 // ---------------------------------------------------------------------------
@@ -419,6 +452,7 @@ export async function runAimsScoreSync(): Promise<AimsSyncResult> {
   let coursesSynced = 0;
   let scoresUpserted = 0;
   let skippedUnsupportedTerm = 0;
+  let skippedFutureTerm = 0;
 
   try {
     // 1. Find all linked class assignments
@@ -480,6 +514,7 @@ export async function runAimsScoreSync(): Promise<AimsSyncResult> {
         const result = await processAimsCourseData(classAssignmentId, parsed.data, termEndDates, epResolveCache, { activeTerm });
         scoresUpserted += result.scoresUpserted;
         skippedUnsupportedTerm += result.skippedUnsupportedTerm ?? 0;
+        skippedFutureTerm += result.skippedFutureTerm ?? 0;
         allUnmatched.push(...result.unmatched);
         coursesSynced++;
       } catch (courseErr: any) {
@@ -495,6 +530,7 @@ export async function runAimsScoreSync(): Promise<AimsSyncResult> {
       coursesSynced,
       scoresUpserted,
       skippedUnsupportedTerm,
+      skippedFutureTerm,
       unmatched: allUnmatched,
       lastSyncedAt,
     };
@@ -505,6 +541,7 @@ export async function runAimsScoreSync(): Promise<AimsSyncResult> {
       coursesSynced,
       scoresUpserted,
       skippedUnsupportedTerm,
+      skippedFutureTerm,
       unmatched: allUnmatched,
       lastSyncedAt: null,
     };

@@ -1,0 +1,32 @@
+pnpm.exe : $ node scripts/require-test-db.js && ts-node --transpile-only scripts/seed-test-base.ts && vitest run
+At C:\Users\Sean\AppData\Roaming\npm\pnpm.ps1:14 char:3
++   & "$basedir/node_modules/pnpm/pnpm.exe"   $args
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ($ node scripts/...s && vitest run:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+[dotenv@17.3.1] injecting env (46) from .env -- tip: G‹÷n+≈  suppress all logs with { quiet: true }
+[test-guard] Using isolated test database: smart_test_db
+[seed-test-base] Active school year fixture ready: 2088-2089 (cmx5oaqfo0000ckvet46o3o0s)
+[dotenv@17.3.1] injecting env (46) from .env -- tip: G‹÷n+≈  specify custom .env file path with { path: '/custom/path/.env' }
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become 
+the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` 
+in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v4.1.11 C:/Users/Sean/Desktop/SMART_FINAL_CAPSTONE/server
+
+(node:13376) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and 
+will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:16596) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and 
+will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+
+ Test Files  161 passed | 14 skipped (175)
+      Tests  1243 passed | 77 skipped (1320)
+   Start at  19:03:09
+   Duration  176.31s (transform 4.18s, setup 0ms, import 74.56s, tests 58.49s, environment 20ms)
+
+

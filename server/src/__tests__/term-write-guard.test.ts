@@ -229,11 +229,41 @@ describe("assertAttendanceDateWritable", () => {
     expect(denial?.code).toBe("TERM_NOT_ACTIVE");
   });
 
-  it("allows a past date once ENDED", async () => {
+  it("allows a past date up to the final term end once ENDED", async () => {
     hoisted.getTermContext.mockResolvedValue(
-      makeContext({ termState: "ENDED", activeTerm: null, upcomingTerm: null }),
+      makeContext({
+        termState: "ENDED",
+        activeTerm: null,
+        upcomingTerm: null,
+        previousTerm: termWindow("T3", 3, "2026-01-05", "2026-04-08"),
+      }),
     );
-    await expect(assertAttendanceDateWritable(new Date("2026-05-10T00:00:00.000Z"))).resolves.toBeNull();
+    await expect(assertAttendanceDateWritable(new Date("2026-04-08T00:00:00.000Z"))).resolves.toBeNull();
+    await expect(assertAttendanceDateWritable(new Date("2026-03-10T00:00:00.000Z"))).resolves.toBeNull();
+  });
+
+  it("denies a date after the final term end once ENDED", async () => {
+    hoisted.getTermContext.mockResolvedValue(
+      makeContext({
+        termState: "ENDED",
+        activeTerm: null,
+        upcomingTerm: null,
+        previousTerm: termWindow("T3", 3, "2026-01-05", "2026-04-08"),
+      }),
+    );
+    const denial = await assertAttendanceDateWritable(new Date("2026-04-09T00:00:00.000Z"));
+    expect(denial?.code).toBe("TERM_NOT_ACTIVE");
+    expect(denial?.reason).toBe("FUTURE_TERM");
+    expect(denial?.message).toContain("2026-04-08");
+  });
+
+  it("fails closed as UNVERIFIED when ENDED carries no final term end date", async () => {
+    hoisted.getTermContext.mockResolvedValue(
+      makeContext({ termState: "ENDED", activeTerm: null, upcomingTerm: null, previousTerm: null }),
+    );
+    const denial = await assertAttendanceDateWritable(new Date("2026-03-10T00:00:00.000Z"));
+    expect(denial?.code).toBe("TERM_NOT_ACTIVE");
+    expect(denial?.reason).toBe("UNVERIFIED");
   });
 });
 

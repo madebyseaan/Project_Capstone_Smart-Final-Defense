@@ -6,7 +6,7 @@
  *   If migration is missing, lib tests are skipped (not failed).
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-import { binTerm, clampToActiveTerm, dedupLatestAttempt, processAimsCourseData, type TermEndDates } from "../lib/aimsScoreSync";
+import { binTerm, clampToActiveTerm, dedupLatestAttempt, isFutureExplicitTerm, processAimsCourseData, type TermEndDates } from "../lib/aimsScoreSync";
 import { importAimsScoresToGrades } from "../lib/aimsImport";
 import { computeCourseWarnings, rankCoursesForAssignment, scoreCourseMatch } from "../lib/aimsCourseMatch";
 import { aimsPublicScoresSchema, type AimsPublicScoresPayload } from "../schemas/aims";
@@ -42,6 +42,24 @@ describe("clampToActiveTerm", () => {
   it("is a no-op without a term or active term", () => {
     expect(clampToActiveTerm(null, "T1")).toBeNull();
     expect(clampToActiveTerm("T2", null)).toBe("T2");
+  });
+});
+
+describe("isFutureExplicitTerm", () => {
+  it("flags an explicit termIndex after the active term", () => {
+    expect(isFutureExplicitTerm(2, "T1")).toBe(true);
+    expect(isFutureExplicitTerm(3, "T2")).toBe(true);
+  });
+  it("keeps the active term and past terms", () => {
+    expect(isFutureExplicitTerm(1, "T1")).toBe(false);
+    expect(isFutureExplicitTerm(1, "T3")).toBe(false);
+    expect(isFutureExplicitTerm(2, "T2")).toBe(false);
+  });
+  it("never guesses without a live active term or an explicit 1..3 termIndex", () => {
+    expect(isFutureExplicitTerm(2, null)).toBe(false);
+    expect(isFutureExplicitTerm(2, undefined)).toBe(false);
+    expect(isFutureExplicitTerm(null, "T1")).toBe(false);
+    expect(isFutureExplicitTerm(4, "T1")).toBe(false);
   });
 });
 
@@ -301,6 +319,34 @@ describe("processAimsCourseData", () => {
     expect(score!.term).toBe("T1");
     // Clean up
     await prisma.aimsScore.deleteMany({ where: { classAssignmentId: caId, assessmentId: "QUIZ:activeclamp" } });
+  });
+
+  it("FIX-06: active T1 skips an explicit T2 row and imports the T1 row", async () => {
+    const r = await processAimsCourseData(
+      caId,
+      mkPayload([
+        mkRow({ assessmentId: "QUIZ:t1explicit", quizTitle: "T1 Quiz", termIndex: 1 }),
+        mkRow({ assessmentId: "QUIZ:t2future", quizTitle: "T2 Quiz", termIndex: 2 }),
+      ]),
+      TD,
+      undefined,
+      { activeTerm: "T1" },
+    );
+    expect(r.scoresUpserted).toBe(1);
+    expect(r.skippedFutureTerm).toBe(1);
+    expect(
+      await prisma.aimsScore.findFirst({
+        where: { classAssignmentId: caId, assessmentId: "QUIZ:t2future" },
+      }),
+    ).toBeNull();
+    expect(
+      (await prisma.aimsScore.findFirst({
+        where: { classAssignmentId: caId, assessmentId: "QUIZ:t1explicit" },
+      }))!.term,
+    ).toBe("T1");
+    await prisma.aimsScore.deleteMany({
+      where: { classAssignmentId: caId, assessmentId: { in: ["QUIZ:t1explicit", "QUIZ:t2future"] } },
+    });
   });
 
   it("P4-4: upsert moves term when termIndex changes — T1 then T3", async () => {

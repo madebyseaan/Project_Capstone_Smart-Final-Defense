@@ -495,6 +495,15 @@ router.get("/export/sf1/:sectionId", authenticateToken, async (req: AuthRequest,
 
     // Load real SF1 template
     const templatePath = path.resolve(__dirname, "../../../School Form 1 (SF 1) School Register.xlsx");
+    const fs = await import("node:fs");
+    if (!fs.existsSync(templatePath)) {
+      // No fallback workbook: a generated stand-in is not the DepEd form.
+      res.status(503).json({
+        code: "SF1_TEMPLATE_MISSING",
+        message: `SF1 template not found at ${templatePath}. Place the DepEd SF1 workbook in server/.`,
+      });
+      return;
+    }
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.readFile(templatePath);
     const sheet = workbook.worksheets[0];

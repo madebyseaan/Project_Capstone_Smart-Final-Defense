@@ -1,0 +1,22 @@
+﻿FIX-06 PM2 evidence
+captured: 2026-12-10T19:06:51.1176767+08:00
+restart: pm2 restart server (restart #9 shown below)
+
+----- pm2 list -----
+┌────┬───────────┬─────────────┬─────────┬─────────┬──────────┬────────┬──────┬───────────┬──────────┬──────────┬──────────┬──────────┐
+│ id │ name      │ namespace   │ version │ mode    │ pid      │ uptime │ ↺    │ status    │ cpu      │ mem      │ user     │ watching │
+├────┼───────────┼─────────────┼─────────┼─────────┼──────────┼────────┼──────┼───────────┼──────────┼──────────┼──────────┼──────────┤
+│ 1  │ client    │ default     │ 0.0.0   │ fork    │ 18572    │ 85m    │ 1    │ online    │ 0%       │ 63.1mb   │ Sean     │ disabled │
+│ 0  │ server    │ default     │ 2.0.0   │ fork    │ 15308    │ 6m     │ 9    │ online    │ 0%       │ 122.3mb  │ Sean     │ disabled │
+└────┴───────────┴─────────────┴─────────┴─────────┴──────────┴────────┴──────┴───────────┴──────────┴──────────┴──────────┴──────────┘
+host metrics | cpu: 7.1% | ram usage: 69.5% | disk: ⇓ 0mb/s ⇑ 0mb/s |
+
+health: 200 {"status":"ok","timestamp":"2026-12-10T11:06:52.444Z"}
+
+log lines considered: 403
+error-pattern lines: 2
+error-pattern lines after restart: 0
+
+----- error-pattern lines in the window -----
+0|server   | {"level":"warn","timestamp":"2026-12-10T05:32:57.186Z","message":"[ExternalState] AIMS DOWN (connect ECONNREFUSED 100.92.245.14:5000) — fast-fail mode active"}
+0|server   | {"level":"warn","timestamp":"2026-12-10T05:32:57.186Z","message":"[AimsSync] Failed for course ea08e7bc-0532-41a0-9ada-40563086cd97 (assignment cmxcv46vo01fsgkve3so960il): connect ECONNREFUSED 100.92.245.14:5000"}

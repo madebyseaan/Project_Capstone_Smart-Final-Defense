@@ -8,10 +8,11 @@
  *   - a plain DROPPED learner (no exit reason) stays excluded;
  *   - TRANSFERRED stays excluded.
  *
- * The Excel export reads a real template from `server/`. The repo does not ship
- * it (`*.xlsx` is gitignored), so when it is absent this spec writes a minimal
- * stand-in and removes it afterwards — the rule under test (inclusion + row
- * mapping) is template-independent.
+ * FIX-06: with no template on disk the export answers 503 SF1_TEMPLATE_MISSING
+ * naming the expected path (never a generated fallback workbook). That case is
+ * asserted first, then the spec writes a minimal stand-in and removes it
+ * afterwards — the rule under test (inclusion + row mapping) is
+ * template-independent.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import fs from "node:fs";
@@ -33,6 +34,9 @@ const EXPORT_TEMPLATE_PATH = path.resolve(
   "../routes/registrar",
   "../../../School Form 1 (SF 1) School Register.xlsx",
 );
+// A real DepEd template may already be installed locally; then the missing-template
+// case is unreachable and is skipped rather than faked.
+const hadRealExportTemplate = fs.existsSync(EXPORT_TEMPLATE_PATH);
 let createdExportTemplate = false;
 
 async function ensureExportTemplate(): Promise<void> {
@@ -62,7 +66,6 @@ const lrnByLabel: Record<string, string> = {};
 beforeAll(async () => {
   await prisma.student.deleteMany({ where: { lrn: { startsWith: LRN_PREFIX } } });
   await prisma.section.deleteMany({ where: { name: { startsWith: "SF1 Exit Section " } } });
-  await ensureExportTemplate();
 
   const suffix = Date.now();
   const registrar = await prisma.user.create({
@@ -182,7 +185,24 @@ describe("GET /registrar/forms/sf1 — recorded exit inclusion", () => {
     expect(enrolled?.exitEffectiveDate).toBeNull();
   });
 
+  it.skipIf(hadRealExportTemplate)(
+    "returns 503 SF1_TEMPLATE_MISSING when the SF1 workbook is absent",
+    async () => {
+      const res = await request(app)
+        .get(`/api/registrar/export/sf1/${sectionId}`)
+        .set({ Authorization: `Bearer ${registrarToken}` });
+
+      expect(res.status).toBe(503);
+      expect(res.body.code).toBe("SF1_TEMPLATE_MISSING");
+      expect(String(res.body.message)).toContain("School Form 1 (SF 1) School Register.xlsx");
+      expect(String(res.body.message)).toContain("server");
+      expect(res.body.stack).toBeUndefined();
+      expect(fs.existsSync(EXPORT_TEMPLATE_PATH)).toBe(false);
+    },
+  );
+
   it("includes the deceased learner in the Excel export with DRP and excludes plain dropouts", async () => {
+    await ensureExportTemplate();
     const res = await request(app)
       .get(`/api/registrar/export/sf1/${sectionId}`)
       .set({ Authorization: `Bearer ${registrarToken}` })

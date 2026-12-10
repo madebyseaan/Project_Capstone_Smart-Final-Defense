@@ -218,8 +218,10 @@ export async function assertTermStarted(term: string): Promise<TermDenial | null
 
 /**
  * Gates attendance writes by date. Dates at or after the upcoming term's start
- * are denied; past dates stay writable. When no term is active and no upcoming
- * term is known, future dates are denied (ENDED with no upcoming is allowed).
+ * are denied; past dates stay writable. Once the year has ended, dates after
+ * the final term's end date are denied, and a missing final term date fails
+ * closed as UNVERIFIED. When no term is active and no upcoming term is known,
+ * future dates are denied.
  */
 export async function assertAttendanceDateWritable(date: Date): Promise<TermDenial | null> {
   const ctx = await getTermContext();
@@ -241,7 +243,26 @@ export async function assertAttendanceDateWritable(date: Date): Promise<TermDeni
     );
   }
 
-  if (ctx.termState === "ENDED") return null;
+  if (ctx.termState === "ENDED") {
+    const lastEnd = ctx.previousTerm?.endDate ?? null;
+    if (!lastEnd) {
+      return buildDenial(
+        ctx,
+        "TERM_NOT_ACTIVE",
+        "UNVERIFIED",
+        "The term schedule cannot be verified right now. Attendance dates are locked.",
+      );
+    }
+    if (dateLabel > lastEnd) {
+      return buildDenial(
+        ctx,
+        "TERM_NOT_ACTIVE",
+        "FUTURE_TERM",
+        `The school year ended on ${lastEnd}. Attendance for ${dateLabel} is locked.`,
+      );
+    }
+    return null;
+  }
 
   if (!ctx.activeTerm && !ctx.upcomingTerm) {
     return buildDenial(
