@@ -21,7 +21,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { gradesApi, scheduleApi, type ClassAssignment, type GradeDeadlineInfo, type ArchivedClassInfo } from "@/lib/api";
+import { gradesApi, scheduleApi, type ClassAssignment, type GradeDeadlineInfo, type ArchivedClassInfo, type TermState, type TermWindow } from "@/lib/api";
+import { TermStateBanner } from "@/components/layout/TermStateBanner";
 import { useTheme } from "@/contexts/ThemeContext";
 import { MobileDashboard } from "./components/MobileDashboard";
 import { AdministrativeUpdates } from "./components/AdministrativeUpdates";
@@ -71,6 +72,9 @@ interface DashboardData {
   archivedClasses?: ArchivedClassInfo[];
   currentTerm: string;
   currentSchoolYear?: string;
+  /** Additive EnrollPro term context (FIX-03a); drives the FIX-03c banner. */
+  termState?: TermState;
+  upcomingTerm?: TermWindow | null;
   gradeDeadline?: GradeDeadlineInfo | null;
   onLeave?: {
     coveredBy: string | null;
@@ -399,22 +403,30 @@ export default function TeacherDashboard() {
   return (
     <div className="animate-fade-in pb-12">
       {!isDesktop && (
-        <MobileDashboard
-          teacherName={data.teacher.name}
-          schoolYear={data.currentSchoolYear || data.classAssignments[0]?.schoolYear}
-          termLabel={termLabel}
-          todayLabel={todayLabel}
-          totalStudents={data.stats.totalStudents}
-          totalClasses={data.stats.totalClasses}
-          passingRate={stats?.summary.overallPassingRate ?? 0}
-          submissionRate={stats?.summary.gradeSubmissionRate ?? 0}
-          classInfo={classInfo}
-          todayClasses={todayClasses}
-          classStats={stats?.classStats ?? []}
-          mastery={masteryData}
-          honors={mobileHonors}
-          atRisk={stats?.summary.studentsAtRisk ?? []}
-        />
+        <>
+          {/* Informational lock notice (FIX-03c) — never blocks a click. */}
+          {data.termState && data.termState !== "ACTIVE" && (
+            <div className="mb-4">
+              <TermStateBanner termState={data.termState} upcomingTerm={data.upcomingTerm} />
+            </div>
+          )}
+          <MobileDashboard
+            teacherName={data.teacher.name}
+            schoolYear={data.currentSchoolYear || data.classAssignments[0]?.schoolYear}
+            termLabel={termLabel}
+            todayLabel={todayLabel}
+            totalStudents={data.stats.totalStudents}
+            totalClasses={data.stats.totalClasses}
+            passingRate={stats?.summary.overallPassingRate ?? 0}
+            submissionRate={stats?.summary.gradeSubmissionRate ?? 0}
+            classInfo={classInfo}
+            todayClasses={todayClasses}
+            classStats={stats?.classStats ?? []}
+            mastery={masteryData}
+            honors={mobileHonors}
+            atRisk={stats?.summary.studentsAtRisk ?? []}
+          />
+        </>
       )}
 
       {isDesktop && <div className="space-y-6">
@@ -572,6 +584,9 @@ export default function TeacherDashboard() {
           </div>
         </div>
       </div>
+
+      {/* Informational lock notice when EnrollPro reports no active term (FIX-03c) */}
+      <TermStateBanner termState={data.termState} upcomingTerm={data.upcomingTerm} />
 
       {/* Stats Cards - Refined Professional Look */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-6">

@@ -12,6 +12,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useTheme } from "@/contexts/ThemeContext";
+import { TermStateBanner } from "@/components/layout/TermStateBanner";
 import type { SystemSettings as SystemSettingsType } from "@/lib/api";
 
 interface AcademicSectionProps {
@@ -69,6 +70,16 @@ export function AcademicSection({ settings, schoolYears, onChange }: AcademicSec
         </div>
       </CardHeader>
       <CardContent className="p-6">
+        {settings.termState && settings.termState !== "ACTIVE" && (
+          <div className="mb-5">
+            <TermStateBanner
+              compact
+              termState={settings.termState}
+              upcomingTerm={settings.upcomingTerm}
+            />
+          </div>
+        )}
+
         {demo && (
           <div className="mb-5 p-3 rounded-xl border-2 border-amber-200 bg-amber-50 flex items-start gap-2">
             <PencilRuler className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
