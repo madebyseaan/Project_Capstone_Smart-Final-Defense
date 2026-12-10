@@ -27,6 +27,7 @@ import {
   type TermName,
 } from "../../lib/termFinalization";
 import { buildGradeCompletenessReport } from "../../lib/gradeCompleteness";
+import { assertTermStarted, sendTermWriteDenial } from "../../lib/termWriteGuard";
 
 function asTermName(value: unknown, fallback: TermName): TermName {
   if (typeof value === "string" && (TERMS as readonly string[]).includes(value)) {
@@ -130,6 +131,10 @@ export default function registerTermFinalizationRoutes(router: Router): void {
           subjectIds?: string[];
         };
 
+        // FIX-03b: only terms that have already started may be finalized.
+        const termDenial = await assertTermStarted(term);
+        if (termDenial) { sendTermWriteDenial(res, termDenial); return; }
+
         const result = await withSectionLock(
           `term-finalization:${sectionId}:${term}`,
           () =>
@@ -192,6 +197,10 @@ export default function registerTermFinalizationRoutes(router: Router): void {
           schoolYear: string;
           subjectIds?: string[];
         };
+
+        // FIX-03b: only terms that have already started may be unfinalized.
+        const termDenial = await assertTermStarted(term);
+        if (termDenial) { sendTermWriteDenial(res, termDenial); return; }
 
         const result = await withSectionLock(
           `term-finalization:${sectionId}:${term}`,

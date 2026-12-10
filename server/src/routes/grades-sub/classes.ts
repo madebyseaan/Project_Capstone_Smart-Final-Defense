@@ -26,6 +26,7 @@ import {
 } from "./helpers";
 import { checkGradeEditLocks, getGradeLockState, hasApprovedEditRequest } from "../../lib/gradeLocks";
 import { getWriteBlock } from "../../lib/gradeFinalization";
+import { assertTermWriteAction, sendTermWriteDenial } from "../../lib/termWriteGuard";
 import { computeExamPS } from "../../lib/examMath";
 import { getGradingModeForSchoolYear } from "../../lib/gradingMode";
 import { toCoverPayload } from "../../lib/atlasCover";
@@ -557,6 +558,11 @@ export default function registerClasses(router: Router): void {
           return;
         }
 
+        // FIX-03b: fail closed when EnrollPro has no verifiable active term.
+        // Runs before the past-term comparison so an edit request cannot bypass it.
+        const termDenial = await assertTermWriteAction(term);
+        if (termDenial) { sendTermWriteDenial(res, termDenial); return; }
+
         const termOrder: Record<string, number> = { T1: 1, T2: 2, T3: 3 };
         const currentTerm = await resolveCurrentTerm();
         const currentTermNum = termOrder[currentTerm] ?? 1;
@@ -814,6 +820,10 @@ export default function registerClasses(router: Router): void {
         }
 
         // Current-term check with edit-request/window bypass
+        // FIX-03b: fail closed before the comparison (edit requests cannot bypass it).
+        const termDenial = await assertTermWriteAction(term);
+        if (termDenial) { sendTermWriteDenial(res, termDenial); return; }
+
         const termOrder: Record<string, number> = { T1: 1, T2: 2, T3: 3 };
         const currentTerm = await resolveCurrentTerm();
         const currentTermNum = termOrder[currentTerm] ?? 1;
@@ -1105,6 +1115,10 @@ export default function registerClasses(router: Router): void {
           return;
         }
 
+        // FIX-03b: deleting a grade is a term-scoped write.
+        const termDenial = await assertTermWriteAction(grade.term);
+        if (termDenial) { sendTermWriteDenial(res, termDenial); return; }
+
         await createGradeSnapshot({
           gradeId: grade.id,
           studentId: grade.studentId,
@@ -1229,6 +1243,10 @@ export default function registerClasses(router: Router): void {
           res.status(403).json({ code: lockBlock.code, message: lockBlock.message });
           return;
         }
+
+        // FIX-03b: fail closed before the past-term comparison.
+        const termDenial = await assertTermWriteAction(term);
+        if (termDenial) { sendTermWriteDenial(res, termDenial); return; }
 
         const termOrder: Record<string, number> = { T1: 1, T2: 2, T3: 3 };
         const currentTerm = await resolveCurrentTerm();

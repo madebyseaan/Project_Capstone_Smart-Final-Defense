@@ -10,6 +10,7 @@ import { getActiveSchoolYearLabel } from "../lib/schoolYearResolver";
 import { buildSf2Grid } from "../lib/attendanceAggregate";
 import { buildSf2Workbook } from "../lib/sf2Excel";
 import { getSchoolIdentityForYear } from "../lib/schoolSettingsSnapshot";
+import { assertAttendanceDateWritable, sendTermWriteDenial } from "../lib/termWriteGuard";
 
 const router = Router();
 
@@ -176,6 +177,10 @@ router.post(
 
       const targetDate = parseDateOnly(date);
 
+      // FIX-03b: attendance dates at/after the upcoming term start are locked.
+      const termDenial = await assertAttendanceDateWritable(targetDate);
+      if (termDenial) { sendTermWriteDenial(res, termDenial); return; }
+
       const result = await prisma.attendance.deleteMany({
         where: {
           sectionId,
@@ -227,6 +232,10 @@ router.post(
       }
 
       const targetDate = parseDateOnly(date);
+
+      // FIX-03b: attendance dates at/after the upcoming term start are locked.
+      const termDenial = await assertAttendanceDateWritable(targetDate);
+      if (termDenial) { sendTermWriteDenial(res, termDenial); return; }
 
       // Get teacher info for recordedBy
       const teacher = await prisma.teacher.findUnique({

@@ -1,0 +1,9 @@
+﻿FIX-03b gates — 2026-12-10T11:16:26.8706382+08:00
+
+typecheck: exit=0
+server_build: exit=0
+root_build: exit=0
+lint: exit=0 (0 errors)
+
+server_suite: 157 passed | 14 skipped files; 1216 passed | 77 skipped tests; 0 failed (vitest, smart_test_db)
+playwright: 2 passed / 2 skipped / 1 failed (pre-existing data gap: live class record has 0 grade rows; GET route unchanged)

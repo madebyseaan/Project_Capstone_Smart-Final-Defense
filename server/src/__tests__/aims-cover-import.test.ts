@@ -21,6 +21,29 @@ vi.mock("../lib/gradeFinalization", () => ({
   getWriteBlock: vi.fn().mockResolvedValue(null),
 }));
 
+// FIX-03b: the term write gate reads EnrollPro's context. Keep it hermetic.
+vi.mock("../lib/termContext", () => ({
+  getTermContext: async () => {
+    const { getActiveSchoolYearLabel } = await import("../lib/schoolYearResolver");
+    return {
+      schoolYearId: 1,
+      schoolYearLabel: await getActiveSchoolYearLabel(),
+      termFormat: "TRIMESTER",
+      termState: "ACTIVE",
+      activeTerm: "T1",
+      activeTermLabel: "TERM 1",
+      currentDate: "2026-06-12",
+      currentDateTime: "2026-06-12T02:00:00.000Z",
+      timeSource: "SYSTEM",
+      upcomingTerm: null,
+      previousTerm: null,
+      source: "live",
+      stale: false,
+      verifiedAt: null,
+    };
+  },
+}));
+
 import { prisma } from "../lib/prisma";
 import { resolveAimsWriteContext } from "../routes/grades-sub/aims";
 

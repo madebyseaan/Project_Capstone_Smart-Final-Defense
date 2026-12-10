@@ -24,6 +24,7 @@ import {
 } from "./helpers";
 import { checkGradeEditLocks, hasApprovedEditRequest } from "../../lib/gradeLocks";
 import { getWriteBlock } from "../../lib/gradeFinalization";
+import { assertTermWriteAction, sendTermWriteDenial } from "../../lib/termWriteGuard";
 import { importAimsScoresToGrades } from "../../lib/aimsImport";
 import { applyAimsUpdates, computeAimsDrift, countPendingAimsUpdates } from "../../lib/aimsResync";
 import { computeCourseWarnings, rankCoursesForAssignment } from "../../lib/aimsCourseMatch";
@@ -72,6 +73,13 @@ export async function resolveAimsWriteContext(
 
   if (isHomeroomGuidanceSubjectCode(classAssignment.subject.code)) {
     return { error: { status: 400, body: { message: "Cannot import grades for HG." } } };
+  }
+
+  // FIX-03b: fail closed on an unverifiable / not-yet-active term before any
+  // score write. Runs before the past-term comparison.
+  const termDenial = await assertTermWriteAction(term);
+  if (termDenial) {
+    return { error: { status: 423, body: { ...termDenial } } };
   }
 
   const sampleGrade = await prisma.grade.findFirst({
@@ -588,6 +596,10 @@ export default function registerAims(router: Router): void {
           res.status(400).json({ message: "No AIMS course linked" });
           return;
         }
+
+        // FIX-03b: staging writes still require an active, verified term.
+        const termDenial = await assertTermWriteAction();
+        if (termDenial) { sendTermWriteDenial(res, termDenial); return; }
 
         // Set cooldown before sync to prevent concurrent hammering
         syncCooldowns.set(classAssignmentId, Date.now());

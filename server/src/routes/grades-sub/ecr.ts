@@ -16,6 +16,7 @@ import { logger } from "../../lib/logger";
 import { resolveCurrentTerm, isHomeroomGuidanceSubjectCode } from "./helpers";
 import { checkGradeEditLocks, hasApprovedEditRequest } from "../../lib/gradeLocks";
 import { getWriteBlock } from "../../lib/gradeFinalization";
+import { assertTermWriteAction, sendTermWriteDenial } from "../../lib/termWriteGuard";
 import { parseEcrWorkbook, EcrParseError, type EcrTerm } from "../../lib/ecrParser";
 import { importEcrToGrades } from "../../lib/ecrImport";
 import { exportEcrWorkbook } from "../../lib/ecrExport";
@@ -72,6 +73,12 @@ export default function registerEcr(router: Router): void {
         if (isHomeroomGuidanceSubjectCode(classAssignment.subject.code)) {
           res.status(400).json({ message: "Cannot import grades for HG." });
           return;
+        }
+
+        // FIX-03b: a dry run has no writes and is not gated.
+        if (!dryRun) {
+          const termDenial = await assertTermWriteAction(term);
+          if (termDenial) { sendTermWriteDenial(res, termDenial); return; }
         }
 
         const sampleGrade = await prisma.grade.findFirst({
