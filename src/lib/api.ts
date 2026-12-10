@@ -1600,6 +1600,9 @@ export interface SF10Data {
     generalAverage?: number;
     honors?: string;
     promotionStatus?: string;
+    /** Registrar-recorded exit (FIX-05b); null for non-exit years. */
+    exitReason?: string | null;
+    exitEffectiveDate?: string | null;
     remedialClasses?: {
       learningAreas: string;
       finalRating: string;
@@ -1804,6 +1807,10 @@ export interface SF1Student {
   guardianRelationship?: string;
   guardianContact?: string;
   remarks?: string[];
+  /** Additive (FIX-05b): set on a deceased row that stays on the register. */
+  enrollmentStatus?: string;
+  exitReason?: string | null;
+  exitEffectiveDate?: string | null;
 }
 
 export interface SF1Data {

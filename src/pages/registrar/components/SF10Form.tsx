@@ -10,6 +10,12 @@ function ChecklistMark({ checked }: { checked?: boolean | null }) {
   );
 }
 
+/** YYYY-MM-DD calendar-date prefix — never routed through `new Date()` (no TZ shift). */
+function formatDateOnly(value?: string | null): string {
+  const datePart = value?.split("T")[0] ?? "";
+  return /^\d{4}-\d{2}-\d{2}$/.test(datePart) ? datePart : "";
+}
+
 export type Sf10FormSection = "learner" | "eligibility" | "transferee";
 
 interface SF10FormProps {
@@ -289,13 +295,18 @@ export default function SF10Form({ data, schoolName, highlightArea, highlightSec
           {/* Action taken / promotion remarks for this school year */}
           <div className="border-t border-black px-2 py-1 text-[11px] text-gray-900">
             <span className="font-bold">Remarks:</span>{" "}
-            {record.promotionStatus
-              ? record.promotionStatus
-              : record.generalAverage != null
-                ? record.generalAverage >= 75
-                  ? "Passed"
-                  : "Failed"
-                : ""}
+            {record.exitReason ? (
+              <>
+                {record.exitReason === "DECEASED" ? "Deceased" : record.exitReason}
+                {record.exitEffectiveDate ? ` (${formatDateOnly(record.exitEffectiveDate)})` : ""}
+              </>
+            ) : record.promotionStatus ? (
+              record.promotionStatus
+            ) : record.generalAverage != null ? (
+              record.generalAverage >= 75 ? "Passed" : "Failed"
+            ) : (
+              ""
+            )}
           </div>
 
           {/* Remedial Classes Section */}

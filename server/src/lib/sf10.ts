@@ -440,6 +440,9 @@ export async function buildSf10Records(studentId: string): Promise<Sf10Response 
               : [],
           ),
         ),
+      // FIX-05b: the registrar-recorded exit, on the year it happened.
+      exitReason: enrollmentForYear?.exitReason ?? null,
+      exitEffectiveDate: enrollmentForYear?.exitEffectiveDate ?? null,
       remedialClasses: enrollmentForYear
         ? (remedialByEnrollment.get(enrollmentForYear.id) ?? []).map((rc) => ({
             learningAreas: computeDisplayName(rc.subjectCode, rc.subjectName),

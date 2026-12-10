@@ -1,0 +1,30 @@
+FIX-05b gates — 2026-12-10T13:30:31.0463111+08:00
+pnpm.exe : $ tsc -b
+At C:\Users\Sean\AppData\Roaming\npm\pnpm.ps1:14 char:3
++   & "$basedir/node_modules/pnpm/pnpm.exe"   $args
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ($ tsc -b:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+typecheck_exit=0
+pnpm.exe : $ tsc
+At C:\Users\Sean\AppData\Roaming\npm\pnpm.ps1:14 char:3
++   & "$basedir/node_modules/pnpm/pnpm.exe"   $args
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ($ tsc:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+server_build_exit=0
+
+dist/assets/PageError-CSJ_T2kE.js                   0.73 kB Γöé gzip:   0.42 kB
+dist/assets/AtlasReverseSsoErrorPage-BuvltMdG.js    1.20 kB Γöé gzip:   0.60 kB
+dist/assets/SsoErrorPage-D6AY3wVr.js                1.36 kB Γöé gzip:   0.69 kB
+[32mΓ£ô built in 2.46s[39m
+PWA v2.0.0
+
+
+root_build_exit=0
+
+Γ£û 1414 problems (0 errors, 1414 warnings)
+
+lint_exit=0

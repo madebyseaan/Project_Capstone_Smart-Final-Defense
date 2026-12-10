@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ok 1 e2e\sf1-exit-remark.spec.ts:79:3 ΓÇ║ SF1 ΓÇö recorded exit ΓÇ║ the deceased learner renders on the register with DRP (6.8s)
+
+  1 passed (8.6s)

@@ -79,8 +79,17 @@ router.get("/forms/sf1/:sectionId", authenticateToken, async (req: AuthRequest, 
     }
 
     // PRIMARY: Fetch from local DB (all extended fields already synced by studentProfileSync)
+    // FIX-05b: a learner with a recorded exit (DECEASED) stays on the register of
+    // their last section. An ordinary dropout (no exit reason) stays excluded.
     const enrollments = await prisma.enrollment.findMany({
-      where: { sectionId, schoolYear, status: "ENROLLED" },
+      where: {
+        sectionId,
+        schoolYear,
+        OR: [
+          { status: "ENROLLED" },
+          { status: "DROPPED", exitReason: { not: null } },
+        ],
+      },
       include: { student: true },
     });
 
@@ -134,6 +143,9 @@ router.get("/forms/sf1/:sectionId", authenticateToken, async (req: AuthRequest, 
         guardianContact: g("guardianContact") || "",
         remarks: mapRemarksCodes(enrollment, s),
         enrollmentStatus: enrollment.status,
+        // Additive (FIX-05b): traceability for a recorded exit row.
+        exitReason: enrollment.exitReason ?? null,
+        exitEffectiveDate: enrollment.exitEffectiveDate ?? null,
       };
     });
 

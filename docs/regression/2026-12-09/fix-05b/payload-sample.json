@@ -1,0 +1,49 @@
+[dotenv@17.3.1] injecting env (46) from .env -- tip: ≡ƒöÉ encrypt with Dotenvx: https://dotenvx.com
+{
+  "sf1": {
+    "status": 200,
+    "students": [
+      {
+        "lrn": "***",
+        "name": "Sample, Enrolled",
+        "gender": "Male",
+        "remarks": [],
+        "enrollmentStatus": "ENROLLED",
+        "exitReason": null,
+        "exitEffectiveDate": null
+      },
+      {
+        "lrn": "***",
+        "name": "Sample, Deceased",
+        "gender": "Female",
+        "remarks": [
+          "DRP"
+        ],
+        "enrollmentStatus": "DROPPED",
+        "exitReason": "DECEASED",
+        "exitEffectiveDate": "2026-11-20T00:00:00.000Z"
+      }
+    ],
+    "summary": {
+      "maleCount": 1,
+      "femaleCount": 1,
+      "totalCount": 2
+    }
+  },
+  "sf10": {
+    "schoolRecords": [
+      {
+        "schoolYear": "2089-2090",
+        "promotionStatus": "Retained",
+        "exitReason": "DECEASED",
+        "exitEffectiveDate": "2026-11-20T00:00:00.000Z"
+      },
+      {
+        "schoolYear": "2090-2091",
+        "promotionStatus": "Promoted",
+        "exitReason": null,
+        "exitEffectiveDate": null
+      }
+    ]
+  }
+}
