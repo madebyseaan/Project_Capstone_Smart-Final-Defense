@@ -338,6 +338,10 @@ model Enrollment {
   dropOutDate    DateTime?
   transferOutDate DateTime?
   dropOutReason  String?
+  // Registrar-recorded exit (FIX-05a). `exitReason` is why the learner left
+  // (DECEASED today) — never a status; the row stays status = DROPPED.
+  exitReason        String?
+  exitEffectiveDate DateTime? @db.Date
   transferInDate DateTime?       // Set by transferee sync or registrar. Null = not a transferee.
   enrollproApplicationId String? // EnrollPro EnrollmentApplication reference (opaque; not a SMART PK)
   // Transferee v1.1 feed details — application-scoped, owned by the feed (registrar has no editor).

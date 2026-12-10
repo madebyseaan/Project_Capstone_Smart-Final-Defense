@@ -1146,6 +1146,8 @@ export interface RegistrarStudent {
   status: string;
   dropOutDate?: string | null;
   dropOutReason?: string | null;
+  exitReason?: string | null;
+  exitEffectiveDate?: string | null;
   transferOutDate?: string | null;
   transferInDate?: string | null;
   adviser?: string | null;
@@ -1998,13 +2000,22 @@ export const registrarApi = {
         enrollmentStatus: string;
         dropOutDate?: string | null;
         dropOutReason?: string | null;
+        exitReason?: string | null;
+        exitEffectiveDate?: string | null;
         transferOutDate?: string | null;
       }>;
       total: number;
     }>("/registrar/alumni", { params }),
 
-  updateEnrollmentStatus: (enrollmentId: string, status: string) =>
-    api.put<{ enrollment: any }>(`/registrar/enrollment/${enrollmentId}/status`, { status }),
+  updateEnrollmentStatus: (
+    enrollmentId: string,
+    status: string,
+    exit?: { exitReason: "DECEASED"; exitEffectiveDate: string },
+  ) =>
+    api.put<{ enrollment: any }>(`/registrar/enrollment/${enrollmentId}/status`, {
+      status,
+      ...(exit ?? {}),
+    }),
 
   getSF8: (sectionId: string, schoolYear: string) =>
     api.get<SF8Data>("/registrar/forms/sf8", { params: { sectionId, schoolYear } }),

@@ -32,6 +32,7 @@ import {
   formatVaultGradeLevel,
   formatVaultName,
   isSyntheticStudentId,
+  type VaultExitPatch,
   type VaultStudent,
   type VaultTab,
 } from "./records/types";
@@ -75,6 +76,13 @@ export default function StudentRecordsDrawer({
     setNavState((prev) => ({ ...prev, key: studentKey, tab: next }));
   const openYear = (year: string) =>
     setNavState({ key: studentKey, tab: "sf9", sf9Year: year });
+
+  // FIX-05a: the drawer refreshes itself after a recorded exit — the parent
+  // list is not re-fetched while the drawer stays open. Keyed by student so a
+  // different learner never inherits the previous patch.
+  const [exitPatch, setExitPatch] = useState<{ key: string; patch: VaultExitPatch } | null>(null);
+  const studentView: VaultStudent | null =
+    student && exitPatch?.key === studentKey ? { ...student, ...exitPatch.patch } : student;
 
   const synthetic = student ? isSyntheticStudentId(student.id) : false;
 
@@ -136,7 +144,7 @@ export default function StudentRecordsDrawer({
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <Badge variant="outline" className="text-[11px] font-medium">
-                {student.enrollmentStatus}
+                {studentView?.enrollmentStatus ?? student.enrollmentStatus}
               </Badge>
               <button
                 type="button"
@@ -188,11 +196,12 @@ export default function StudentRecordsDrawer({
             <>
               {tab === "overview" && (
                 <OverviewTab
-                  student={student}
+                  student={studentView ?? student}
                   entry={entry}
                   loading={loadingIndex}
                   onSelectTab={setTab}
                   onOpenYear={openYear}
+                  onExitRecorded={(patch) => setExitPatch({ key: studentKey, patch })}
                 />
               )}
               {tab === "sf10" && (

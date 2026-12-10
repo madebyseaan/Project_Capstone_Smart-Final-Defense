@@ -7,13 +7,32 @@ import { z } from 'zod';
 const enrollmentStatusEnum = z.enum(['ENROLLED', 'DROPPED', 'TRANSFERRED']);
 const termEnum = z.enum(['T1', 'T2', 'T3']);
 
+// FIX-05a: an exit is a REASON on a DROPPED enrollment, never a status of its
+// own. Both fields arrive together (or not at all); the DROPPED coupling is
+// enforced in the route so the 400 can carry a stable machine code.
+const exitReasonEnum = z.enum(['DECEASED']);
+const exitDateString = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'exitEffectiveDate must be in YYYY-MM-DD format')
+  .refine((value) => {
+    const parsed = new Date(`${value}T00:00:00.000Z`);
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  }, 'exitEffectiveDate must be a valid calendar date');
+
 export const enrollmentStatusSchema = z.object({
   params: z.object({
     enrollmentId: z.string().min(1, 'enrollmentId is required'),
   }),
-  body: z.object({
-    status: enrollmentStatusEnum,
-  }),
+  body: z
+    .object({
+      status: enrollmentStatusEnum,
+      exitReason: exitReasonEnum.optional(),
+      exitEffectiveDate: exitDateString.optional(),
+    })
+    .refine((body) => (body.exitReason === undefined) === (body.exitEffectiveDate === undefined), {
+      message: 'exitReason and exitEffectiveDate must be provided together',
+      path: ['exitEffectiveDate'],
+    }),
 });
 
 export const finalizeGradesSchema = z.object({

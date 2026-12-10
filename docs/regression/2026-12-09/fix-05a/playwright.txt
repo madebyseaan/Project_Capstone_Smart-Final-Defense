@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ok 1 e2e\registrar-record-exit.spec.ts:65:3 ΓÇ║ registrar ΓÇö record exit ΓÇ║ records a DECEASED exit through the drawer dialog (intercepted, no write) (7.6s)
+
+  1 passed (9.4s)

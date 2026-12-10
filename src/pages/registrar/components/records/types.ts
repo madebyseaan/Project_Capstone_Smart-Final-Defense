@@ -19,6 +19,8 @@ export interface VaultStudent {
   enrollmentStatus: string;
   dropOutDate?: string | null;
   dropOutReason?: string | null;
+  exitReason?: string | null;
+  exitEffectiveDate?: string | null;
   transferOutDate?: string | null;
   /** Optional identity fields — used by the School Forms Readiness checker. */
   birthDate?: string | null;
@@ -27,6 +29,14 @@ export interface VaultStudent {
 }
 
 export type VaultTab = "overview" | "sf10" | "sf9" | "prior" | "remedial";
+
+/** FIX-05a: what a recorded exit changes on the vault row. */
+export interface VaultExitPatch {
+  enrollmentStatus: "DROPPED";
+  dropOutDate: string;
+  exitReason: string;
+  exitEffectiveDate: string;
+}
 
 export const EMPTY_INDEX_ENTRY: StudentDocumentsIndexEntry = {
   sf10: false,

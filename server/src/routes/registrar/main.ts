@@ -810,6 +810,8 @@ router.get("/students", authenticateToken, async (req: AuthRequest, res: Respons
       status: e.status,
       dropOutDate: e.dropOutDate,
       dropOutReason: e.dropOutReason,
+      exitReason: e.exitReason,
+      exitEffectiveDate: e.exitEffectiveDate,
       transferOutDate: e.transferOutDate,
       transferInDate: e.transferInDate,
       adviser: e.section.adviser ? `${e.section.adviser.user.firstName} ${e.section.adviser.user.lastName}` : null
@@ -1286,6 +1288,8 @@ router.get("/alumni", authenticateToken, async (req: AuthRequest, res: Response)
         enrollmentStatus: enr.status,
         dropOutDate: enr.dropOutDate ?? null,
         dropOutReason: enr.dropOutReason ?? null,
+        exitReason: enr.exitReason ?? null,
+        exitEffectiveDate: enr.exitEffectiveDate ?? null,
         transferOutDate: enr.transferOutDate ?? null,
         birthDate: enr.student.birthDate,
         homeAddress: enr.student.address,
@@ -1478,6 +1482,8 @@ router.get("/alumni", authenticateToken, async (req: AuthRequest, res: Response)
           enrollmentStatus: ep.enrollmentStatus,
           dropOutDate: ep.dropOutDate,
           dropOutReason: ep.dropOutReason,
+          exitReason: null,
+          exitEffectiveDate: null,
           transferOutDate: ep.transferOutDate,
           birthDate: null,
           homeAddress: null,
@@ -1533,6 +1539,9 @@ router.get("/alumni", authenticateToken, async (req: AuthRequest, res: Response)
 });
 
 // Update enrollment status (DROPPED ↔ TRANSFERRED)
+// FIX-05a: a registrar-recorded exit (DECEASED) sets the reason + effective
+// date on a DROPPED enrollment. The reason is never a status value, and a
+// recorded exit cannot be reverted back to ENROLLED/TRANSFERRED here (409).
 router.put("/enrollment/:enrollmentId/status", authenticateToken, validate(enrollmentStatusSchema), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const user = req.user;
@@ -1542,7 +1551,7 @@ router.put("/enrollment/:enrollmentId/status", authenticateToken, validate(enrol
     }
 
     const enrollmentId = req.params.enrollmentId as string;
-    const { status } = req.body;
+    const { status, exitReason, exitEffectiveDate } = req.body;
 
     if (!['ENROLLED', 'DROPPED', 'TRANSFERRED'].includes(status)) {
       res.status(400).json({ message: "Invalid status. Must be ENROLLED, DROPPED, or TRANSFERRED" });
@@ -1558,24 +1567,66 @@ router.put("/enrollment/:enrollmentId/status", authenticateToken, validate(enrol
       return;
     }
 
+    if (exitReason && status !== "DROPPED") {
+      res.status(400).json({
+        message: "An exit reason can only be recorded with status DROPPED",
+        code: "EXIT_REASON_REQUIRES_DROPPED",
+      });
+      return;
+    }
+
+    if (enrollment.exitReason && status !== "DROPPED") {
+      res.status(409).json({
+        message: "This enrollment already has a recorded exit and cannot be reopened through this route",
+        code: "EXIT_RECORDED",
+      });
+      return;
+    }
+
+    // Calendar date (Manila): `${YYYY-MM-DD}T00:00:00.000Z` lands on the same
+    // calendar day in a @db.Date column.
+    const exitEffective =
+      exitReason && exitEffectiveDate ? new Date(`${exitEffectiveDate}T00:00:00.000Z`) : null;
+
+    const data: {
+      status: typeof status;
+      dropOutDate?: Date;
+      exitReason?: string;
+      exitEffectiveDate?: Date;
+    } = { status };
+    if (exitReason && exitEffective) {
+      data.dropOutDate = exitEffective;
+      data.exitReason = exitReason;
+      data.exitEffectiveDate = exitEffective;
+    }
+
     const updated = await prisma.enrollment.update({
       where: { id: enrollmentId },
-      data: { status },
+      data,
     });
 
     const studentName =
       [enrollment.student.firstName, enrollment.student.lastName].filter(Boolean).join(" ") ||
       enrollment.student.lrn;
+    const exitSuffix = exitReason
+      ? ` — exit recorded: ${exitReason} effective ${exitEffectiveDate}`
+      : "";
     await createAuditLog(
       AuditAction.UPDATE,
       user,
       `Enrollment status: ${studentName}`,
       "Enrollment",
-      `Changed enrollment status for ${studentName} (${enrollment.schoolYear}) from ${enrollment.status} to ${status}`,
+      `Changed enrollment status for ${studentName} (${enrollment.schoolYear}) from ${enrollment.status} to ${status}${exitSuffix}`,
       (req.ip as string) || req.socket?.remoteAddress,
       AuditSeverity.WARNING,
       enrollmentId,
-      { previousStatus: enrollment.status, newStatus: status, schoolYear: enrollment.schoolYear },
+      {
+        previousStatus: enrollment.status,
+        newStatus: status,
+        exitReason: exitReason ?? null,
+        exitEffectiveDate: exitEffectiveDate ?? null,
+        schoolYear: enrollment.schoolYear,
+      },
     );
 
     res.json({ enrollment: updated });
