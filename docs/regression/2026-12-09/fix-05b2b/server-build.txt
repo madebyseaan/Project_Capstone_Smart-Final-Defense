@@ -1,0 +1,7 @@
+pnpm.exe : $ tsc
+At C:\Users\Sean\AppData\Roaming\npm\pnpm.ps1:14 char:3
++   & "$basedir/node_modules/pnpm/pnpm.exe"   $args
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ($ tsc:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 

@@ -198,7 +198,10 @@ describe("GET /registrar/forms/sf1 — recorded exit inclusion", () => {
     expect(Buffer.isBuffer(res.body)).toBe(true);
 
     const workbook = new ExcelJS.Workbook();
-    await workbook.xlsx.load(res.body as Buffer);
+    // ExcelJS declares its own local `interface Buffer extends ArrayBuffer`, so
+    // casting to the global Node Buffer still fails; target the method's own
+    // parameter type instead (type-only, no runtime change).
+    await workbook.xlsx.load(res.body as unknown as Parameters<typeof workbook.xlsx.load>[0]);
     const sheet = workbook.worksheets[0];
 
     // Row text as written by the exporter (LRN in column B, remarks in column Y).
