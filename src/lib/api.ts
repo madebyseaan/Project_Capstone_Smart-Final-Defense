@@ -2488,6 +2488,12 @@ export interface AdminUser {
     specialization: string | null;
     sex: string | null;
     isActive: boolean | null;
+    serviceStatus?: string | null;
+    serviceEffectiveDate?: string | null;
+    serviceUntilDate?: string | null;
+    serviceRemarks?: string | null;
+    serviceEvidencePaths?: string[] | null;
+    serviceStatusChangedAt?: string | null;
   } | null;
   activeAssignments?: number;
 }

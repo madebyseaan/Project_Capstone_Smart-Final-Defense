@@ -63,7 +63,7 @@ export default function (router: Router) {
 
       let enrollProTeachers: any[] = [];
       try {
-        enrollProTeachers = await getEnrollProTeachers();
+        enrollProTeachers = await getEnrollProTeachers({ includeInactive: true });
       } catch (err) {
         logger.error("Failed to fetch EnrollPro teachers for user management mapping:", err);
       }
@@ -123,6 +123,12 @@ export default function (router: Router) {
                 specialization: matchedTeacher.specialization ?? null,
                 sex: matchedTeacher.sex ?? null,
                 isActive: matchedTeacher.isActive ?? null,
+                serviceStatus: matchedTeacher.serviceStatus ?? null,
+                serviceEffectiveDate: matchedTeacher.serviceEffectiveDate ?? null,
+                serviceUntilDate: matchedTeacher.serviceUntilDate ?? null,
+                serviceRemarks: matchedTeacher.serviceRemarks ?? null,
+                serviceEvidencePaths: matchedTeacher.serviceEvidencePaths ?? [],
+                serviceStatusChangedAt: matchedTeacher.serviceStatusChangedAt ?? null,
               }
             : null,
           activeAssignments: teacherId ? assignmentCounts.get(teacherId) ?? 0 : 0,

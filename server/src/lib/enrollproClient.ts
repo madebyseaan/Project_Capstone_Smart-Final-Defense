@@ -313,7 +313,7 @@ export interface GetEnrollProTeachersOptions {
   includeInactive?: boolean;
 }
 
-function mapFacultyToTeacher(f: IntegrationV1Faculty): EnrollProTeacher {
+export function mapFacultyToTeacher(f: IntegrationV1Faculty): EnrollProTeacher {
   const employeeId = String(f.employeeId ?? '').trim();
   return {
     id: f.teacherId,
@@ -331,8 +331,37 @@ function mapFacultyToTeacher(f: IntegrationV1Faculty): EnrollProTeacher {
     serviceEffectiveDate: f.serviceEffectiveDate ?? null,
     serviceStatusSource: f.serviceStatusSource ?? null,
     serviceUntilDate: f.serviceUntilDate ?? null,
+    serviceRemarks: f.serviceRemarks ?? null,
+    serviceEvidencePaths: f.serviceEvidencePaths ?? [],
+    serviceStatusChangedAt: f.serviceStatusChangedAt ?? null,
     portalActive: f.portalActive,
   };
+}
+
+/**
+ * Overlays one faculty-feed row onto a teacher row already returned by the
+ * internal `/teachers` route. The feed is the service-status authority; a
+ * field the feed omits keeps the current value, and evidence defaults to `[]`.
+ * This includes the live on-leave window (start/end/reason/documents) and must
+ * not be cached across school years — leave dates change.
+ */
+export function applyFacultyServiceFields(
+  existing: EnrollProTeacher,
+  row: IntegrationV1Faculty,
+): EnrollProTeacher {
+  existing.serviceStatus = row.serviceStatus ?? existing.serviceStatus ?? null;
+  existing.serviceReason = row.serviceReason ?? existing.serviceReason ?? null;
+  existing.serviceEffectiveDate = row.serviceEffectiveDate ?? existing.serviceEffectiveDate ?? null;
+  existing.serviceStatusSource = row.serviceStatusSource ?? existing.serviceStatusSource ?? null;
+  existing.serviceUntilDate = row.serviceUntilDate ?? existing.serviceUntilDate ?? null;
+  existing.serviceRemarks = row.serviceRemarks ?? existing.serviceRemarks ?? null;
+  existing.serviceEvidencePaths = row.serviceEvidencePaths ?? existing.serviceEvidencePaths ?? [];
+  existing.serviceStatusChangedAt =
+    row.serviceStatusChangedAt ?? existing.serviceStatusChangedAt ?? null;
+  existing.portalActive = row.portalActive ?? existing.portalActive;
+  // The faculty feed is the service-status authority.
+  existing.isActive = row.isActive !== false;
+  return existing;
 }
 
 /**
@@ -373,14 +402,7 @@ export async function getEnrollProTeachers(
         if (!employeeId) continue;
         const existing = byEmployeeId.get(employeeId);
         if (existing) {
-          existing.serviceStatus = row.serviceStatus ?? existing.serviceStatus ?? null;
-          existing.serviceReason = row.serviceReason ?? existing.serviceReason ?? null;
-          existing.serviceEffectiveDate = row.serviceEffectiveDate ?? existing.serviceEffectiveDate ?? null;
-          existing.serviceStatusSource = row.serviceStatusSource ?? existing.serviceStatusSource ?? null;
-          existing.serviceUntilDate = row.serviceUntilDate ?? existing.serviceUntilDate ?? null;
-          existing.portalActive = row.portalActive ?? existing.portalActive;
-          // The faculty feed is the service-status authority.
-          existing.isActive = row.isActive !== false;
+          applyFacultyServiceFields(existing, row);
         } else {
           teachers.push(mapFacultyToTeacher(row));
         }
@@ -1514,6 +1536,10 @@ export interface EnrollProTeacher {
   serviceEffectiveDate?: string | null;
   serviceStatusSource?: string | null;
   serviceUntilDate?: string | null;
+  // On-leave details (EnrollPro 2026-12-08 contract). Additive.
+  serviceRemarks?: string | null;
+  serviceEvidencePaths?: string[] | null;
+  serviceStatusChangedAt?: string | null;
   portalActive?: boolean;
 }
 
@@ -1613,6 +1639,8 @@ export interface IntegrationV1Faculty {
   serviceStatusSource?: string | null;
   serviceUntilDate?: string | null;
   serviceRemarks?: string | null;
+  serviceEvidencePaths?: string[] | null;
+  serviceStatusChangedAt?: string | null;
   portalActive?: boolean;
 }
 

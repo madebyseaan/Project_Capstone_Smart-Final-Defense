@@ -1,0 +1,46 @@
+{
+  "probedAt": "2026-12-10T04:08:02.898Z",
+  "source": "getEnrollProTeachers({ includeInactive: true })",
+  "totalRows": 47,
+  "onLeaveCount": 2,
+  "onLeave": [
+    {
+      "serviceStatus": "ON_LEAVE",
+      "serviceEffectiveDate": "2026-12-09T00:00:00.000Z",
+      "serviceUntilDate": null,
+      "serviceUntilKind": "open-ended",
+      "serviceRemarks": "ATLAS Teacher leaving: on leave. 2 classes affected.",
+      "serviceEvidenceIsArray": true,
+      "serviceEvidenceCount": 0,
+      "serviceStatusChangedAt": "2026-12-08T16:00:13.377Z",
+      "isActive": true
+    },
+    {
+      "serviceStatus": "ON_LEAVE",
+      "serviceEffectiveDate": "2026-12-10T00:00:00.000Z",
+      "serviceUntilDate": "2026-12-20T00:00:00.000Z",
+      "serviceUntilKind": "date",
+      "serviceRemarks": "ATLAS Teacher leaving: on leave. 2 classes affected.",
+      "serviceEvidenceIsArray": true,
+      "serviceEvidenceCount": 0,
+      "serviceStatusChangedAt": "2026-12-09T16:00:42.848Z",
+      "isActive": true
+    }
+  ],
+  "adminUsersProbe": {
+    "endpoint": "GET /api/admin/users",
+    "probedAt": "2026-12-10T04:14:00Z",
+    "totalUsers": 47,
+    "onLeaveUsers": 2,
+    "enrollproKeysPresent": [
+      "serviceStatus",
+      "serviceEffectiveDate",
+      "serviceUntilDate",
+      "serviceRemarks",
+      "serviceEvidencePaths",
+      "serviceStatusChangedAt"
+    ],
+    "nonLeaveRowsHaveNullLeaveFields": true
+  },
+  "sanitized": "No names, employee IDs, account names or integration keys. Evidence paths reduced to a count."
+}

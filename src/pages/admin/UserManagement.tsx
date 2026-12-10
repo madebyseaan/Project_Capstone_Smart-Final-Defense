@@ -51,6 +51,52 @@ const roleIcons: Record<string, ReactNode> = {
   REGISTRAR: <ClipboardList className="w-3.5 h-3.5" />,
 };
 
+function evidenceBasenames(paths?: string[] | null): string[] {
+  return (paths ?? [])
+    .map((p) => String(p).split(/[\\/]/).filter(Boolean).pop() ?? "")
+    .filter(Boolean);
+}
+
+/**
+ * Leave dates arrive as date-only strings and, from the live feed, as ISO
+ * midnight timestamps. Take the calendar date prefix — never `new Date()`,
+ * which would shift an Asia/Manila date.
+ */
+function asDateOnly(value?: string | null): string | null {
+  const raw = String(value ?? "").trim();
+  if (!raw) return null;
+  const match = raw.match(/^(\d{4}-\d{2}-\d{2})/);
+  return match ? match[1] : raw;
+}
+
+/**
+ * Leave details for an ON_LEAVE teacher (EnrollPro 2026-12-08 contract).
+ * Dates are date-only feed strings — never parsed through `new Date()`.
+ * Evidence is shown by file name only; the binary is never requested.
+ */
+function OnLeaveLine({ ep }: { ep: NonNullable<AdminUser["enrollpro"]> }) {
+  const start = asDateOnly(ep.serviceEffectiveDate) || "—";
+  const until = asDateOnly(ep.serviceUntilDate) || "open-ended";
+  const reason = ep.serviceRemarks?.trim();
+  const documents = evidenceBasenames(ep.serviceEvidencePaths);
+
+  return (
+    <p
+      className="mt-1 text-xs text-muted-foreground"
+      title={documents.length > 0 ? documents.join(", ") : undefined}
+    >
+      <span className="rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-medium text-foreground">
+        On leave
+      </span>
+      {` · ${start} → ${until}`}
+      {reason ? ` · ${reason}` : null}
+      {documents.length > 0
+        ? ` · ${documents.length} document${documents.length === 1 ? "" : "s"}`
+        : null}
+    </p>
+  );
+}
+
 function Field({ label, value }: { label: string; value?: ReactNode }) {
   const shown = value === null || value === undefined || value === "" ? <Dash /> : value;
   return (
@@ -154,6 +200,7 @@ export default function UserManagement() {
                 {user.email}
               </div>
             )}
+            {user.enrollpro?.serviceStatus === "ON_LEAVE" && <OnLeaveLine ep={user.enrollpro} />}
           </div>
         </div>
       ),
