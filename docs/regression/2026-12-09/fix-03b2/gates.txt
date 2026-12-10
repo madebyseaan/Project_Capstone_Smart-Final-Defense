@@ -1,0 +1,5 @@
+﻿FIX-03b2 gates — 2026-12-10T11:31:34.5169441+08:00
+
+typecheck: exit=0
+lint: exit=0 (0 errors)
+playwright: 2 passed / 2 skipped / 0 failed

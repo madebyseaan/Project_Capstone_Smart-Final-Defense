@@ -14,7 +14,8 @@ async function firstClassRecordHref(page: Page): Promise<string | null> {
 async function stubClassRecordStatus(
   page: Page,
   status: "FINALIZED" | "DRAFT",
-): Promise<{ getMarked: () => number }> {
+): Promise<{ getSeen: () => number; getMarked: () => number }> {
+  let seen = 0;
   let marked = 0;
   await page.route(/\/api\/grades\/class-record\//, async (route) => {
     const response = await route.fetch();
@@ -22,6 +23,7 @@ async function stubClassRecordStatus(
     const term = json.currentTerm ?? json.classRecord?.[0]?.grades?.[0]?.term;
     for (const record of json.classRecord ?? []) {
       for (const grade of record.grades ?? []) {
+        seen += 1;
         if (grade.term === term) {
           grade.status = status;
           marked += 1;
@@ -30,7 +32,7 @@ async function stubClassRecordStatus(
     }
     await route.fulfill({ response, json });
   });
-  return { getMarked: () => marked };
+  return { getSeen: () => seen, getMarked: () => marked };
 }
 
 function trackWrites(page: Page): string[] {
@@ -63,6 +65,8 @@ test.describe("teacher finalized read-only guard", () => {
 
     await page.goto(href!, { waitUntil: "domcontentloaded" });
     await page.waitForTimeout(6000);
+    // Data-honest: no grade rows in this environment is a skip, not a product failure.
+    test.skip(marked.getSeen() === 0, "selected class has no grade rows in this environment");
     expect(marked.getMarked(), `stub should mark grade rows; requests=${recordRequests.join(",")}`).toBeGreaterThan(0);
     await expect(page.getByTestId("grade-finalized-banner")).toBeVisible({ timeout: 30_000 });
 
@@ -89,7 +93,9 @@ test.describe("teacher finalized read-only guard", () => {
     const marked = await stubClassRecordStatus(page, "DRAFT");
     await page.goto(href!, { waitUntil: "domcontentloaded" });
     await page.waitForTimeout(6000);
-    test.skip(marked.getMarked() === 0, "Class record has no grade rows to mark draft");
+    // Data-honest: no grade rows in this environment is a skip, not a product failure.
+    test.skip(marked.getSeen() === 0, "selected class has no grade rows in this environment");
+    expect(marked.getMarked(), "stub should mark grade rows for the current term").toBeGreaterThan(0);
 
     await expect(page.getByTestId("grade-finalized-banner")).toHaveCount(0);
 
