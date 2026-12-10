@@ -54,6 +54,10 @@ test("admin users: ON_LEAVE details render in the user cell", async ({ page }, t
 
   await page.screenshot({ path: `${SHOT_DIR}/on-leave-row.png`, fullPage: false });
 
+  // Let any in-flight intercepted /api/admin/users request settle before teardown,
+  // otherwise Playwright reports "route.fetch: Test ended" as an out-of-test error.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+
   const relevant = problems.filter((problem) => {
     if (problem.startsWith("api ")) {
       return (
