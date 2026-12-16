@@ -161,6 +161,8 @@ export default function TeacherDepartures() {
               onChange={(event) => setReason(event.target.value)}
             >
               <option value="RESIGNED">Resigned</option>
+              <option value="RETIRED">Retired</option>
+              <option value="RETIRED_OR_RESIGNED">Retired / Resigned</option>
               <option value="LEFT">Other departure</option>
               <option value="DECEASED">Deceased</option>
               <option value="OTHER">Other</option>

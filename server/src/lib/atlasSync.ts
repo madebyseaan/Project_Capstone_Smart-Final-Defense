@@ -87,27 +87,46 @@ export function resolveAdviserSection<T>(params: {
  * Interpret an ATLAS `/faculty` service separation. A permanent status without
  * an explicit effective date is not actionable — return null and let the caller
  * preserve the teacher rather than guess a date.
+ *
+ * FIX-07a: retirement and resignation are distinct, so they are read from
+ * `facultyStatusReason` (authoritative) and `facultyStatusLabel` (the combined
+ * "Retired / Resigned" bucket has no other distinguishing data). Precedence is
+ * DECEASED > facultyStatusReason > serviceReason LEFT > combined bucket.
  */
 export function resolveAtlasServiceSeparation(faculty: {
   serviceStatus?: unknown;
   serviceReason?: unknown;
   serviceEffectiveDate?: unknown;
   serviceUntilDate?: unknown;
+  facultyStatusReason?: unknown;
+  facultyStatusLabel?: unknown;
 }): { reason: DepartureReason; effectiveDate: Date } | null {
   const status = String(faculty.serviceStatus ?? '').toUpperCase();
   if (!['SEPARATED', 'RETIRED_RESIGNED', 'DROPPED_FROM_ROLLS'].includes(status)) return null;
 
   const reasonRaw = String(faculty.serviceReason ?? '').toUpperCase();
+  const facultyReasonRaw = String(faculty.facultyStatusReason ?? '').toUpperCase();
+  const facultyLabel = String(faculty.facultyStatusLabel ?? '').trim();
+
+  // "Retired / Resigned", with or without spaces around the slash.
+  const labelIsCombined = /^retired\s*\/\s*resigned$/i.test(facultyLabel);
+
   const reason: DepartureReason =
     reasonRaw === 'DECEASED'
       ? 'DECEASED'
-      : reasonRaw === 'LEFT'
-        ? 'LEFT'
-        : status === 'RETIRED_RESIGNED'
+      : facultyReasonRaw === 'RETIRED'
+        ? 'RETIRED'
+        : facultyReasonRaw === 'RESIGNED'
           ? 'RESIGNED'
-          : status === 'DROPPED_FROM_ROLLS'
+          : reasonRaw === 'LEFT'
             ? 'LEFT'
-            : 'OTHER'; // SEPARATED + null/unknown reason: never infer LEFT
+            : labelIsCombined || status === 'RETIRED_RESIGNED'
+              ? // The combined bucket has no distinguishing fact: record that,
+                // never "Resigned".
+                'RETIRED_OR_RESIGNED'
+              : status === 'DROPPED_FROM_ROLLS'
+                ? 'LEFT'
+                : 'OTHER'; // SEPARATED + null/unknown reason: never infer LEFT
 
   // AT-R2-01/02: serviceEffectiveDate is the first day out, school-local date-only.
   // serviceUntilDate is only for ON_LEAVE, so it is never a separation date.

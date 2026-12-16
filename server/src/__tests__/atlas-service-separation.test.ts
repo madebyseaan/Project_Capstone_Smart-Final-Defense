@@ -28,12 +28,16 @@ describe("ATLAS service separation", () => {
   });
 
   it("maps the existing permanent buckets", () => {
+    // FIX-07a: the combined ATLAS bucket has no distinguishing data, so it is
+    // recorded as RETIRED_OR_RESIGNED instead of guessing "Resigned".
     expect(
       resolveAtlasServiceSeparation({
         serviceStatus: "RETIRED_RESIGNED",
         serviceEffectiveDate: "2026-12-05",
       })?.reason,
-    ).toBe("RESIGNED");
+    ).toBe("RETIRED_OR_RESIGNED");
+    // Anti-regression: DROPPED_FROM_ROLLS has always meant LEFT here and in
+    // EnrollPro's mapper; FIX-07a does not change it.
     expect(
       resolveAtlasServiceSeparation({
         serviceStatus: "DROPPED_FROM_ROLLS",
@@ -91,6 +95,115 @@ describe("ATLAS service separation", () => {
         serviceEffectiveDate: "2026-12-05",
       }),
     ).toBeNull();
+  });
+});
+
+describe("ATLAS retirement vs resignation (FIX-07a)", () => {
+  const on = "2026-12-05";
+
+  it("reads the explicit ATLAS facultyStatusReason first", () => {
+    expect(
+      resolveAtlasServiceSeparation({
+        serviceStatus: "RETIRED_RESIGNED",
+        facultyStatusReason: "RETIRED",
+        serviceEffectiveDate: on,
+      })?.reason,
+    ).toBe("RETIRED");
+    expect(
+      resolveAtlasServiceSeparation({
+        serviceStatus: "RETIRED_RESIGNED",
+        facultyStatusReason: "RESIGNED",
+        serviceEffectiveDate: on,
+      })?.reason,
+    ).toBe("RESIGNED");
+  });
+
+  it("uses the combined label when no status reason is given", () => {
+    expect(
+      resolveAtlasServiceSeparation({
+        serviceStatus: "RETIRED_RESIGNED",
+        facultyStatusReason: null,
+        facultyStatusLabel: "Retired / Resigned",
+        serviceEffectiveDate: on,
+      })?.reason,
+    ).toBe("RETIRED_OR_RESIGNED");
+    expect(
+      resolveAtlasServiceSeparation({
+        serviceStatus: "RETIRED_RESIGNED",
+        facultyStatusReason: null,
+        facultyStatusLabel: "Retired/Resigned",
+        serviceEffectiveDate: on,
+      })?.reason,
+    ).toBe("RETIRED_OR_RESIGNED");
+    expect(
+      resolveAtlasServiceSeparation({
+        serviceStatus: "RETIRED_RESIGNED",
+        facultyStatusReason: null,
+        facultyStatusLabel: null,
+        serviceEffectiveDate: on,
+      })?.reason,
+    ).toBe("RETIRED_OR_RESIGNED");
+  });
+
+  it("keeps DECEASED ahead of every retired/resigned signal", () => {
+    expect(
+      resolveAtlasServiceSeparation({
+        serviceStatus: "RETIRED_RESIGNED",
+        serviceReason: "DECEASED",
+        facultyStatusReason: "RETIRED",
+        facultyStatusLabel: "Retired / Resigned",
+        serviceEffectiveDate: on,
+      })?.reason,
+    ).toBe("DECEASED");
+  });
+
+  it("still reads serviceReason LEFT on the combined bucket", () => {
+    expect(
+      resolveAtlasServiceSeparation({
+        serviceStatus: "RETIRED_RESIGNED",
+        serviceReason: "LEFT",
+        serviceEffectiveDate: on,
+      })?.reason,
+    ).toBe("LEFT");
+  });
+
+  it("never invents RETIRED from an unknown facultyStatusReason", () => {
+    expect(
+      resolveAtlasServiceSeparation({
+        serviceStatus: "SEPARATED",
+        facultyStatusReason: "RETIREDISH",
+        serviceEffectiveDate: on,
+      })?.reason,
+    ).toBe("OTHER");
+  });
+
+  it("records no departure when the effective date is missing", () => {
+    const withoutDate = [
+      { serviceStatus: "RETIRED_RESIGNED", facultyStatusReason: "RETIRED" },
+      { serviceStatus: "RETIRED_RESIGNED", facultyStatusReason: "RESIGNED" },
+      { serviceStatus: "RETIRED_RESIGNED", facultyStatusLabel: "Retired / Resigned" },
+      { serviceStatus: "RETIRED_RESIGNED" },
+      { serviceStatus: "RETIRED_RESIGNED", serviceReason: "DECEASED" },
+      { serviceStatus: "RETIRED_RESIGNED", serviceReason: "LEFT" },
+      { serviceStatus: "SEPARATED" },
+      { serviceStatus: "DROPPED_FROM_ROLLS" },
+    ];
+    for (const faculty of withoutDate) {
+      expect(resolveAtlasServiceSeparation(faculty)).toBeNull();
+      expect(resolveAtlasServiceSeparation({ ...faculty, serviceEffectiveDate: "not-a-date" })).toBeNull();
+    }
+  });
+
+  it("keeps the separation status set unchanged", () => {
+    for (const status of ["ACTIVE", "ON_LEAVE", "TRANSFERRED", "RETIRED"]) {
+      expect(
+        resolveAtlasServiceSeparation({
+          serviceStatus: status,
+          facultyStatusReason: "RETIRED",
+          serviceEffectiveDate: on,
+        }),
+      ).toBeNull();
+    }
   });
 });
 

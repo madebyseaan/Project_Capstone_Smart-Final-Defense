@@ -1,0 +1,27 @@
+﻿FIX-07a GATES (re-run after the admin route allowlist patch)
+captured: 2026-12-16T16:25:29.9945341+08:00
+base HEAD: 4e0a1b803e3383bb8ca374c7aeced6113ec2db8d
+working tree: changes uncommitted (other in-flight work shares this tree)
+
+== pnpm run typecheck (tsc -b) ==
+exit: 0
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ($ tsc -b:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+== pnpm -C server run build (tsc) ==
+exit: 0
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ($ tsc:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+== pnpm run build (vite) ==
+exit: 0 (unchanged since the core fix run; no frontend edit in the route patch)
+
+== pnpm run lint ==
+exit: 0
+
+Γ£û 1429 problems (0 errors, 1429 warnings)
+

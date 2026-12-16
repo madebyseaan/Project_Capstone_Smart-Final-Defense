@@ -8,14 +8,21 @@
  * Contract shape (top-level on GET /faculty-assignments/effective):
  *   departures: [{
  *     facultyId, facultyExternalId,
- *     reason: "RESIGNED" | "LEFT",
+ *     reason: "RESIGNED" | "LEFT" | "RETIRED",
  *     on: "YYYY-MM-DD",
  *     state: "SCHEDULED" | "ACTIVE",
  *     classes: [{ subjectId?, sectionId?, toFacultyId|null, toFacultyExternalId|null }]
  *   }]
  */
 
-export type DepartureReason = "RESIGNED" | "LEFT" | "DECEASED" | "TRANSFERRED" | "OTHER";
+export type DepartureReason =
+  | "RETIRED"
+  | "RETIRED_OR_RESIGNED"
+  | "RESIGNED"
+  | "LEFT"
+  | "DECEASED"
+  | "TRANSFERRED"
+  | "OTHER";
 export type DepartureState = "SCHEDULED" | "ACTIVE";
 export type DepartureSource = "ATLAS" | "ADMIN" | "ENROLLPRO";
 
@@ -83,10 +90,21 @@ export function parseDepartureDate(raw: unknown): Date | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
-/** ATLAS has exactly two reasons. Anything else is recorded honestly as OTHER. */
+/**
+ * Known departure reasons. ATLAS distinguishes retirement from resignation, so
+ * both are recorded as sent. Anything else is recorded honestly as OTHER — an
+ * unknown value never becomes RESIGNED, LEFT or RETIRED.
+ */
 export function normalizeDepartureReason(raw: unknown): DepartureReason {
   const value = String(raw ?? "").trim().toUpperCase();
-  if (value === "RESIGNED" || value === "LEFT") return value;
+  if (
+    value === "RESIGNED" ||
+    value === "LEFT" ||
+    value === "RETIRED" ||
+    value === "RETIRED_OR_RESIGNED"
+  ) {
+    return value;
+  }
   return "OTHER";
 }
 

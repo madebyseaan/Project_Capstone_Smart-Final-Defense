@@ -45,8 +45,11 @@ function atMidnight(value: Date): Date {
   return new Date(Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()));
 }
 
-function reasonLabel(reason: DepartureReason | string | null | undefined): string {
+/** Human label for a stored departure reason. Unknown values fall back to "Departed". */
+export function reasonLabel(reason: DepartureReason | string | null | undefined): string {
   const value = String(reason ?? "").toUpperCase();
+  if (value === "RETIRED") return "Retired";
+  if (value === "RETIRED_OR_RESIGNED") return "Retired / Resigned";
   if (value === "RESIGNED") return "Resigned";
   if (value === "DECEASED") return "Deceased";
   if (value === "TRANSFERRED") return "Transferred";

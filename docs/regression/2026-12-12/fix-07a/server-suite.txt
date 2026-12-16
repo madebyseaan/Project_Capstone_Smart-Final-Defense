@@ -1,0 +1,17 @@
+﻿FIX-07a SERVER SUITE (re-run after the admin route allowlist patch)
+command: $env:DATABASE_URL = <server/.env DATABASE_URL, db renamed to smart_test_db>; pnpm -C server test
+captured: 2026-12-16T16:25:30.0868271+08:00
+
+      Tests  5 failed | 1286 passed | 77 skipped (1368)
+   Start at  16:21:42
+   Duration  193.62s (transform 4.89s, setup 0ms, import 84.19s, tests 63.02s, environment 20ms)
+
+[ELIFECYCLE] Test failed. See above for more details.
+
+== failing files ==
+src/__tests__/aims-sync.test.ts only: P4-5, P7-1, P7-2, P7-3, P7-4 (importAimsScoresToGrades).
+Prisma unique constraint on Grade(studentId, classAssignmentId, term) at test setup.
+Fails identically when run alone; aims-sync.test.ts imports only AIMS modules
+(../lib/aimsImport etc., uncommitted parallel AIMS work) and none of FIX-07a's modules.
+== FIX-07a files alone ==
+atlas-service-separation.test.ts + retired-reason.test.ts: 2 files, 23 passed.
