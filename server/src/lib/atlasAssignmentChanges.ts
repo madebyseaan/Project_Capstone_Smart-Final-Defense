@@ -276,6 +276,104 @@ export function mapAtlasAssignmentChange(
 }
 
 /**
+ * Current active ClassAssignment teacher map for `(sectionId, subjectId)` in a
+ * school year. If several active rows exist for the pair, the first wins (the
+ * existing query rule used by the poller).
+ */
+async function loadActiveAssignmentMap(schoolYearLabel: string): Promise<Map<string, string>> {
+  const activeAssignments = await prisma.classAssignment.findMany({
+    where: { schoolYear: schoolYearLabel, isActive: true },
+    select: { sectionId: true, subjectId: true, teacherId: true },
+  });
+  const activeAssignmentMap = new Map<string, string>();
+  for (const assignment of activeAssignments) {
+    const key = `${assignment.sectionId}:${assignment.subjectId}`;
+    if (!activeAssignmentMap.has(key)) activeAssignmentMap.set(key, assignment.teacherId);
+  }
+  return activeAssignmentMap;
+}
+
+/**
+ * Only the latest resolved change row per class (highest atlasChangeId,
+ * tie-break changedAt then id) can be a discrepancy. Superseded rows are
+ * cleared to null. Rows without a resolved section/subject/teacher keep their
+ * UNRESOLVED_* value untouched.
+ */
+export async function recomputeClassDiscrepancies(
+  schoolYearLabel: string,
+): Promise<{ updated: number }> {
+  const [rows, activeAssignmentMap] = await Promise.all([
+    prisma.atlasAssignmentChange.findMany({
+      where: { schoolYearLabel },
+      orderBy: [
+        { sectionId: "asc" },
+        { subjectId: "asc" },
+        { atlasChangeId: "asc" },
+      ],
+      select: {
+        id: true,
+        sectionId: true,
+        subjectId: true,
+        atlasChangeId: true,
+        changedAt: true,
+        facultyId: true,
+        resolved: true,
+        discrepancy: true,
+      },
+    }),
+    loadActiveAssignmentMap(schoolYearLabel),
+  ]);
+
+  const groups = new Map<string, typeof rows>();
+  for (const row of rows) {
+    if (!row.resolved || !row.sectionId || !row.subjectId) continue;
+    const key = `${row.sectionId}|${row.subjectId}`;
+    const group = groups.get(key);
+    if (group) group.push(row);
+    else groups.set(key, [row]);
+  }
+
+  let updated = 0;
+  for (const group of groups.values()) {
+    group.sort((a, b) => {
+      if (a.atlasChangeId !== b.atlasChangeId) return a.atlasChangeId - b.atlasChangeId;
+      const changedAtDiff = a.changedAt.getTime() - b.changedAt.getTime();
+      if (changedAtDiff !== 0) return changedAtDiff;
+      return a.id.localeCompare(b.id);
+    });
+
+    const latest = group[group.length - 1];
+    const activeTeacherId = activeAssignmentMap.get(`${latest.sectionId}:${latest.subjectId}`) ?? null;
+    const latestDiscrepancy = classifyAssignmentChangeDiscrepancy({
+      facultyRemoved: latest.facultyId === null,
+      facultyId: latest.facultyId,
+      activeTeacherId,
+    });
+    if (latest.discrepancy !== latestDiscrepancy) {
+      await prisma.atlasAssignmentChange.update({
+        where: { id: latest.id },
+        data: { discrepancy: latestDiscrepancy },
+      });
+      updated += 1;
+    }
+
+    const supersededIds: string[] = [];
+    for (let i = 0; i < group.length - 1; i += 1) {
+      if (group[i].discrepancy !== null) supersededIds.push(group[i].id);
+    }
+    if (supersededIds.length > 0) {
+      const result = await prisma.atlasAssignmentChange.updateMany({
+        where: { id: { in: supersededIds } },
+        data: { discrepancy: null },
+      });
+      updated += result.count;
+    }
+  }
+
+  return { updated };
+}
+
+/**
  * Resolve the active school year the same way atlasSync does: EnrollPro year
  * id + label, then the ATLAS year id (seeded by the last applied scope).
  */
@@ -359,17 +457,14 @@ export async function syncAtlasAssignmentChanges(
     return summary();
   }
 
-  const [smartTeachers, sections, subjects, activeAssignments] = await Promise.all([
+  const [smartTeachers, sections, subjects, activeAssignmentMap] = await Promise.all([
     prisma.teacher.findMany({ select: { id: true, employeeId: true } }),
     prisma.section.findMany({
       where: { schoolYear: schoolYearLabel },
       select: { id: true, enrollproSectionId: true, gradeLevel: true },
     }),
     prisma.subject.findMany({ select: { id: true, code: true } }),
-    prisma.classAssignment.findMany({
-      where: { schoolYear: schoolYearLabel, isActive: true },
-      select: { sectionId: true, subjectId: true, teacherId: true },
-    }),
+    loadActiveAssignmentMap(schoolYearLabel),
   ]);
 
   const { byAtlasId, byExternalId } = buildTeacherLookupMaps(atlasFaculty, smartTeachers);
@@ -389,12 +484,6 @@ export async function syncAtlasAssignmentChanges(
   for (const subject of subjects) {
     const code = String(subject.code ?? '').trim().toUpperCase();
     if (code) subjectsByCode.set(code, subject.id);
-  }
-
-  const activeAssignmentMap = new Map<string, string>();
-  for (const assignment of activeAssignments) {
-    const key = `${assignment.sectionId}:${assignment.subjectId}`;
-    if (!activeAssignmentMap.has(key)) activeAssignmentMap.set(key, assignment.teacherId);
   }
 
   const ctx: AssignmentChangeMappingContext = {
@@ -548,6 +637,10 @@ export async function syncAtlasAssignmentChanges(
     }
     if (rawRows.length === 0) break;
   }
+
+  // The recompute is the authority after the committed pages: only the latest
+  // resolved row per class may carry a discrepancy.
+  await recomputeClassDiscrepancies(schoolYearLabel);
 
   if (fetched > 0) {
     await createAuditLog(

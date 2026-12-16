@@ -21,6 +21,7 @@ vi.mock("../lib/sync/httpClient", async (importOriginal) => {
 import { prisma } from "../lib/prisma";
 import {
   syncAtlasAssignmentChanges,
+  recomputeClassDiscrepancies,
   mapAtlasAssignmentChange,
   classifyAssignmentChangeDiscrepancy,
   buildTeacherLookupMaps,
@@ -31,14 +32,23 @@ import {
 
 const SUFFIX = `${Date.now()}`;
 const SCHOOL_YEAR_LABEL = `LH-SY-${SUFFIX}`;
-const SCHOOL_IDS = [990101, 990102, 990103];
+const SCHOOL_IDS = [990101, 990102, 990103, 990104, 990105, 990106, 990107, 990108];
 
 let baseCtx: AssignmentChangeMappingContext;
 let teacherId = "";
 let teacherUserId = "";
 let teacherEmployeeId = "";
+let teacherIds: Record<"A" | "B" | "C" | "D", string> = { A: "", B: "", C: "", D: "" };
+const extraTeacherIds: string[] = [];
+const extraTeacherUserIds: string[] = [];
+const EXTRA_TEACHERS = [
+  { key: "B" as const, atlasId: 7102 },
+  { key: "C" as const, atlasId: 7103 },
+  { key: "D" as const, atlasId: 7104 },
+];
 let sectionId = "";
 let subjectId = "";
+let subject2Id = "";
 let sectionEpId = 0;
 let baseCode = "";
 
@@ -267,6 +277,12 @@ function facultyResponse() {
         employeeId: teacherEmployeeId,
         name: "Test Teacher",
       },
+      ...EXTRA_TEACHERS.map((extra) => ({
+        id: extra.atlasId,
+        externalId: null,
+        employeeId: `LH-EMP-${extra.key}-${SUFFIX}`,
+        name: `Test Teacher ${extra.key}`,
+      })),
     ],
   };
 }
@@ -291,6 +307,26 @@ async function setupFixtures() {
   });
   teacherId = teacher.id;
   teacherEmployeeId = teacher.employeeId;
+  teacherIds = { A: teacherId, B: "", C: "", D: "" };
+
+  for (const extra of EXTRA_TEACHERS) {
+    const extraUser = await prisma.user.create({
+      data: {
+        username: `lh-teacher-${extra.key}-${SUFFIX}`,
+        password: "hashed",
+        role: "TEACHER",
+        status: "ACTIVE",
+        firstName: "Load",
+        lastName: `History ${extra.key}`,
+      },
+    });
+    extraTeacherUserIds.push(extraUser.id);
+    const extraTeacher = await prisma.teacher.create({
+      data: { userId: extraUser.id, employeeId: `LH-EMP-${extra.key}-${SUFFIX}` },
+    });
+    extraTeacherIds.push(extraTeacher.id);
+    teacherIds[extra.key] = extraTeacher.id;
+  }
 
   const section = await prisma.section.create({
     data: {
@@ -306,6 +342,11 @@ async function setupFixtures() {
     data: { code: `${baseCode}8`, name: `LH Subject ${SUFFIX}` },
   });
   subjectId = subject.id;
+
+  const subject2 = await prisma.subject.create({
+    data: { code: `${baseCode}S2`, name: `LH Subject 2 ${SUFFIX}` },
+  });
+  subject2Id = subject2.id;
 
   baseCtx = {
     schoolId: SCHOOL_IDS[0],
@@ -344,15 +385,81 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await cleanupScope(SCHOOL_IDS);
+  if (sectionId) {
+    await prisma.classAssignment.deleteMany({ where: { sectionId } }).catch(() => {});
+  }
   if (teacherId) await prisma.teacher.deleteMany({ where: { id: teacherId } }).catch(() => {});
+  if (extraTeacherIds.length > 0) {
+    await prisma.teacher.deleteMany({ where: { id: { in: extraTeacherIds } } }).catch(() => {});
+  }
   if (teacherUserId) await prisma.user.deleteMany({ where: { id: teacherUserId } }).catch(() => {});
+  if (extraTeacherUserIds.length > 0) {
+    await prisma.user.deleteMany({ where: { id: { in: extraTeacherUserIds } } }).catch(() => {});
+  }
   if (sectionId) await prisma.section.deleteMany({ where: { id: sectionId } }).catch(() => {});
   if (subjectId) await prisma.subject.deleteMany({ where: { id: subjectId } }).catch(() => {});
+  if (subject2Id) await prisma.subject.deleteMany({ where: { id: subject2Id } }).catch(() => {});
 });
 
-beforeEach(() => {
+beforeEach(async () => {
   mocks.atlasGet.mockReset();
+  await prisma.atlasAssignmentChange
+    .deleteMany({ where: { schoolId: { in: SCHOOL_IDS } } })
+    .catch(() => {});
+  await prisma.atlasAssignmentChangeCursor
+    .deleteMany({ where: { schoolId: { in: SCHOOL_IDS } } })
+    .catch(() => {});
+  if (sectionId) {
+    await prisma.classAssignment
+      .deleteMany({ where: { schoolYear: SCHOOL_YEAR_LABEL, sectionId } })
+      .catch(() => {});
+  }
 });
+
+async function setActiveAssignment(teacher: string, subj = subjectId) {
+  await prisma.classAssignment.deleteMany({
+    where: { schoolYear: SCHOOL_YEAR_LABEL, sectionId, subjectId: subj },
+  });
+  await prisma.classAssignment.create({
+    data: {
+      teacherId: teacher,
+      subjectId: subj,
+      sectionId,
+      schoolYear: SCHOOL_YEAR_LABEL,
+    },
+  });
+}
+
+async function seedChangeRow(params: {
+  schoolId: number;
+  schoolYearId: number;
+  atlasChangeId: number;
+  subjectId?: string;
+  facultyId: string | null;
+  resolved?: boolean;
+  discrepancy?: string | null;
+}) {
+  return prisma.atlasAssignmentChange.create({
+    data: {
+      schoolId: params.schoolId,
+      schoolYearId: params.schoolYearId,
+      atlasChangeId: params.atlasChangeId,
+      schoolYearLabel: SCHOOL_YEAR_LABEL,
+      subjectCode: baseCode,
+      subjectId: params.subjectId ?? subjectId,
+      sectionExternalId: sectionEpId,
+      sectionId,
+      previousFacultyId: null,
+      facultyId: params.facultyId,
+      facultyAtlasId: params.facultyId ? 7001 : null,
+      reason: "MANUAL_REASSIGNMENT",
+      category: "MANUAL",
+      changedAt: new Date(Date.UTC(2026, 11, 10, 8, params.atlasChangeId)),
+      resolved: params.resolved ?? true,
+      discrepancy: params.discrepancy ?? null,
+    },
+  });
+}
 
 describe("ATLAS load history sync loop (test DB)", () => {
   it("walks pages with since/nextCursor, stores rows, updates cursor, and dedupes replay", async () => {
@@ -408,7 +515,8 @@ describe("ATLAS load history sync loop (test DB)", () => {
       orderBy: { atlasChangeId: "asc" },
     });
     expect(storedRows.map((r) => r.atlasChangeId)).toEqual([1, 2, 3]);
-    expect(storedRows[0].discrepancy).toBe("NO_ACTIVE_CLASS");
+    // Superseded rows are cleared after the poll; only the latest row per class keeps a discrepancy.
+    expect(storedRows[0].discrepancy).toBeNull();
     expect(storedRows[1].resolved).toBe(true);
     expect(storedRows[1].discrepancy).toBeNull();
     expect(storedRows[2].resolved).toBe(true);
@@ -529,5 +637,227 @@ describe("ATLAS load history sync loop (test DB)", () => {
     });
     expect(cursorRow.cursor).toBe("1");
     expect(await prisma.atlasAssignmentChange.count({ where: { schoolId, schoolYearId } })).toBe(1);
+  });
+});
+
+describe("ATLAS load history latest-row discrepancy (test DB)", () => {
+  it("clears superseded rows in a chain when the latest row matches the active teacher", async () => {
+    const schoolId = SCHOOL_IDS[3];
+    const schoolYearId = 504;
+    await setActiveAssignment(teacherIds.C);
+    mocks.atlasGet.mockImplementation(async (path: string) => {
+      if (String(path).startsWith("/faculty?")) return facultyResponse();
+      return {
+        source: { schoolId, schoolYearId, contractVersion: 3 },
+        rows: [
+          row(1, { facultyId: 7001, facultyExternalId: null }),
+          row(2, { facultyId: 7102, facultyExternalId: null }),
+          row(3, { facultyId: 7103, facultyExternalId: null }),
+        ],
+        nextCursor: null,
+        paging: { cursorField: "id", dedupeBy: "id", holdBackSeconds: 150 },
+      };
+    });
+
+    await syncAtlasAssignmentChanges({
+      schoolId,
+      schoolYearId,
+      schoolYearLabel: SCHOOL_YEAR_LABEL,
+    });
+
+    const storedRows = await prisma.atlasAssignmentChange.findMany({
+      where: { schoolId, schoolYearId },
+      orderBy: { atlasChangeId: "asc" },
+    });
+    expect(storedRows.map((r) => r.discrepancy)).toEqual([null, null, null]);
+    expect(storedRows.every((r) => r.resolved)).toBe(true);
+  });
+
+  it("flags only the latest row with TEACHER_MISMATCH when the chain ends on another teacher", async () => {
+    const schoolId = SCHOOL_IDS[4];
+    const schoolYearId = 505;
+    await setActiveAssignment(teacherIds.D);
+    mocks.atlasGet.mockImplementation(async (path: string) => {
+      if (String(path).startsWith("/faculty?")) return facultyResponse();
+      return {
+        source: { schoolId, schoolYearId, contractVersion: 3 },
+        rows: [
+          row(1, { facultyId: 7001, facultyExternalId: null }),
+          row(2, { facultyId: 7102, facultyExternalId: null }),
+          row(3, { facultyId: 7103, facultyExternalId: null }),
+        ],
+        nextCursor: null,
+        paging: { cursorField: "id", dedupeBy: "id", holdBackSeconds: 150 },
+      };
+    });
+
+    await syncAtlasAssignmentChanges({
+      schoolId,
+      schoolYearId,
+      schoolYearLabel: SCHOOL_YEAR_LABEL,
+    });
+
+    const storedRows = await prisma.atlasAssignmentChange.findMany({
+      where: { schoolId, schoolYearId },
+      orderBy: { atlasChangeId: "asc" },
+    });
+    expect(storedRows.map((r) => r.discrepancy)).toEqual([null, null, "TEACHER_MISMATCH"]);
+  });
+
+  it("self-heals old TEACHER_MISMATCH flags and keeps only a genuine latest mismatch", async () => {
+    const schoolId = SCHOOL_IDS[5];
+    const schoolYearId = 506;
+    await setActiveAssignment(teacherIds.C);
+    await setActiveAssignment(teacherIds.C, subject2Id);
+
+    // Current failure shape: older rows flagged TEACHER_MISMATCH, latest matches active C.
+    await seedChangeRow({
+      schoolId,
+      schoolYearId,
+      atlasChangeId: 1,
+      facultyId: teacherIds.A,
+      discrepancy: "TEACHER_MISMATCH",
+    });
+    await seedChangeRow({
+      schoolId,
+      schoolYearId,
+      atlasChangeId: 2,
+      facultyId: teacherIds.B,
+      discrepancy: "TEACHER_MISMATCH",
+    });
+    await seedChangeRow({
+      schoolId,
+      schoolYearId,
+      atlasChangeId: 3,
+      facultyId: teacherIds.C,
+      discrepancy: null,
+    });
+
+    // Second class: genuine latest mismatch against active C must stay flagged.
+    await seedChangeRow({
+      schoolId,
+      schoolYearId,
+      atlasChangeId: 4,
+      subjectId: subject2Id,
+      facultyId: teacherIds.A,
+      discrepancy: "TEACHER_MISMATCH",
+    });
+    await seedChangeRow({
+      schoolId,
+      schoolYearId,
+      atlasChangeId: 5,
+      subjectId: subject2Id,
+      facultyId: teacherIds.B,
+      discrepancy: "TEACHER_MISMATCH",
+    });
+    await seedChangeRow({
+      schoolId,
+      schoolYearId,
+      atlasChangeId: 6,
+      subjectId: subject2Id,
+      facultyId: teacherIds.B,
+      discrepancy: "TEACHER_MISMATCH",
+    });
+
+    const result = await recomputeClassDiscrepancies(SCHOOL_YEAR_LABEL);
+    expect(result.updated).toBe(4);
+
+    const storedRows = await prisma.atlasAssignmentChange.findMany({
+      where: { schoolId, schoolYearId },
+      orderBy: { atlasChangeId: "asc" },
+    });
+    expect(storedRows.map((r) => r.discrepancy)).toEqual([
+      null,
+      null,
+      null,
+      null,
+      null,
+      "TEACHER_MISMATCH",
+    ]);
+  });
+
+  it("flags only the latest removal row with ACTIVE_AFTER_REMOVAL", async () => {
+    const schoolId = SCHOOL_IDS[6];
+    const schoolYearId = 507;
+    await setActiveAssignment(teacherIds.C);
+    mocks.atlasGet.mockImplementation(async (path: string) => {
+      if (String(path).startsWith("/faculty?")) return facultyResponse();
+      return {
+        source: { schoolId, schoolYearId, contractVersion: 3 },
+        rows: [
+          row(1, { facultyId: 7001, facultyExternalId: null }),
+          row(2, { facultyId: 7102, facultyExternalId: null }),
+          row(3, {
+            facultyId: null,
+            facultyExternalId: null,
+            previousFacultyId: 7001,
+            reason: "DEPARTURE",
+            category: "TEACHER_LEAVING",
+          }),
+        ],
+        nextCursor: null,
+        paging: { cursorField: "id", dedupeBy: "id", holdBackSeconds: 150 },
+      };
+    });
+
+    await syncAtlasAssignmentChanges({
+      schoolId,
+      schoolYearId,
+      schoolYearLabel: SCHOOL_YEAR_LABEL,
+    });
+
+    const storedRows = await prisma.atlasAssignmentChange.findMany({
+      where: { schoolId, schoolYearId },
+      orderBy: { atlasChangeId: "asc" },
+    });
+    expect(storedRows.map((r) => r.discrepancy)).toEqual([null, null, "ACTIVE_AFTER_REMOVAL"]);
+  });
+
+  it("leaves unresolved rows untouched after recompute", async () => {
+    const schoolId = SCHOOL_IDS[7];
+    const schoolYearId = 508;
+    mocks.atlasGet.mockImplementation(async (path: string) => {
+      if (String(path).startsWith("/faculty?")) return facultyResponse();
+      return {
+        source: { schoolId, schoolYearId, contractVersion: 3 },
+        rows: [
+          row(1, { sectionExternalId: 999999, sectionId: 999999, facultyExternalId: null }),
+          row(2, { subjectCode: "NO_SUCH_SUBJECT", facultyExternalId: null }),
+          row(3, { facultyId: 99999, facultyExternalId: null }),
+        ],
+        nextCursor: null,
+        paging: { cursorField: "id", dedupeBy: "id", holdBackSeconds: 150 },
+      };
+    });
+
+    await syncAtlasAssignmentChanges({
+      schoolId,
+      schoolYearId,
+      schoolYearLabel: SCHOOL_YEAR_LABEL,
+    });
+
+    const before = await prisma.atlasAssignmentChange.findMany({
+      where: { schoolId, schoolYearId },
+      orderBy: { atlasChangeId: "asc" },
+    });
+    expect(before.map((r) => r.discrepancy)).toEqual([
+      "UNRESOLVED_SECTION",
+      "UNRESOLVED_SUBJECT",
+      "UNRESOLVED_TEACHER",
+    ]);
+
+    const result = await recomputeClassDiscrepancies(SCHOOL_YEAR_LABEL);
+    expect(result.updated).toBe(0);
+
+    const after = await prisma.atlasAssignmentChange.findMany({
+      where: { schoolId, schoolYearId },
+      orderBy: { atlasChangeId: "asc" },
+    });
+    expect(after.map((r) => r.discrepancy)).toEqual([
+      "UNRESOLVED_SECTION",
+      "UNRESOLVED_SUBJECT",
+      "UNRESOLVED_TEACHER",
+    ]);
+    expect(after.every((r) => r.resolved === false)).toBe(true);
   });
 });
