@@ -43,9 +43,15 @@ import {
 } from './atlasUtils';
 import { computeDisplayName } from './subjectDisplay';
 import { applyAtlasCovers, syncCoverPeriods, type CoverApplyEntry } from './atlasCover';
-import { recordDeparture, reactivateUserAfterRehire } from './departure';
+import { recordDeparture, reactivateUserAfterRehire, enrichRecordedDepartureReason } from './departure';
 import { migrateAimsCourseLinksForReassignedClasses } from './aimsLinkMigration';
-import { normalizeDepartures, matchDepartureClasses, type DepartureClassSelector, type DepartureReason } from './atlasDepartures';
+import {
+  normalizeDepartures,
+  matchDepartureClasses,
+  shouldEnrichDepartureReason,
+  type DepartureClassSelector,
+  type DepartureReason,
+} from './atlasDepartures';
 import { validateRotationMetadata } from './rotationMetadata';
 import {
   applyAtlasSubjectClassification,
@@ -427,12 +433,23 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
         id: true,
         departureState: true,
         departureEffectiveAt: true,
+        departureReason: true,
         teacher: { select: { id: true, employeeId: true } },
       },
     });
-    const departedTeacherIds = new Set(
-      departedRows.map((row) => row.teacher?.id).filter((id): id is string => Boolean(id)),
-    );
+    const departedByTeacherId = new Map<
+      string,
+      { userId: string; departureReason: string | null; employeeId: string }
+    >();
+    for (const row of departedRows) {
+      if (!row.teacher?.id) continue;
+      departedByTeacherId.set(row.teacher.id, {
+        userId: row.id,
+        departureReason: row.departureReason,
+        employeeId: row.teacher.employeeId,
+      });
+    }
+    const departedTeacherIds = new Set(departedByTeacherId.keys());
 
     // 2.6 Explicit ATLAS service separations (fallback when EnrollPro is unavailable).
     // `/faculty` exposes SEPARATED + serviceReason; departures[] remains RESIGNED|LEFT.
@@ -441,6 +458,7 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
       let serviceSeparationsApplied = 0;
       let serviceSeparationsScheduled = 0;
       let serviceSeparationsAlready = 0;
+      let serviceSeparationsEnriched = 0;
       let serviceSeparationsNoDate = 0;
       for (const faculty of atlasFaculty) {
         const status = String(faculty.serviceStatus ?? '').toUpperCase();
@@ -449,7 +467,6 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
         if (!Number.isFinite(atlasId)) continue;
         const smartTeacherId = facultyIndex.byAtlasId.get(atlasId);
         if (!smartTeacherId) continue;
-        if (departedTeacherIds.has(smartTeacherId)) continue;
 
         const separation = resolveAtlasServiceSeparation(faculty);
         if (!separation) {
@@ -457,6 +474,33 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
           logger.warn(
             `[AtlasSync] ${status} for ATLAS faculty ${atlasId} has no serviceEffectiveDate — departure skipped`,
           );
+          continue;
+        }
+
+        // FIX-07a2: an already-departed teacher can still have a generic stored
+        // reason (legacy RESIGNED). Enrich only the reason/source; every other
+        // field stays untouched. Never create a second departure.
+        const departed = departedByTeacherId.get(smartTeacherId);
+        if (departed) {
+          if (!shouldEnrichDepartureReason(departed.departureReason, separation.reason)) continue;
+          try {
+            const result = await enrichRecordedDepartureReason({
+              userId: departed.userId,
+              reason: separation.reason,
+              employeeId: departed.employeeId,
+            });
+            if (result.enriched) {
+              departed.departureReason = separation.reason;
+              serviceSeparationsEnriched++;
+            }
+          } catch (err: any) {
+            errors.push(
+              `ATLAS departure reason enrichment failed for faculty ${atlasId}: ${err.message}`,
+            );
+            logger.warn(
+              `[AtlasSync] Departure reason enrichment failed for faculty ${atlasId}: ${err.message}`,
+            );
+          }
           continue;
         }
 
@@ -483,11 +527,18 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
           }
         }
       }
-      if (serviceSeparationsApplied || serviceSeparationsScheduled || serviceSeparationsAlready || serviceSeparationsNoDate) {
+      if (
+        serviceSeparationsApplied ||
+        serviceSeparationsScheduled ||
+        serviceSeparationsAlready ||
+        serviceSeparationsEnriched ||
+        serviceSeparationsNoDate
+      ) {
         logger.info(
           `[AtlasSync] Service separations: applied=${serviceSeparationsApplied}, ` +
             `scheduled=${serviceSeparationsScheduled}, ` +
-            `already=${serviceSeparationsAlready}, noDate=${serviceSeparationsNoDate}`,
+            `already=${serviceSeparationsAlready}, ` +
+            `enriched=${serviceSeparationsEnriched}, noDate=${serviceSeparationsNoDate}`,
         );
       }
     } catch (err: any) {

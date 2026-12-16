@@ -1,0 +1,422 @@
+﻿FIX-07a2 PM2 - 2026-12-16T21:58:07.7633380+08:00
+
+[pm2 status]
+ΓöîΓöÇΓöÇΓöÇΓöÇΓö¼ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö¼ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö¼ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö¼ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö¼ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö¼ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö¼ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö¼ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö¼ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö¼ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö¼ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö¼ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÉ
+Γöé id Γöé name      Γöé namespace   Γöé version Γöé mode    Γöé pid      Γöé uptime Γöé Γå║    Γöé status    Γöé cpu      Γöé mem      Γöé user     Γöé watching Γöé
+Γö£ΓöÇΓöÇΓöÇΓöÇΓö╝ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö╝ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö╝ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö╝ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö╝ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö╝ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö╝ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö╝ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö╝ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö╝ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö╝ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö╝ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöñ
+Γöé 1  Γöé client    Γöé default     Γöé 0.0.0   Γöé fork    Γöé 14544    Γöé 2D     Γöé 0    Γöé online    Γöé 0%       Γöé 46.8mb   Γöé Sean     Γöé disabled Γöé
+Γöé 2  Γöé server    Γöé default     Γöé 2.0.0   Γöé fork    Γöé 24860    Γöé 62s    Γöé 2    Γöé online    Γöé 0%       Γöé 122.9mb  Γöé Sean     Γöé disabled Γöé
+ΓööΓöÇΓöÇΓöÇΓöÇΓö┤ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö┤ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö┤ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö┤ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö┤ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö┤ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö┤ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö┤ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö┤ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö┤ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö┤ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓö┤ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÿ
+host metrics | cpu: 4.1% | ram usage: 75.2% | disk: Γçô 0mb/s Γçæ 0mb/s |
+
+
+[health]
+{"status":"ok","timestamp":"2026-12-16T13:58:09.497Z"}
+
+[logs --lines 200 --nostream]
+[TAILING] Tailing last 200 lines for [server] process (change the value with --lines option)
+C:\Users\Sean\.pm2\logs\server-error.log last 200 lines:
+2|server   | {"level":"warn","timestamp":"2026-12-16T09:56:44.615Z","message":"[ScheduleFeed] ATLAS feed request failed (502)"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T09:56:50.252Z","message":"[SyncCoordinator] Partial sync ΓÇö Atlas offline. Running healthy dependency only."}
+2|server   | {"level":"warn","timestamp":"2026-12-16T09:57:13.549Z","message":"[SyncCoordinator] Partial sync ΓÇö Atlas offline. Running healthy dependency only."}
+2|server   | {"level":"warn","timestamp":"2026-12-16T09:59:13.458Z","message":"[SyncCoordinator] Partial sync ΓÇö Atlas offline. Running healthy dependency only."}
+2|server   | {"level":"warn","timestamp":"2026-12-16T10:01:54.647Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T10:01:54.647Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T10:06:54.281Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T10:06:54.282Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T10:11:53.887Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T10:11:53.887Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T10:16:54.497Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T10:16:54.497Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T10:21:59.655Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T10:21:59.656Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T10:27:01.617Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T10:27:01.617Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T10:33:44.234Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T10:33:44.234Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T10:35:58.667Z","message":"[ScheduleFeed] ATLAS feed request failed (502)"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T10:36:13.733Z","message":"[SyncCoordinator] Partial sync ΓÇö Atlas offline. Running healthy dependency only."}
+2|server   | {"level":"warn","timestamp":"2026-12-16T10:36:50.377Z","message":"[SyncCoordinator] Partial sync ΓÇö Atlas offline. Running healthy dependency only."}
+2|server   | {"level":"warn","timestamp":"2026-12-16T10:37:13.732Z","message":"[SyncCoordinator] Partial sync ΓÇö Atlas offline. Running healthy dependency only."}
+2|server   | {"level":"warn","timestamp":"2026-12-16T10:39:13.729Z","message":"[SyncCoordinator] Partial sync ΓÇö Atlas offline. Running healthy dependency only."}
+2|server   | {"level":"warn","timestamp":"2026-12-16T10:40:16.666Z","message":"[SyncCoordinator] Partial sync ΓÇö Atlas offline. Running healthy dependency only."}
+2|server   | {"level":"warn","timestamp":"2026-12-16T10:41:55.197Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T10:41:55.197Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T10:46:53.866Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T10:46:53.867Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T10:51:54.243Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T10:51:54.243Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T10:56:54.268Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T10:56:54.268Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:01:54.703Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:01:54.703Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:06:54.489Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:06:54.489Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:11:54.636Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:11:54.636Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:16:54.917Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:16:54.917Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:21:54.549Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:21:54.550Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:26:57.470Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:26:57.470Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:31:58.920Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:31:58.920Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | [CONFIG] EnrollPro is configured with a known development host (https://dev-jegs.buru-degree.ts.net/api). Set a production URL before deployment.
+2|server   | [CONFIG] AIMS is configured with a known development host (http://100.92.245.14:5000/api/v1). Set a production URL before deployment.
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:32:37.019Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:32:37.019Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:32:37.257Z","message":"[AtlasClassification] subjectCatalogVersion (missing) is not one of 2026.1 ΓÇö new classification fields skipped for this sync."}
+2|server   | [CONFIG] EnrollPro is configured with a known development host (https://dev-jegs.buru-degree.ts.net/api). Set a production URL before deployment.
+2|server   | [CONFIG] AIMS is configured with a known development host (http://100.92.245.14:5000/api/v1). Set a production URL before deployment.
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:34:32.983Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:34:32.984Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:34:33.243Z","message":"[AtlasClassification] subjectCatalogVersion (missing) is not one of 2026.1 ΓÇö new classification fields skipped for this sync."}
+2|server   | [GradeCompleteness] 20 grade gap(s) across 2 section(s) in 2026-2027; 20 missing learner-term record(s).
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:41:31.014Z","message":"[AtlasYear] runtime/context unavailable (HTTP 502: HTTP 502 https://njgrm.buru-degree.ts.net/api/v1/runtime/context?schoolId=1&verifyUpstream=true: ). Probing ATLAS for the active school year ΓÇö forward-only, inactive years rejected."}
+2|server   | {"level":"error","timestamp":"2026-12-16T11:41:31.071Z","message":"[AtlasYear] Active ATLAS school year could not be verified (ATLAS unreachable during active-year discovery). Falling back to env ATLAS_SCHOOL_YEAR_ID=1; teaching load may be stale or unavailable."}
+2|server   | [AtlasSync] ├ó┼ôΓÇö Sync failed: ATLAS active year 1 != EnrollPro active year 5 - partial rollover; teaching load not applied
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:41:36.690Z","message":"[ExternalState] AIMS DOWN (Timeout: http://100.92.245.14:5000/api/v1/public/courses/ea08e7bc-0532-41a0-9ada-40563086cd97/scores) ΓÇö fast-fail mode active"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:41:36.690Z","message":"[AimsSync] Failed for course ea08e7bc-0532-41a0-9ada-40563086cd97 (assignment cmxcv46vo01fsgkve3so960il): Timeout: http://100.92.245.14:5000/api/v1/public/courses/ea08e7bc-0532-41a0-9ada-40563086cd97/scores"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:45:01.598Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:45:01.598Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:48:33.260Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:48:33.260Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:49:27.200Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:49:27.200Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:55:59.689Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:55:59.689Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:59:27.312Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T11:59:27.312Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T12:04:28.280Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T12:04:28.280Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T12:09:27.150Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T12:09:27.150Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T12:14:44.593Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T12:14:44.593Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T12:19:28.447Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T12:19:28.447Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T12:24:29.586Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T12:24:29.586Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T12:29:30.239Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T12:29:30.239Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T12:34:37.973Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T12:34:37.973Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T12:39:30.167Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T12:39:30.167Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T12:43:15.081Z","message":"[SyncCoordinator] Partial sync ΓÇö Atlas offline. Running healthy dependency only."}
+2|server   | {"level":"warn","timestamp":"2026-12-16T12:43:22.822Z","message":"[ScheduleFeed] ATLAS feed request failed (502)"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T12:44:29.604Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T12:44:29.604Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T12:49:34.611Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T12:49:34.611Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T12:54:27.888Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T12:54:27.888Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T12:59:28.690Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T12:59:28.690Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:04:27.506Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:04:27.507Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:09:28.177Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:09:28.177Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | [CONFIG] EnrollPro is configured with a known development host (https://dev-jegs.buru-degree.ts.net/api). Set a production URL before deployment.
+2|server   | [CONFIG] AIMS is configured with a known development host (http://100.92.245.14:5000/api/v1). Set a production URL before deployment.
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:11:31.856Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:11:31.856Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:11:32.158Z","message":"[AtlasClassification] subjectCatalogVersion (missing) is not one of 2026.1 ΓÇö new classification fields skipped for this sync."}
+2|server   | [GradeCompleteness] 20 grade gap(s) across 2 section(s) in 2026-2027; 20 missing learner-term record(s).
+2|server   | [CONFIG] EnrollPro is configured with a known development host (https://dev-jegs.buru-degree.ts.net/api). Set a production URL before deployment.
+2|server   | [CONFIG] AIMS is configured with a known development host (http://100.92.245.14:5000/api/v1). Set a production URL before deployment.
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:16:11.783Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:16:11.784Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:16:12.424Z","message":"[AtlasClassification] subjectCatalogVersion (missing) is not one of 2026.1 ΓÇö new classification fields skipped for this sync."}
+2|server   | [CONFIG] EnrollPro is configured with a known development host (https://dev-jegs.buru-degree.ts.net/api). Set a production URL before deployment.
+2|server   | [CONFIG] AIMS is configured with a known development host (http://100.92.245.14:5000/api/v1). Set a production URL before deployment.
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:16:55.671Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:16:55.671Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:16:56.433Z","message":"[AtlasClassification] subjectCatalogVersion (missing) is not one of 2026.1 ΓÇö new classification fields skipped for this sync."}
+2|server   | [GradeCompleteness] 20 grade gap(s) across 2 section(s) in 2026-2027; 20 missing learner-term record(s).
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:21:42.856Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:21:42.856Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | [CONFIG] EnrollPro is configured with a known development host (https://dev-jegs.buru-degree.ts.net/api). Set a production URL before deployment.
+2|server   | [CONFIG] AIMS is configured with a known development host (http://100.92.245.14:5000/api/v1). Set a production URL before deployment.
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:23:15.064Z","message":"[AtlasYear] runtime/context unavailable (HTTP 502: HTTP 502 https://njgrm.buru-degree.ts.net/api/v1/runtime/context?schoolId=1&verifyUpstream=true: ). Probing ATLAS for the active school year ΓÇö forward-only, inactive years rejected."}
+2|server   | {"level":"error","timestamp":"2026-12-16T13:23:15.164Z","message":"[AtlasYear] Active ATLAS school year could not be verified (ATLAS unreachable during active-year discovery). Falling back to env ATLAS_SCHOOL_YEAR_ID=1; teaching load may be stale or unavailable."}
+2|server   | [AtlasSync] ├ó┼ôΓÇö Sync failed: ATLAS active year 1 != EnrollPro active year 5 - partial rollover; teaching load not applied
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:23:33.416Z","message":"[AtlasYear] runtime/context unavailable (HTTP 502: HTTP 502 https://njgrm.buru-degree.ts.net/api/v1/runtime/context?schoolId=1&verifyUpstream=true: ). Probing ATLAS for the active school year ΓÇö forward-only, inactive years rejected."}
+2|server   | {"level":"error","timestamp":"2026-12-16T13:23:33.513Z","message":"[AtlasYear] Active ATLAS school year could not be verified (ATLAS unreachable during active-year discovery). Falling back to env ATLAS_SCHOOL_YEAR_ID=1; teaching load may be stale or unavailable."}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:23:33.611Z","message":"[TeacherSync] ATLAS year mismatch (ATLAS 1, EnrollPro 5) - skipping ATLAS teaching load (fail-closed)"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:23:34.061Z","message":"[AtlasYear] runtime/context unavailable (HTTP 502: HTTP 502 https://njgrm.buru-degree.ts.net/api/v1/runtime/context?schoolId=1&verifyUpstream=true: ). Probing ATLAS for the active school year ΓÇö forward-only, inactive years rejected."}
+2|server   | {"level":"error","timestamp":"2026-12-16T13:23:34.186Z","message":"[AtlasYear] Active ATLAS school year could not be verified (ATLAS unreachable during active-year discovery). Falling back to env ATLAS_SCHOOL_YEAR_ID=1; teaching load may be stale or unavailable."}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:23:34.283Z","message":"[TeacherSync] ATLAS year mismatch (ATLAS 1, EnrollPro 5) - skipping ATLAS teaching load (fail-closed)"}
+2|server   | {"level":"error","timestamp":"2026-12-16T13:23:35.432Z","message":"[TeacherSync] Atlas error: HTTP 502 https://njgrm.buru-degree.ts.net/api/v1/faculty?schoolId=1&includeStale=true: "}
+2|server   | {"level":"error","timestamp":"2026-12-16T13:23:36.322Z","message":"[TeacherSync] Atlas error: HTTP 502 https://njgrm.buru-degree.ts.net/api/v1/faculty?schoolId=1&includeStale=true: "}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:23:55.064Z","message":"[AtlasYear] runtime/context unavailable (HTTP 502: HTTP 502 https://njgrm.buru-degree.ts.net/api/v1/runtime/context?schoolId=1&verifyUpstream=true: ). Probing ATLAS for the active school year ΓÇö forward-only, inactive years rejected."}
+2|server   | {"level":"error","timestamp":"2026-12-16T13:23:55.161Z","message":"[AtlasYear] Active ATLAS school year could not be verified (ATLAS unreachable during active-year discovery). Falling back to env ATLAS_SCHOOL_YEAR_ID=1; teaching load may be stale or unavailable."}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:23:55.258Z","message":"[TeacherSync] ATLAS year mismatch (ATLAS 1, EnrollPro 5) - skipping ATLAS teaching load (fail-closed)"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:23:55.974Z","message":"[AtlasYear] runtime/context unavailable (HTTP 502: HTTP 502 https://njgrm.buru-degree.ts.net/api/v1/runtime/context?schoolId=1&verifyUpstream=true: ). Probing ATLAS for the active school year ΓÇö forward-only, inactive years rejected."}
+2|server   | {"level":"error","timestamp":"2026-12-16T13:23:56.076Z","message":"[AtlasYear] Active ATLAS school year could not be verified (ATLAS unreachable during active-year discovery). Falling back to env ATLAS_SCHOOL_YEAR_ID=1; teaching load may be stale or unavailable."}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:23:56.177Z","message":"[TeacherSync] ATLAS year mismatch (ATLAS 1, EnrollPro 5) - skipping ATLAS teaching load (fail-closed)"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:24:07.222Z","message":"[ScheduleFeed] ATLAS feed request failed (502)"}
+2|server   | {"level":"error","timestamp":"2026-12-16T13:24:08.497Z","message":"[TeacherSync] EnrollPro error: Timeout fetching https://dev-jegs.buru-degree.ts.net/api/integration/v1/faculty?page=1&limit=200&schoolYearId=5"}
+2|server   | {"level":"error","timestamp":"2026-12-16T13:24:08.598Z","message":"[TeacherSync] Atlas error: HTTP 502 https://njgrm.buru-degree.ts.net/api/v1/faculty?schoolId=1&includeStale=true: "}
+2|server   | {"level":"error","timestamp":"2026-12-16T13:24:08.605Z","message":"[TeacherSync] Teaching sections error: EnrollPro is marked unreachable ΓÇö fast-failing request-path call to https://dev-jegs.buru-degree.ts.net/api/integration/v1/sections/65/learners?page=1&limit=50"}
+2|server   | {"level":"error","timestamp":"2026-12-16T13:24:10.735Z","message":"[TeacherSync] Atlas error: HTTP 502 https://njgrm.buru-degree.ts.net/api/v1/faculty?schoolId=1&includeStale=true: "}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:24:16.132Z","message":"[SyncCoordinator] Partial sync ΓÇö Atlas offline. Running healthy dependency only."}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:24:20.085Z","message":"[AtlasYear] runtime/context unavailable (HTTP 502: HTTP 502 https://njgrm.buru-degree.ts.net/api/v1/runtime/context?schoolId=1&verifyUpstream=true: ). Probing ATLAS for the active school year ΓÇö forward-only, inactive years rejected."}
+2|server   | {"level":"error","timestamp":"2026-12-16T13:24:20.181Z","message":"[AtlasYear] Active ATLAS school year could not be verified (ATLAS unreachable during active-year discovery). Falling back to env ATLAS_SCHOOL_YEAR_ID=1; teaching load may be stale or unavailable."}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:24:20.279Z","message":"[TeacherSync] ATLAS year mismatch (ATLAS 1, EnrollPro 5) - skipping ATLAS teaching load (fail-closed)"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:24:20.528Z","message":"[AtlasYear] runtime/context unavailable (HTTP 502: HTTP 502 https://njgrm.buru-degree.ts.net/api/v1/runtime/context?schoolId=1&verifyUpstream=true: ). Probing ATLAS for the active school year ΓÇö forward-only, inactive years rejected."}
+2|server   | {"level":"error","timestamp":"2026-12-16T13:24:20.626Z","message":"[AtlasYear] Active ATLAS school year could not be verified (ATLAS unreachable during active-year discovery). Falling back to env ATLAS_SCHOOL_YEAR_ID=1; teaching load may be stale or unavailable."}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:24:21.081Z","message":"[TeacherSync] ATLAS year mismatch (ATLAS 1, EnrollPro 5) - skipping ATLAS teaching load (fail-closed)"}
+2|server   | {"level":"error","timestamp":"2026-12-16T13:24:27.214Z","message":"[TeacherSync] Atlas error: HTTP 502 https://njgrm.buru-degree.ts.net/api/v1/faculty?schoolId=1&includeStale=true: "}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:24:45.417Z","message":"[AtlasYear] runtime/context unavailable (HTTP 502: HTTP 502 https://njgrm.buru-degree.ts.net/api/v1/runtime/context?schoolId=1&verifyUpstream=true: ). Probing ATLAS for the active school year ΓÇö forward-only, inactive years rejected."}
+2|server   | {"level":"error","timestamp":"2026-12-16T13:24:45.515Z","message":"[AtlasYear] Active ATLAS school year could not be verified (ATLAS unreachable during active-year discovery). Falling back to env ATLAS_SCHOOL_YEAR_ID=1; teaching load may be stale or unavailable."}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:24:45.610Z","message":"[TeacherSync] ATLAS year mismatch (ATLAS 1, EnrollPro 5) - skipping ATLAS teaching load (fail-closed)"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:24:45.947Z","message":"[AtlasYear] runtime/context unavailable (HTTP 502: HTTP 502 https://njgrm.buru-degree.ts.net/api/v1/runtime/context?schoolId=1&verifyUpstream=true: ). Probing ATLAS for the active school year ΓÇö forward-only, inactive years rejected."}
+2|server   | {"level":"error","timestamp":"2026-12-16T13:24:46.048Z","message":"[AtlasYear] Active ATLAS school year could not be verified (ATLAS unreachable during active-year discovery). Falling back to env ATLAS_SCHOOL_YEAR_ID=1; teaching load may be stale or unavailable."}
+2|server   | {"level":"error","timestamp":"2026-12-16T13:24:46.050Z","message":"[TeacherSync] EnrollPro error: Timeout fetching https://dev-jegs.buru-degree.ts.net/api/integration/v1/faculty?page=1&limit=200&schoolYearId=5"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:24:46.149Z","message":"[TeacherSync] ATLAS year mismatch (ATLAS 1, EnrollPro 5) - skipping ATLAS teaching load (fail-closed)"}
+2|server   | {"level":"error","timestamp":"2026-12-16T13:24:46.149Z","message":"[TeacherSync] EnrollPro error: EnrollPro is marked unreachable ΓÇö fast-failing request-path call to https://dev-jegs.buru-degree.ts.net/api/integration/v1/faculty?page=1&limit=200"}
+2|server   | {"level":"error","timestamp":"2026-12-16T13:24:46.151Z","message":"[TeacherSync] Atlas error: HTTP 502 https://njgrm.buru-degree.ts.net/api/v1/faculty?schoolId=1&includeStale=true: "}
+2|server   | {"level":"error","timestamp":"2026-12-16T13:24:46.157Z","message":"[TeacherSync] Teaching sections error: EnrollPro is marked unreachable ΓÇö fast-failing request-path call to https://dev-jegs.buru-degree.ts.net/api/integration/v1/sections?page=1&limit=200&schoolYearId=5"}
+2|server   | {"level":"error","timestamp":"2026-12-16T13:24:46.249Z","message":"[TeacherSync] Atlas error: HTTP 502 https://njgrm.buru-degree.ts.net/api/v1/faculty?schoolId=1&includeStale=true: "}
+2|server   | {"level":"error","timestamp":"2026-12-16T13:24:46.251Z","message":"[TeacherSync] Teaching sections error: EnrollPro is marked unreachable ΓÇö fast-failing request-path call to https://dev-jegs.buru-degree.ts.net/api/integration/v1/sections?page=1&limit=200&schoolYearId=5"}
+2|server   | [GradeCompleteness] 20 grade gap(s) across 2 section(s) in 2026-2027; 20 missing learner-term record(s).
+2|server   | {"level":"error","timestamp":"2026-12-16T13:25:00.997Z","message":"[TeacherSync] EnrollPro error: EnrollPro is marked unreachable ΓÇö fast-failing request-path call to https://dev-jegs.buru-degree.ts.net/api/integration/v1/faculty?page=1&limit=200"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:25:06.342Z","message":"[TeacherSync] ATLAS teaching load skipped - year mismatch (fail-closed)"}
+2|server   | {"level":"error","timestamp":"2026-12-16T13:25:40.720Z","message":"[TeacherSync] EnrollPro error: Timeout fetching https://dev-jegs.buru-degree.ts.net/api/integration/v1/faculty?page=1&limit=200&schoolYearId=5"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:26:03.541Z","message":"[TeacherSync] Effective load fetch: unreachable ΓÇö no live data applied"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:26:52.926Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:26:52.927Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:26:53.319Z","message":"[AtlasClassification] subjectCatalogVersion (missing) is not one of 2026.1 ΓÇö new classification fields skipped for this sync."}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:27:59.669Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:27:59.669Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:32:59.750Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:32:59.750Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:38:00.155Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:38:00.155Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:38:46.195Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:38:46.196Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:42:56.396Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:42:56.396Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:47:55.912Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:47:55.912Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | [CONFIG] EnrollPro is configured with a known development host (https://dev-jegs.buru-degree.ts.net/api). Set a production URL before deployment.
+2|server   | [CONFIG] AIMS is configured with a known development host (http://100.92.245.14:5000/api/v1). Set a production URL before deployment.
+2|server   | [CONFIG] EnrollPro is configured with a known development host (https://dev-jegs.buru-degree.ts.net/api). Set a production URL before deployment.
+2|server   | [CONFIG] AIMS is configured with a known development host (http://100.92.245.14:5000/api/v1). Set a production URL before deployment.
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:51:30.801Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:51:30.801Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:51:31.104Z","message":"[AtlasClassification] subjectCatalogVersion (missing) is not one of 2026.1 ΓÇö new classification fields skipped for this sync."}
+2|server   | [GradeCompleteness] 20 grade gap(s) across 2 section(s) in 2026-2027; 20 missing learner-term record(s).
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:56:24.977Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:56:24.977Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | [CONFIG] EnrollPro is configured with a known development host (https://dev-jegs.buru-degree.ts.net/api). Set a production URL before deployment.
+2|server   | [CONFIG] AIMS is configured with a known development host (http://100.92.245.14:5000/api/v1). Set a production URL before deployment.
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:57:23.919Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 3 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:57:23.919Z","message":"[AtlasSync] DROPPED_FROM_ROLLS for ATLAS faculty 20 has no serviceEffectiveDate ΓÇö departure skipped"}
+2|server   | {"level":"warn","timestamp":"2026-12-16T13:57:24.169Z","message":"[AtlasClassification] subjectCatalogVersion (missing) is not one of 2026.1 ΓÇö new classification fields skipped for this sync."}
+
+C:\Users\Sean\.pm2\logs\server-out.log last 200 lines:
+2|server   | {"level":"info","timestamp":"2026-12-16T13:32:52.644Z","message":"[EnrollProSync] Learner 202500000011 (TRANSFERRED) has no EnrollPro section ΓÇö enrollment assigned to placeholder UNASSIGNED/GRADE_8 (2026-2027)."}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:32:53.062Z","message":"[EnrollProSync] Lifecycle: fetched 128 students from SMART feed"}
+2|server   | [EnrollProSync] Lifecycle: 1 enrollment(s) updated with drop/transfer info
+2|server   | {"level":"info","timestamp":"2026-12-16T13:32:53.203Z","message":"[EnrollProSync] Lifecycle: 128 total, 1 updated, 0 no LRN, 0 no DB student, 0 no enrollment, 127 no change"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:32:55.034Z","message":"[Prune] Completed for 2026-2027: suspended=0, deleted=0, orphanUsers=0, sections=0, students=0"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:32:55.034Z","message":"[SyncCoordinator] Prune completed: suspended=0, deleted=0, sections=0, students=0"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:32:55.098Z","message":"[syncTransferees] Fetched 2 transferee records from EnrollPro (SY 2026-2027, EP id 5, contract=1.1, generatedAt=2026-12-16T13:32:56.417Z)"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:32:55.102Z","message":"[syncTransferees] Done: 0 tagged, 0 app refs, 0 detail updates, 0 unmatched"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:32:59.750Z","message":"[AtlasSync] Service separations: applied=0, scheduled=0, already=0, noDate=2"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:32:59.750Z","message":"[AtlasSync] Faculty index source=directory candidates=66 matched=46 (externalId=46, employeeId=0, email=0)"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:33:02.767Z","message":"[AtlasSync] Effective teaching load: state=POPULATED, assignments=128, version=2035363903"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:33:02.771Z","message":"[AtlasSync] Version 2035363903 already applied for scope 1:5 ├óΓé¼ΓÇ¥ skipping upserts (stale-check still runs)"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:33:02.772Z","message":"[AtlasCover] covers=0 cleared=0"}
+2|server   | [AtlasSync] Stale-check: softArchived=0, reactivated=0, preserved=35.
+2|server   | {"level":"info","timestamp":"2026-12-16T13:33:15.400Z","message":"[AtlasSync] Published schedule unchanged (revision identity + counts match) ΓÇö ScheduleEntry rewrite skipped"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:33:16.063Z","message":"[SyncCoordinator] AIMS sync: 2 courses, 3 scores, 0 unmatched"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:33:16.063Z","message":"[SyncCoordinator] Γ£ö Sync cycle #5 complete in 24309ms | EnrollPro: 128 learners, 12 advisories | ATLAS: 46 teachers matched | Branding: skipped"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:37:53.781Z","message":"[EnrollProSync] Learner 202500000011 (TRANSFERRED) has no EnrollPro section ΓÇö enrollment assigned to placeholder UNASSIGNED/GRADE_8 (2026-2027)."}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:37:54.369Z","message":"[EnrollProSync] Lifecycle: fetched 128 students from SMART feed"}
+2|server   | [EnrollProSync] Lifecycle: 1 enrollment(s) updated with drop/transfer info
+2|server   | {"level":"info","timestamp":"2026-12-16T13:37:54.550Z","message":"[EnrollProSync] Lifecycle: 128 total, 1 updated, 0 no LRN, 0 no DB student, 0 no enrollment, 127 no change"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:37:58.931Z","message":"[Prune] Completed for 2026-2027: suspended=0, deleted=0, orphanUsers=0, sections=0, students=0"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:37:58.931Z","message":"[SyncCoordinator] Prune completed: suspended=0, deleted=0, sections=0, students=0"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:37:59.025Z","message":"[syncTransferees] Fetched 2 transferee records from EnrollPro (SY 2026-2027, EP id 5, contract=1.1, generatedAt=2026-12-16T13:38:00.325Z)"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:37:59.029Z","message":"[syncTransferees] Done: 0 tagged, 0 app refs, 0 detail updates, 0 unmatched"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:38:00.155Z","message":"[AtlasSync] Service separations: applied=0, scheduled=0, already=0, noDate=2"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:38:00.155Z","message":"[AtlasSync] Faculty index source=directory candidates=66 matched=46 (externalId=46, employeeId=0, email=0)"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:38:01.022Z","message":"[AtlasSync] Effective teaching load: state=POPULATED, assignments=128, version=2035363903"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:38:01.027Z","message":"[AtlasSync] Version 2035363903 already applied for scope 1:5 ├óΓé¼ΓÇ¥ skipping upserts (stale-check still runs)"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:38:01.030Z","message":"[AtlasCover] covers=0 cleared=0"}
+2|server   | [AtlasSync] Stale-check: softArchived=0, reactivated=0, preserved=35.
+2|server   | {"level":"info","timestamp":"2026-12-16T13:38:03.005Z","message":"[AtlasSync] Published schedule unchanged (revision identity + counts match) ΓÇö ScheduleEntry rewrite skipped"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:38:03.523Z","message":"[SyncCoordinator] AIMS sync: 2 courses, 3 scores, 0 unmatched"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:38:03.523Z","message":"[SyncCoordinator] Γ£ö Sync cycle #6 complete in 11650ms | EnrollPro: 128 learners, 12 advisories | ATLAS: 46 teachers matched | Branding: skipped"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:38:34.541Z","message":"[EnrollProWebhook] Sync requested (topics: audit-logs:list)"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:38:35.027Z","message":"[Auth] Authenticated & synced user \"***0001\" (TEACHER) via EnrollPro live SSOT."}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:38:36.243Z","message":"[EnrollProSync] Learner 202500000011 (TRANSFERRED) has no EnrollPro section ΓÇö enrollment assigned to placeholder UNASSIGNED/GRADE_8 (2026-2027)."}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:38:36.876Z","message":"[EnrollProSync] Lifecycle: fetched 128 students from SMART feed"}
+2|server   | [EnrollProSync] Lifecycle: 1 enrollment(s) updated with drop/transfer info
+2|server   | {"level":"info","timestamp":"2026-12-16T13:38:37.043Z","message":"[EnrollProSync] Lifecycle: 128 total, 1 updated, 0 no LRN, 0 no DB student, 0 no enrollment, 127 no change"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:38:38.045Z","message":"[EnrollProWebhook] Sync requested (topics: audit-logs:list)"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:38:39.669Z","message":"[Auth] Authenticated & synced user \"***0001\" (TEACHER) via EnrollPro live SSOT."}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:38:41.459Z","message":"[EnrollProWebhook] Sync requested (topics: audit-logs:list)"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:38:41.542Z","message":"[EnrollProWebhook] Sync requested (topics: audit-logs:list)"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:38:41.548Z","message":"[EnrollProWebhook] Sync requested (topics: audit-logs:list)"}
+2|server   | [TeacherSync] Advisory not found in EnrollPro for employeeId=***0001. Preserving any existing advisory links set by AtlasSync.
+2|server   | [TeacherSync] Preserved existing assignments for teacherId=cmwx7iury002vr4ve7yx2vnsd; stale archival is disabled in teacher-level sync (global Atlas sync handles this).
+2|server   | [TeacherSync] ATLAS /faculty/advisers: no advisory assigned for atlasMember.id=29
+2|server   | [TeacherSync] Advisory not found in EnrollPro for employeeId=***0001. Preserving any existing advisory links set by AtlasSync.
+2|server   | [TeacherSync] Teaching "GOLD" (GRADE_10) (EP ids=[65]): 11 learners aggregated
+2|server   | [TeacherSync] Preserved existing assignments for teacherId=cmwx7iury002vr4ve7yx2vnsd; stale archival is disabled in teacher-level sync (global Atlas sync handles this).
+2|server   | [TeacherSync] ATLAS /faculty/advisers: no advisory assigned for atlasMember.id=29
+2|server   | [TeacherSync] Teaching "GOLD" (GRADE_10) (EP ids=[65]): 11 learners aggregated
+2|server   | [TeacherSync] Teaching "JADE" (GRADE_10) (EP ids=[64]): 10 learners aggregated
+2|server   | [TeacherSync] Teaching "SILVER" (GRADE_10) (EP ids=[63]): 9 learners aggregated
+2|server   | [TeacherSync] Teaching "JADE" (GRADE_10) (EP ids=[64]): 10 learners aggregated
+2|server   | [TeacherSync] Teaching "TULIP" (GRADE_9) (EP ids=[73]): 11 learners aggregated
+2|server   | [TeacherSync] Teaching "SILVER" (GRADE_10) (EP ids=[63]): 9 learners aggregated
+2|server   | [TeacherSync] Done for 1000001: advisory=none, students=0/0, assignments=4 (Atlas had 4), errors=2
+2|server   | [TeacherSync] Teaching "TULIP" (GRADE_9) (EP ids=[73]): 11 learners aggregated
+2|server   | [TeacherSync] Done for 1000001: advisory=none, students=0/0, assignments=4 (Atlas had 4), errors=2
+2|server   | {"level":"info","timestamp":"2026-12-16T13:38:45.130Z","message":"[Prune] Completed for 2026-2027: suspended=0, deleted=0, orphanUsers=0, sections=0, students=0"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:38:45.131Z","message":"[SyncCoordinator] Prune completed: suspended=0, deleted=0, sections=0, students=0"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:38:45.231Z","message":"[syncTransferees] Fetched 2 transferee records from EnrollPro (SY 2026-2027, EP id 5, contract=1.1, generatedAt=2026-12-16T13:38:46.527Z)"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:38:45.235Z","message":"[syncTransferees] Done: 0 tagged, 0 app refs, 0 detail updates, 0 unmatched"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:38:46.196Z","message":"[AtlasSync] Service separations: applied=0, scheduled=0, already=0, noDate=2"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:38:46.196Z","message":"[AtlasSync] Faculty index source=directory candidates=66 matched=46 (externalId=46, employeeId=0, email=0)"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:38:46.805Z","message":"[AtlasSync] Effective teaching load: state=POPULATED, assignments=128, version=2035363903"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:38:46.809Z","message":"[AtlasSync] Version 2035363903 already applied for scope 1:5 ├óΓé¼ΓÇ¥ skipping upserts (stale-check still runs)"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:38:46.811Z","message":"[AtlasCover] covers=0 cleared=0"}
+2|server   | [AtlasSync] Stale-check: softArchived=0, reactivated=0, preserved=35.
+2|server   | {"level":"info","timestamp":"2026-12-16T13:38:48.707Z","message":"[AtlasSync] Published schedule unchanged (revision identity + counts match) ΓÇö ScheduleEntry rewrite skipped"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:38:48.924Z","message":"[SyncCoordinator] AIMS sync: 2 courses, 3 scores, 0 unmatched"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:38:48.924Z","message":"[SyncCoordinator] Γ£ö Sync cycle #7 complete in 13862ms | EnrollPro: 128 learners, 12 advisories | ATLAS: 46 teachers matched | Branding: skipped"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:42:53.214Z","message":"[EnrollProSync] Learner 202500000011 (TRANSFERRED) has no EnrollPro section ΓÇö enrollment assigned to placeholder UNASSIGNED/GRADE_8 (2026-2027)."}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:42:53.615Z","message":"[EnrollProSync] Lifecycle: fetched 128 students from SMART feed"}
+2|server   | [EnrollProSync] Lifecycle: 1 enrollment(s) updated with drop/transfer info
+2|server   | {"level":"info","timestamp":"2026-12-16T13:42:53.743Z","message":"[EnrollProSync] Lifecycle: 128 total, 1 updated, 0 no LRN, 0 no DB student, 0 no enrollment, 127 no change"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:42:55.646Z","message":"[Prune] Completed for 2026-2027: suspended=0, deleted=0, orphanUsers=0, sections=0, students=0"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:42:55.647Z","message":"[SyncCoordinator] Prune completed: suspended=0, deleted=0, sections=0, students=0"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:42:55.708Z","message":"[syncTransferees] Fetched 2 transferee records from EnrollPro (SY 2026-2027, EP id 5, contract=1.1, generatedAt=2026-12-16T13:42:57.043Z)"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:42:55.711Z","message":"[syncTransferees] Done: 0 tagged, 0 app refs, 0 detail updates, 0 unmatched"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:42:56.396Z","message":"[AtlasSync] Service separations: applied=0, scheduled=0, already=0, noDate=2"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:42:56.396Z","message":"[AtlasSync] Faculty index source=directory candidates=66 matched=46 (externalId=46, employeeId=0, email=0)"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:42:57.193Z","message":"[AtlasSync] Effective teaching load: state=POPULATED, assignments=128, version=2035363903"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:42:57.196Z","message":"[AtlasSync] Version 2035363903 already applied for scope 1:5 ├óΓé¼ΓÇ¥ skipping upserts (stale-check still runs)"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:42:57.197Z","message":"[AtlasCover] covers=0 cleared=0"}
+2|server   | [AtlasSync] Stale-check: softArchived=0, reactivated=0, preserved=35.
+2|server   | {"level":"info","timestamp":"2026-12-16T13:42:59.011Z","message":"[AtlasSync] Published schedule unchanged (revision identity + counts match) ΓÇö ScheduleEntry rewrite skipped"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:43:01.225Z","message":"[SyncCoordinator] AIMS sync: 2 courses, 3 scores, 0 unmatched"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:43:01.225Z","message":"[SyncCoordinator] Γ£ö Sync cycle #8 complete in 9506ms | EnrollPro: 128 learners, 12 advisories | ATLAS: 46 teachers matched | Branding: skipped"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:47:52.603Z","message":"[EnrollProSync] Learner 202500000011 (TRANSFERRED) has no EnrollPro section ΓÇö enrollment assigned to placeholder UNASSIGNED/GRADE_8 (2026-2027)."}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:47:52.966Z","message":"[EnrollProSync] Lifecycle: fetched 128 students from SMART feed"}
+2|server   | [EnrollProSync] Lifecycle: 1 enrollment(s) updated with drop/transfer info
+2|server   | {"level":"info","timestamp":"2026-12-16T13:47:53.098Z","message":"[EnrollProSync] Lifecycle: 128 total, 1 updated, 0 no LRN, 0 no DB student, 0 no enrollment, 127 no change"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:47:54.585Z","message":"[Prune] Completed for 2026-2027: suspended=0, deleted=0, orphanUsers=0, sections=0, students=0"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:47:54.585Z","message":"[SyncCoordinator] Prune completed: suspended=0, deleted=0, sections=0, students=0"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:47:54.659Z","message":"[syncTransferees] Fetched 2 transferee records from EnrollPro (SY 2026-2027, EP id 5, contract=1.1, generatedAt=2026-12-16T13:47:56.003Z)"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:47:54.664Z","message":"[syncTransferees] Done: 0 tagged, 0 app refs, 0 detail updates, 0 unmatched"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:47:55.912Z","message":"[AtlasSync] Service separations: applied=0, scheduled=0, already=0, noDate=2"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:47:55.912Z","message":"[AtlasSync] Faculty index source=directory candidates=66 matched=46 (externalId=46, employeeId=0, email=0)"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:47:56.519Z","message":"[AtlasSync] Effective teaching load: state=POPULATED, assignments=128, version=2035363903"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:47:56.522Z","message":"[AtlasSync] Version 2035363903 already applied for scope 1:5 ├óΓé¼ΓÇ¥ skipping upserts (stale-check still runs)"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:47:56.524Z","message":"[AtlasCover] covers=0 cleared=0"}
+2|server   | [AtlasSync] Stale-check: softArchived=0, reactivated=0, preserved=35.
+2|server   | {"level":"info","timestamp":"2026-12-16T13:47:58.858Z","message":"[AtlasSync] Published schedule unchanged (revision identity + counts match) ΓÇö ScheduleEntry rewrite skipped"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:47:59.382Z","message":"[SyncCoordinator] AIMS sync: 2 courses, 3 scores, 0 unmatched"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:47:59.382Z","message":"[SyncCoordinator] Γ£ö Sync cycle #9 complete in 7647ms | EnrollPro: 128 learners, 12 advisories | ATLAS: 46 teachers matched | Branding: skipped"}
+2|server   | [INFO] 21:51:06 Restarting: C:\Users\Sean\Desktop\SMART_FINAL_CAPSTONE\server\src\lib\departure.ts has been modified
+2|server   | [dotenv@17.3.1] injecting env (47) from .env -- tip: ≡ƒ¢á∩╕Å  run anywhere with `dotenvx run -- yourcommand`
+2|server   | Server running on http://localhost:5003
+2|server   | [SyncCoordinator] Scheduler started ΓÇö syncing every 5 min. Branding every 60 min. First sync in 5s.
+2|server   | {"level":"info","timestamp":"2026-12-16T13:51:09.237Z","message":"[ScheduleFeed] poller started ΓÇö every 60s (school 1), pull only"}
+2|server   | [Scheduler] Auto-term advancement scheduler started (checks every 1 hour)
+2|server   | [Scheduler] Retention cleanup scheduler started (runs daily)
+2|server   | [Scheduler] Grade completeness scheduler started (runs daily)
+2|server   | {"level":"info","timestamp":"2026-12-16T13:51:15.300Z","message":"[EnrollProWebhook] Sync requested (topics: audit-logs:list)"}
+2|server   | [SyncCoordinator] Sync already running, skipping.
+2|server   | {"level":"info","timestamp":"2026-12-16T13:51:16.117Z","message":"[EnrollProSync] Learner 202500000011 (TRANSFERRED) has no EnrollPro section ΓÇö enrollment assigned to placeholder UNASSIGNED/GRADE_8 (2026-2027)."}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:51:16.710Z","message":"[EnrollProSync] Lifecycle: fetched 128 students from SMART feed"}
+2|server   | [EnrollProSync] Lifecycle: 1 enrollment(s) updated with drop/transfer info
+2|server   | {"level":"info","timestamp":"2026-12-16T13:51:16.856Z","message":"[EnrollProSync] Lifecycle: 128 total, 1 updated, 0 no LRN, 0 no DB student, 0 no enrollment, 127 no change"}
+2|server   | [INFO] 21:51:17 Restarting: C:\Users\Sean\Desktop\SMART_FINAL_CAPSTONE\server\src\lib\atlasSync.ts has been modified
+2|server   | [dotenv@17.3.1] injecting env (47) from .env -- tip: ≡ƒ¢á∩╕Å  run anywhere with `dotenvx run -- yourcommand`
+2|server   | Server running on http://localhost:5003
+2|server   | [SyncCoordinator] Scheduler started ΓÇö syncing every 5 min. Branding every 60 min. First sync in 5s.
+2|server   | {"level":"info","timestamp":"2026-12-16T13:51:20.662Z","message":"[ScheduleFeed] poller started ΓÇö every 60s (school 1), pull only"}
+2|server   | [Scheduler] Auto-term advancement scheduler started (checks every 1 hour)
+2|server   | [Scheduler] Retention cleanup scheduler started (runs daily)
+2|server   | [Scheduler] Grade completeness scheduler started (runs daily)
+2|server   | {"level":"info","timestamp":"2026-12-16T13:51:26.748Z","message":"[EnrollProWebhook] Sync requested (topics: audit-logs:list)"}
+2|server   | [SyncCoordinator] Sync already running, skipping.
+2|server   | {"level":"info","timestamp":"2026-12-16T13:51:27.577Z","message":"[EnrollProSync] Learner 202500000011 (TRANSFERRED) has no EnrollPro section ΓÇö enrollment assigned to placeholder UNASSIGNED/GRADE_8 (2026-2027)."}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:51:28.179Z","message":"[EnrollProSync] Lifecycle: fetched 128 students from SMART feed"}
+2|server   | [EnrollProSync] Lifecycle: 1 enrollment(s) updated with drop/transfer info
+2|server   | {"level":"info","timestamp":"2026-12-16T13:51:28.322Z","message":"[EnrollProSync] Lifecycle: 128 total, 1 updated, 0 no LRN, 0 no DB student, 0 no enrollment, 127 no change"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:51:29.717Z","message":"[Prune] Completed for 2026-2027: suspended=0, deleted=0, orphanUsers=0, sections=0, students=0"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:51:29.717Z","message":"[SyncCoordinator] Prune completed: suspended=0, deleted=0, sections=0, students=0"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:51:29.825Z","message":"[syncTransferees] Fetched 2 transferee records from EnrollPro (SY 2026-2027, EP id 5, contract=1.1, generatedAt=2026-12-16T13:51:31.174Z)"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:51:29.829Z","message":"[syncTransferees] Done: 0 tagged, 0 app refs, 0 detail updates, 0 unmatched"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:51:30.862Z","message":"[Departure] Enriched recorded departure reason for 1000014: RESIGNED ΓåÆ RETIRED_OR_RESIGNED"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:51:30.862Z","message":"[AtlasSync] Service separations: applied=0, scheduled=0, already=0, enriched=1, noDate=2"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:51:30.862Z","message":"[AtlasSync] Faculty index source=directory candidates=66 matched=46 (externalId=46, employeeId=0, email=0)"}
+2|server   | [Scheduler] Using EnrollPro clock: 2026-06-13T02:35:28.069Z
+2|server   | {"level":"info","timestamp":"2026-12-16T13:51:31.467Z","message":"[AtlasSync] Effective teaching load: state=POPULATED, assignments=128, version=2035363903"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:51:31.482Z","message":"[AtlasSync] Version 2035363903 already applied for scope 1:5 ├óΓé¼ΓÇ¥ skipping upserts (stale-check still runs)"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:51:31.489Z","message":"[AtlasCover] covers=0 cleared=0"}
+2|server   | [AtlasSync] Stale-check: softArchived=0, reactivated=0, preserved=35.
+2|server   | {"level":"info","timestamp":"2026-12-16T13:51:33.353Z","message":"[AtlasSync] Published schedule unchanged (revision identity + counts match) ΓÇö ScheduleEntry rewrite skipped"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:51:33.760Z","message":"[BrandingSync] Synced term dates from EnrollPro /school-years/5: T1=2026-06-08-2026-09-15, T2=2026-09-16-2026-12-18, T3=2027-01-04-2027-04-08"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:51:33.814Z","message":"[BrandingSync] Synced active term from EnrollPro: T1 (schoolYearId=5)"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:51:34.107Z","message":"[SyncCoordinator] AIMS sync: 2 courses, 3 scores, 0 unmatched"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:51:34.107Z","message":"[SyncCoordinator] Γ£ö Sync cycle #1 complete in 8121ms | EnrollPro: 128 learners, 12 advisories | ATLAS: 46 teachers matched | Branding: synced"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:56:22.135Z","message":"[EnrollProSync] Learner 202500000011 (TRANSFERRED) has no EnrollPro section ΓÇö enrollment assigned to placeholder UNASSIGNED/GRADE_8 (2026-2027)."}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:56:22.585Z","message":"[EnrollProSync] Lifecycle: fetched 128 students from SMART feed"}
+2|server   | [EnrollProSync] Lifecycle: 1 enrollment(s) updated with drop/transfer info
+2|server   | {"level":"info","timestamp":"2026-12-16T13:56:22.757Z","message":"[EnrollProSync] Lifecycle: 128 total, 1 updated, 0 no LRN, 0 no DB student, 0 no enrollment, 127 no change"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:56:24.138Z","message":"[Prune] Completed for 2026-2027: suspended=0, deleted=0, orphanUsers=0, sections=0, students=0"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:56:24.138Z","message":"[SyncCoordinator] Prune completed: suspended=0, deleted=0, sections=0, students=0"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:56:24.208Z","message":"[syncTransferees] Fetched 2 transferee records from EnrollPro (SY 2026-2027, EP id 5, contract=1.1, generatedAt=2026-12-16T13:56:25.565Z)"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:56:24.212Z","message":"[syncTransferees] Done: 0 tagged, 0 app refs, 0 detail updates, 0 unmatched"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:56:24.977Z","message":"[AtlasSync] Service separations: applied=0, scheduled=0, already=0, enriched=0, noDate=2"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:56:24.977Z","message":"[AtlasSync] Faculty index source=directory candidates=66 matched=46 (externalId=46, employeeId=0, email=0)"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:56:25.526Z","message":"[AtlasSync] Effective teaching load: state=POPULATED, assignments=128, version=2035363903"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:56:25.529Z","message":"[AtlasSync] Version 2035363903 already applied for scope 1:5 ├óΓé¼ΓÇ¥ skipping upserts (stale-check still runs)"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:56:25.531Z","message":"[AtlasCover] covers=0 cleared=0"}
+2|server   | [AtlasSync] Stale-check: softArchived=0, reactivated=0, preserved=35.
+2|server   | {"level":"info","timestamp":"2026-12-16T13:56:27.556Z","message":"[AtlasSync] Published schedule unchanged (revision identity + counts match) ΓÇö ScheduleEntry rewrite skipped"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:56:28.230Z","message":"[SyncCoordinator] AIMS sync: 2 courses, 3 scores, 0 unmatched"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:56:28.230Z","message":"[SyncCoordinator] Γ£ö Sync cycle #2 complete in 6977ms | EnrollPro: 128 learners, 12 advisories | ATLAS: 46 teachers matched | Branding: skipped"}
+2|server   | [INFO] 21:57:07 ts-node-dev ver. 2.0.0 (using ts-node ver. 10.9.2, typescript ver. 6.0.2)
+2|server   | [dotenv@17.3.1] injecting env (47) from .env -- tip: ΓÜí∩╕Å secrets for agents: https://dotenvx.com/as2
+2|server   | Server running on http://localhost:5003
+2|server   | [SyncCoordinator] Scheduler started ΓÇö syncing every 5 min. Branding every 60 min. First sync in 5s.
+2|server   | {"level":"info","timestamp":"2026-12-16T13:57:13.159Z","message":"[ScheduleFeed] poller started ΓÇö every 60s (school 1), pull only"}
+2|server   | [Scheduler] Auto-term advancement scheduler started (checks every 1 hour)
+2|server   | [Scheduler] Retention cleanup scheduler started (runs daily)
+2|server   | [Scheduler] Grade completeness scheduler started (runs daily)
+2|server   | {"level":"info","timestamp":"2026-12-16T13:57:19.265Z","message":"[EnrollProWebhook] Sync requested (topics: audit-logs:list)"}
+2|server   | [SyncCoordinator] Sync already running, skipping.
+2|server   | {"level":"info","timestamp":"2026-12-16T13:57:20.113Z","message":"[EnrollProSync] Learner 202500000011 (TRANSFERRED) has no EnrollPro section ΓÇö enrollment assigned to placeholder UNASSIGNED/GRADE_8 (2026-2027)."}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:57:20.722Z","message":"[EnrollProSync] Lifecycle: fetched 128 students from SMART feed"}
+2|server   | [EnrollProSync] Lifecycle: 1 enrollment(s) updated with drop/transfer info
+2|server   | {"level":"info","timestamp":"2026-12-16T13:57:20.884Z","message":"[EnrollProSync] Lifecycle: 128 total, 1 updated, 0 no LRN, 0 no DB student, 0 no enrollment, 127 no change"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:57:22.637Z","message":"[Prune] Completed for 2026-2027: suspended=0, deleted=0, orphanUsers=0, sections=0, students=0"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:57:22.637Z","message":"[SyncCoordinator] Prune completed: suspended=0, deleted=0, sections=0, students=0"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:57:22.708Z","message":"[syncTransferees] Fetched 2 transferee records from EnrollPro (SY 2026-2027, EP id 5, contract=1.1, generatedAt=2026-12-16T13:57:24.066Z)"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:57:22.713Z","message":"[syncTransferees] Done: 0 tagged, 0 app refs, 0 detail updates, 0 unmatched"}
+2|server   | [Scheduler] Using EnrollPro clock: 2026-06-13T02:41:20.457Z
+2|server   | {"level":"info","timestamp":"2026-12-16T13:57:23.919Z","message":"[AtlasSync] Service separations: applied=0, scheduled=0, already=0, enriched=0, noDate=2"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:57:23.919Z","message":"[AtlasSync] Faculty index source=directory candidates=66 matched=46 (externalId=46, employeeId=0, email=0)"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:57:24.506Z","message":"[AtlasSync] Effective teaching load: state=POPULATED, assignments=128, version=2035363903"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:57:24.512Z","message":"[AtlasSync] Version 2035363903 already applied for scope 1:5 ├óΓé¼ΓÇ¥ skipping upserts (stale-check still runs)"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:57:24.515Z","message":"[AtlasCover] covers=0 cleared=0"}
+2|server   | [AtlasSync] Stale-check: softArchived=0, reactivated=0, preserved=35.
+2|server   | {"level":"info","timestamp":"2026-12-16T13:57:26.391Z","message":"[AtlasSync] Published schedule unchanged (revision identity + counts match) ΓÇö ScheduleEntry rewrite skipped"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:57:26.807Z","message":"[BrandingSync] Synced term dates from EnrollPro /school-years/5: T1=2026-06-08-2026-09-15, T2=2026-09-16-2026-12-18, T3=2027-01-04-2027-04-08"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:57:26.866Z","message":"[BrandingSync] Synced active term from EnrollPro: T1 (schoolYearId=5)"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:57:27.155Z","message":"[SyncCoordinator] AIMS sync: 2 courses, 3 scores, 0 unmatched"}
+2|server   | {"level":"info","timestamp":"2026-12-16T13:57:27.155Z","message":"[SyncCoordinator] Γ£ö Sync cycle #1 complete in 8681ms | EnrollPro: 128 learners, 12 advisories | ATLAS: 46 teachers matched | Branding: synced"}
+
+

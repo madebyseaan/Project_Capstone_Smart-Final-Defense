@@ -22,6 +22,7 @@ import { syncAdvisoryWorkloadEntry } from "./workload";
 import { adviserDisplayName } from "./adviserInheritance";
 import {
   shouldApplyDeparture,
+  shouldEnrichDepartureReason,
   type DepartureReason,
   type DepartureSource,
   type DepartureState,
@@ -397,6 +398,77 @@ export async function recordDeparture(input: RecordDepartureInput): Promise<Reco
     needsTeacher: counts.needsTeacher,
     suspended: applyNow,
   };
+}
+
+export interface EnrichRecordedDepartureInput {
+  userId: string;
+  reason: DepartureReason;
+  employeeId?: string | null;
+}
+
+export interface EnrichRecordedDepartureResult {
+  enriched: boolean;
+  previousReason: string | null;
+}
+
+/**
+ * FIX-07a2: enrich an already-recorded ATLAS departure reason without touching
+ * dates, status, suspension, classes, successors or login state. Writes one
+ * WARNING audit row per actual change and nothing when the stored reason is
+ * already as specific or more specific.
+ */
+export async function enrichRecordedDepartureReason(
+  input: EnrichRecordedDepartureInput,
+): Promise<EnrichRecordedDepartureResult> {
+  const user = await prisma.user.findUnique({
+    where: { id: input.userId },
+    select: {
+      id: true,
+      departureReason: true,
+      departureEffectiveAt: true,
+      teacher: { select: { employeeId: true } },
+    },
+  });
+  if (!user || !user.departureEffectiveAt) {
+    return { enriched: false, previousReason: user?.departureReason ?? null };
+  }
+
+  const previousReason = user.departureReason;
+  if (!shouldEnrichDepartureReason(previousReason, input.reason)) {
+    return { enriched: false, previousReason };
+  }
+
+  await prisma.user.update({
+    where: { id: user.id },
+    data: {
+      departureReason: input.reason,
+      departureSource: "ATLAS",
+    },
+  });
+
+  const employeeId = input.employeeId ?? user.teacher?.employeeId ?? user.id;
+  const previousLabel = previousReason && previousReason.trim() ? previousReason : "none";
+  await createAuditLog(
+    AuditAction.UPDATE,
+    { id: "atlas-sync", name: "ATLAS", role: "SYSTEM" },
+    `Teacher departure reason enriched by ATLAS: ${employeeId} (${previousLabel} → ${input.reason})`,
+    "User",
+    `Updated departureReason ${previousLabel} → ${input.reason}; dates, state, classes and login unchanged.`,
+    undefined,
+    AuditSeverity.WARNING,
+    user.id,
+    {
+      previousReason,
+      newReason: input.reason,
+      source: "ATLAS",
+    },
+  );
+
+  logger.info(
+    `[Departure] Enriched recorded departure reason for ${employeeId}: ${previousLabel} → ${input.reason}`,
+  );
+
+  return { enriched: true, previousReason };
 }
 
 /** Cancel a departure recorded for the future. */

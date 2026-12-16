@@ -26,6 +26,36 @@ export type DepartureReason =
 export type DepartureState = "SCHEDULED" | "ACTIVE";
 export type DepartureSource = "ATLAS" | "ADMIN" | "ENROLLPRO";
 
+/**
+ * FIX-07a2: enrichment precedence for an already-recorded departure reason.
+ *
+ * ATLAS can become more specific after SMART stored a generic reason (for
+ * example RESIGNED from a legacy feed, later "Retired / Resigned"). Enrichment
+ * is one-way: it upgrades to DECEASED, RETIRED or RETIRED_OR_RESIGNED and
+ * never downgrades DECEASED or RETIRED. Resolved RESIGNED/LEFT/OTHER never
+ * overwrite a stored reason.
+ */
+export function shouldEnrichDepartureReason(
+  stored: DepartureReason | string | null | undefined,
+  resolved: DepartureReason | string | null | undefined,
+): boolean {
+  const storedReason = String(stored ?? "").trim().toUpperCase();
+  const resolvedReason = String(resolved ?? "").trim().toUpperCase();
+
+  if (resolvedReason === "DECEASED") return storedReason !== "DECEASED";
+  if (resolvedReason === "RETIRED") {
+    return storedReason !== "RETIRED" && storedReason !== "DECEASED";
+  }
+  if (resolvedReason === "RETIRED_OR_RESIGNED") {
+    return (
+      storedReason !== "RETIRED" &&
+      storedReason !== "RETIRED_OR_RESIGNED" &&
+      storedReason !== "DECEASED"
+    );
+  }
+  return false;
+}
+
 export interface DepartureClass {
   subjectId: number | null;
   sectionId: number | null;
