@@ -1,0 +1,22 @@
+FIX-07b PM2 status
+==================
+
+pm2 restart server
+[PM2] Applying action restartProcessId on app [server](ids: [ 2 ])
+[PM2] [server](2) OK
+
+pm2 list (after restart)
+id  name    status  uptime  restarts  pid
+1   client  online  2D      0         14544
+2   server  online  58s     3         21060
+
+Health
+GET http://localhost:5003/api/health -> 200
+{"status":"ok","timestamp":"2026-12-16T14:51:42.239Z"}
+
+Post-restart sync log lines
+2026-12-16T14:51:23.819Z [AtlasLoadHistory] schoolId=1 schoolYearId=5 schoolYear=2026-2027 pages=1 fetched=0 stored=0 duplicates=0 discrepancies=0 cursor=36 gap=false holdBackSeconds=150
+2026-12-16T14:51:24.668Z [SyncCoordinator] Sync cycle #1 complete in 15784ms | EnrollPro: 128 learners, 12 advisories | ATLAS: 46 teachers matched | Branding: synced
+
+New error-level log lines since restart: 0
+Live DB after restart: ClassAssignment=789 (active=128), AtlasAssignmentChange=36, AtlasAssignmentChangeCursor=1 (cursor=36)

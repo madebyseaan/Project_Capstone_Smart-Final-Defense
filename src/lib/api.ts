@@ -2926,6 +2926,53 @@ export interface TeacherArchiveListResponse {
   teachers: TeacherArchiveRow[];
 }
 
+export interface TeachingLoadHistoryRow {
+  id: string;
+  atlasChangeId: number;
+  schoolYearLabel: string;
+  subjectCode: string;
+  subjectId: string | null;
+  resolvedSubjectCode: string | null;
+  subjectName: string | null;
+  sectionExternalId: number | null;
+  sectionId: string | null;
+  sectionName: string | null;
+  sectionGradeLevel: string | null;
+  previousFacultyId: string | null;
+  facultyId: string | null;
+  previousAtlasId: number | null;
+  facultyAtlasId: number | null;
+  previousTeacherName: string | null;
+  teacherName: string | null;
+  reason: string;
+  category: string;
+  changedAt: string;
+  changedBy: string | null;
+  changedByName: string | null;
+  batchKey: string | null;
+  resolved: boolean;
+  discrepancy: string | null;
+  createdAt: string;
+}
+
+export interface TeachingLoadHistoryParams {
+  schoolYear?: string;
+  sectionId?: string;
+  subjectCode?: string;
+  teacherId?: string;
+  reason?: string;
+  category?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface TeachingLoadHistoryResponse {
+  rows: TeachingLoadHistoryRow[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
 export const adminApi = {
   // Dashboard
   getDashboard: () => api.get<AdminDashboard>("/admin/dashboard"),
@@ -3195,6 +3242,9 @@ export const adminApi = {
     api.get<{ teachers: any[]; subjects: any[]; sections: any[] }>("/admin/class-assignments/options", {
       params: schoolYear ? { schoolYear } : {},
     }),
+
+  getTeachingLoadHistory: (params?: TeachingLoadHistoryParams) =>
+    api.get<TeachingLoadHistoryResponse>("/admin/teaching-load/history", { params }),
 
   getClassAssignments: (schoolYear?: string) =>
     api.get<{

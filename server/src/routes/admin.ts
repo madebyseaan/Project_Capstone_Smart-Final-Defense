@@ -10,6 +10,7 @@ import subjectClassification from "./admin-sub/subjectClassification";
 import gradingProfiles from "./admin-sub/gradingProfiles";
 import teacherArchives from "./admin-sub/teacherArchives";
 import departure from "./admin-sub/departure";
+import loadHistory from "./admin-sub/loadHistory";
 
 const router = Router();
 
@@ -23,6 +24,7 @@ subjectClassification(router);
 gradingProfiles(router);
 teacherArchives(router);
 departure(router);
+loadHistory(router);
 
 export default router;
 

@@ -1076,3 +1076,48 @@ model AtlasScheduleFeedCursor {
 
   @@unique([schoolId, schoolYearId, termIndex])
 }
+
+/// Read-only history of ATLAS teaching-load ownership changes (FIX-07b).
+/// Never drives ownership — the effective load stays the authority.
+model AtlasAssignmentChange {
+  id                 String   @id @default(cuid())
+  schoolId           Int
+  schoolYearId       Int
+  atlasChangeId      Int
+  schoolYearLabel    String
+  subjectCode        String
+  subjectId          String?
+  sectionExternalId  Int?
+  sectionId          String?
+  previousFacultyId  String?
+  facultyId          String?
+  previousAtlasId    Int?
+  facultyAtlasId     Int?
+  reason             String
+  category           String
+  changedAt          DateTime
+  changedBy          String?
+  changedByName      String?
+  batchKey           String?
+  resolved           Boolean  @default(false)
+  discrepancy        String?
+  createdAt          DateTime @default(now())
+
+  @@unique([schoolId, schoolYearId, atlasChangeId])
+  @@index([schoolYearLabel, changedAt])
+  @@index([sectionId])
+  @@index([facultyId])
+}
+
+model AtlasAssignmentChangeCursor {
+  id            String    @id @default(cuid())
+  schoolId      Int
+  schoolYearId  Int
+  cursor        String    @default("0")
+  lastChangeAt  DateTime?
+  lastPolledAt  DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([schoolId, schoolYearId])
+}

@@ -17,6 +17,10 @@
 
 import { runEnrollProSync, syncTransferees, getEnrollProSyncStatus } from './enrollproSync';
 import { runAtlasSync, getSyncStatus as getAtlasSyncStatus } from './atlasSync';
+import {
+  syncAtlasAssignmentChanges,
+  type AtlasLoadHistorySummary,
+} from './atlasAssignmentChanges';
 import type { AtlasClassificationSyncSummary } from './subjectClassificationSync';
 import { syncEnrollProBranding } from './enrollproBrandingSync';
 import { runStudentProfileSync } from './studentProfileSync';
@@ -97,6 +101,8 @@ export interface UnifiedSyncResult {
     errors: string[];
     /** C2a classification ingest result (version + counters). */
     classification?: AtlasClassificationSyncSummary | null;
+    /** FIX-07b read-only ATLAS load change history poll summary. */
+    loadHistory?: AtlasLoadHistorySummary | null;
   } | null;
   transferees?: {
     tagged: number;
@@ -335,6 +341,7 @@ async function runUnifiedSyncCycle(options?: UnifiedSyncOptions): Promise<Unifie
 
   let enrollproResult: UnifiedSyncResult['enrollpro'] = null;
   let atlasResult: UnifiedSyncResult['atlas'] = null;
+  let loadHistoryResult: AtlasLoadHistorySummary | null = null;
   // Per-source cache invalidation flags (P0-2): only refresh caches for steps
   // that actually ran. Skipped/partial cycles keep last-known-good data.
   let epStepRan = false;
@@ -476,6 +483,23 @@ async function runUnifiedSyncCycle(options?: UnifiedSyncOptions): Promise<Unifie
         '[SyncCoordinator] Step 2/5: Atlas sync skipped — EnrollPro offline (Atlas ownership depends on EnrollPro sections; fail-closed)',
       );
     }
+
+    // ── Step 2b: ATLAS load change history (read-only, fail-soft) ───────
+    // FIX-07b: stores change-feed rows + discrepancies only. Never mutates
+    // ownership, grades, enrollments, schedules, or covers. ATLAS/EnrollPro
+    // errors leave the cursor at the last committed page and never fail the cycle.
+    if (!rolloverBlocked && !atlasOffline && !epOffline) {
+      try {
+        loadHistoryResult = await runWithSyncTimeout(() => syncAtlasAssignmentChanges());
+      } catch (err: any) {
+        logger.error('[SyncCoordinator] Atlas load history sync failed (non-fatal):', err.message);
+      }
+    } else {
+      logger.debug(
+        '[SyncCoordinator] Step 2b: Atlas load history skipped (ATLAS/EnrollPro offline or rollover blocked)',
+      );
+    }
+    if (atlasResult) atlasResult.loadHistory = loadHistoryResult;
 
     // ── Step 3: Branding Sync (low frequency) ───────────────────────────
     // Only runs every Nth cycle unless forced. Depends on EnrollPro.

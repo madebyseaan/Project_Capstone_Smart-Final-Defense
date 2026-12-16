@@ -1,0 +1,26 @@
+﻿# FIX-07b gates
+
+== typecheck: pnpm run typecheck ==
+$ tsc -b
+exit=0
+
+== server_build: pnpm -C server run build ==
+$ tsc
+exit=0
+
+== root_build: pnpm run build ==
+mode      generateSW
+precache  192 entries (3296.46 KiB)
+files generated
+  dist/sw.js
+  dist/workbox-9c191d2f.js
+exit=0
+
+== lint: pnpm run lint ==
+C:\Users\Sean\Desktop\SMART_FINAL_CAPSTONE\src\pages\teacher\hooks\useScoreWriteQueue.ts
+  98:25  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+Γ£û 1445 problems (0 errors, 1445 warnings)
+
+exit=0
+

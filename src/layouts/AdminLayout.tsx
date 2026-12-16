@@ -11,6 +11,7 @@ import {
   Activity,
   Sliders,
   BookOpen,
+  History,
   ChevronDown,
   Calendar,
   FileText,
@@ -66,6 +67,7 @@ const navigationGroups: { title: string; items: NavItem[] }[] = [
     title: "ACADEMICS",
     items: [
       { name: "Class Assignments", href: "/admin/assignments", icon: BookOpen },
+      { name: "Load History", href: "/admin/load-history", icon: History },
       { name: "Subject Classification", href: "/admin/subject-classification", icon: Tags },
       { name: "Grade Edit Requests", href: "/admin/edit-requests", icon: FileText },
     ]
