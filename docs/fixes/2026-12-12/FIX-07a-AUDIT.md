@@ -52,19 +52,27 @@ Backup folder: `C:\Users\Sean\AppData\Local\Temp\opencode\wip-backup-2026-12-16\
 
 | File | Contents |
 |---|---|
-| `parallel-only.patch` | tracked diff of the 26 parallel files (AIMS/SF9/adviser/sync guard/auth/ecosystem) |
+| `parallel-no-bypass.patch` | tracked diff of the **23** parallel files (AIMS/SF9/adviser/sync guard) — **no auth.ts, no ecosystem.config.cjs, no png** |
 | `atlasSync-adviser.patch` | the adviser-ownership hunk (hunk 2) removed from `atlasSync.ts` |
-| `untracked/` | `docs/AIMS/AIMS_SCORE_INTEGRITY_AUDIT.md`, `server/src/lib/aimsLedgerState.ts`, 4 new tests |
-| `auth.with-bypass.ts`, `ecosystem.with-bypass.cjs`, `atlasSync.mixed.ts` | full copies incl. the bypass |
-| `full-worktree.patch` | entire original diff (with binary) |
+| `untracked/` | `docs/AIMS/AIMS_SCORE_INTEGRITY_AUDIT.md`, `server/src/lib/aimsLedgerState.ts`, 3 new tests |
+
+The bypass-bearing copies (`auth.with-bypass.ts`, `ecosystem.with-bypass.cjs`,
+`parallel-only.patch`, `full-worktree.patch`) were **deleted** from the backup. Do not restore
+`routes/auth.ts` or `ecosystem.config.cjs` from any old copy.
 
 Restore (verified `git apply --check` exit 0 on the new HEAD):
 
 ```powershell
 $b = 'C:\Users\Sean\AppData\Local\Temp\opencode\wip-backup-2026-12-16'
-git apply "$b\parallel-only.patch"
+git apply "$b\parallel-no-bypass.patch"
 git apply "$b\atlasSync-adviser.patch"
-# then copy the files from $b\untracked back to their original paths
+# copy the 5 WIP untracked files back:
+#   docs/AIMS/AIMS_SCORE_INTEGRITY_AUDIT.md
+#   server/src/lib/aimsLedgerState.ts
+#   server/src/__tests__/aims-ledger-state.test.ts
+#   server/src/__tests__/enrollpro-adviser-resolve.test.ts
+#   server/src/__tests__/sf9-general-remarks.test.ts
+# (do NOT restore retired-reason.test.ts / teacher-departures-retired.spec.ts / fix-07a evidence — already committed in e686e1c)
 ```
 
 The AIMS WIP still has **5 failing tests** in `aims-sync.test.ts` (P4-5, P7-1..4, unique
