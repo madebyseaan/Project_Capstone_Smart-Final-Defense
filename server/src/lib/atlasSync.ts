@@ -1659,10 +1659,17 @@ export async function runAtlasSync(): Promise<typeof lastSyncResult> {
         else if (resolved.match === 'name') advisersByName++;
         else advisersUnmatched++;
         if (tid && sec && !departedTeacherIds.has(tid)) {
-          if (sec.adviserId !== tid) {
+          // EnrollPro owns the advisory assignment (see adviserInheritance.ts).
+          // ATLAS may only fill a gap — overwriting here makes the advisory
+          // flip between the two systems on every sync cycle.
+          if (sec.adviserId === null) {
             await prisma.section.update({ where: { id: sec.id }, data: { adviserId: tid } });
+            await syncAdvisoryWorkloadEntry({ teacherId: tid, sectionId: sec.id, schoolYear: schoolYearLabel });
+          } else if (sec.adviserId !== tid) {
+            logger.warn(
+              `[AtlasSync] Advisory disagreement for "${sec.name}": SMART/EnrollPro=${sec.adviserId}, ATLAS=${tid} — keeping EnrollPro's assignment`,
+            );
           }
-          await syncAdvisoryWorkloadEntry({ teacherId: tid, sectionId: sec.id, schoolYear: schoolYearLabel });
         }
       }
       logger.debug(

@@ -33,20 +33,36 @@ export function useHasAdvisory(): boolean | null {
 
   useEffect(() => {
     let cancelled = false;
-    advisoryApi
-      .getMyAdvisory()
-      .then((res) => {
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const check = async (attempt: number): Promise<void> => {
+      try {
+        const res = await advisoryApi.getMyAdvisory();
         if (cancelled) return;
         const value = res.data?.hasAdvisory !== false;
+
+        // A sync can briefly read as "no advisory" while it rewrites the
+        // section's adviser. Confirm once before hiding advisory-only nav.
+        if (!value && attempt === 0) {
+          retryTimer = setTimeout(() => {
+            if (!cancelled) void check(1);
+          }, 1500);
+          return;
+        }
+
         const key = getCacheKey();
         if (key) sessionStorage.setItem(key, String(value));
         setHasAdvisory(value);
-      })
-      .catch(() => {
+      } catch {
         // Keep cached/unknown state (fail open)
-      });
+      }
+    };
+
+    void check(0);
+
     return () => {
       cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
     };
   }, []);
 

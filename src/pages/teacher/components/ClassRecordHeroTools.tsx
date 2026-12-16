@@ -1,7 +1,7 @@
 ﻿import { useEffect, useState } from "react";
-import { Link2, FileDown, FileUp, Loader2, Check } from "lucide-react";
+import { Link2, FileDown, FileUp, Loader2, Check, CloudDownload } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { downloadBlobResponse } from "@/lib/download";
@@ -36,6 +36,8 @@ export function ClassRecordHeroTools({
   classContext,
 }: ClassRecordHeroToolsProps) {
   const [aimsOpen, setAimsOpen] = useState(false);
+  const [aimsInitialView, setAimsInitialView] = useState<"manage" | "import">("manage");
+  const [awaitingLinkedData, setAwaitingLinkedData] = useState(false);
   const [excelOpen, setExcelOpen] = useState(false);
   const [downloading, setDownloading] = useState(false);
 
@@ -43,12 +45,37 @@ export function ClassRecordHeroTools({
   const courseCode = aimsData?.course?.code;
   const pendingUpdates = aimsData?.pendingUpdates ?? 0;
 
+  /** Assessments still needed by at least one learner — derived server-side from the ledger. */
+  const pendingImportCount = aimsData?.pendingAssessmentCount ?? 0;
+
+  /** Connected, editable, and there is still something to pull in — the button should say so. */
+  const needsImport = linked && !isViewOnly && pendingImportCount > 0;
+
+  // The class data refreshes right after connecting; hold the dialog instead of
+  // flashing the course picker again.
+  useEffect(() => {
+    if (awaitingLinkedData && linked) setAwaitingLinkedData(false);
+  }, [awaitingLinkedData, linked]);
+
+  // Safety net: never trap the dialog in the "preparing import" state.
+  useEffect(() => {
+    if (!awaitingLinkedData) return;
+    const timer = window.setTimeout(() => setAwaitingLinkedData(false), 20000);
+    return () => window.clearTimeout(timer);
+  }, [awaitingLinkedData]);
+
   // Auto-open the AIMS dialog when signalled from outside
   useEffect(() => {
-    if (openLinkDialogSignal > 0) setAimsOpen(true);
+    if (openLinkDialogSignal > 0) {
+      setAimsInitialView("manage");
+      setAimsOpen(true);
+    }
   }, [openLinkDialogSignal]);
 
-  const openAims = () => setAimsOpen(true);
+  const openAims = () => {
+    setAimsInitialView(needsImport ? "import" : "manage");
+    setAimsOpen(true);
+  };
 
   const handleDownload = async () => {
     setDownloading(true);
@@ -70,13 +97,17 @@ export function ClassRecordHeroTools({
         size="sm"
         onClick={openAims}
         title={
-          linked
-            ? pendingUpdates > 0
-              ? `${pendingUpdates} AIMS score update(s) ready for review`
-              : "Manage AIMS LMS connection"
-            : "Connect an AIMS LMS course"
+          needsImport
+            ? `${pendingImportCount} AIMS ${pendingImportCount === 1 ? "assessment" : "assessments"} ready for ${selectedTerm} — import them into the ledger`
+            : linked
+              ? pendingUpdates > 0
+                ? `${pendingUpdates} AIMS score update(s) ready for review`
+                : "Manage AIMS LMS connection"
+              : "Connect an AIMS LMS course"
         }
-        aria-label={linked ? "Manage AIMS connection" : "Connect AIMS"}
+        aria-label={
+          needsImport ? `Import ${pendingImportCount} AIMS assessment(s)` : linked ? "Manage AIMS connection" : "Connect AIMS"
+        }
         className={cn(
           "relative h-12 gap-1.5 rounded-xl border text-[0.8rem] font-semibold shadow-xs lg:h-8 lg:rounded-lg lg:text-[11px]",
           linked
@@ -84,9 +115,21 @@ export function ClassRecordHeroTools({
             : "border-border bg-background text-muted-foreground hover:bg-muted"
         )}
       >
-        {linked ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5 text-[var(--ledger-aims)]" />}
-        <span className="sm:hidden">AIMS</span>
-        <span className="hidden sm:inline">{linked ? `AIMS${courseCode ? `: ${courseCode}` : " Connected"}` : "Connect AIMS"}</span>
+        {needsImport ? (
+          <CloudDownload className="w-3.5 h-3.5" />
+        ) : linked ? (
+          <Check className="w-3.5 h-3.5" />
+        ) : (
+          <Link2 className="w-3.5 h-3.5 text-[var(--ledger-aims)]" />
+        )}
+        <span className="sm:hidden">{needsImport ? "Import" : "AIMS"}</span>
+        <span className="hidden sm:inline">
+          {needsImport
+            ? "Import AIMS scores"
+            : linked
+              ? `AIMS${courseCode ? `: ${courseCode}` : " Connected"}`
+              : "Connect AIMS"}
+        </span>
         {linked && pendingUpdates > 0 && (
           <span className="absolute -top-1.5 -right-1.5 min-w-[1.1rem] h-[1.1rem] px-1 rounded-full bg-[var(--ledger-aims)] text-white text-[10px] font-bold flex items-center justify-center">
             {pendingUpdates > 9 ? "9+" : pendingUpdates}
@@ -124,31 +167,52 @@ export function ClassRecordHeroTools({
 
       {/* AIMS LMS manager — one dialog, no nesting (link form XOR manager) */}
       <Dialog open={aimsOpen} onOpenChange={setAimsOpen}>
-        <DialogContent className="sm:max-w-xl max-h-[85vh] overflow-y-auto">
-          {!aimsData ? (
-            <DialogHeader>
-              <DialogTitle>AIMS LMS Integration</DialogTitle>
-              <div className="py-10 flex items-center justify-center gap-2 text-sm text-muted-foreground">
-                <Loader2 className="w-4 h-4 animate-spin" />
-                Checking AIMS connection...
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+          {awaitingLinkedData && !linked ? (
+            <>
+              <DialogHeader className="pr-8">
+                <DialogTitle>AIMS integration</DialogTitle>
+                <DialogDescription>Course connected. Preparing the score import…</DialogDescription>
+              </DialogHeader>
+              <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground" aria-live="polite">
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                Loading AIMS status
               </div>
-            </DialogHeader>
+            </>
+          ) : !aimsData ? (
+            <>
+              <DialogHeader className="pr-8">
+                <DialogTitle>AIMS integration</DialogTitle>
+                <DialogDescription>Checking the AIMS connection for this class record…</DialogDescription>
+              </DialogHeader>
+              <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground" aria-live="polite">
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                Loading AIMS status
+              </div>
+            </>
           ) : linked ? (
             <AimsLinkedPanel
               classAssignmentId={classAssignmentId}
               selectedTerm={selectedTerm}
               aimsData={aimsData}
               isViewOnly={isViewOnly}
+              initialView={aimsInitialView === "import" && needsImport ? "import" : "manage"}
               onChanged={onChanged}
-              onClose={() => setAimsOpen(false)}
+              onClose={() => {
+                setAimsOpen(false);
+                setAwaitingLinkedData(false);
+              }}
             />
           ) : (
             <AimsLinkForm
               classAssignmentId={classAssignmentId}
               classContext={classContext}
               onConnected={() => {
+                // Stay in the dialog and move to the import step — connecting
+                // without importing leaves the ledger empty and dead-ends the teacher.
+                setAimsInitialView("import");
+                setAwaitingLinkedData(true);
                 onChanged();
-                setAimsOpen(false);
               }}
               onCancel={() => setAimsOpen(false)}
             />

@@ -252,20 +252,6 @@ export default function TeacherSchedule() {
           </CardContent>
         </Card>
       )}
-      {(meta?.snapshotGaps?.length ?? 0) > 0 && (
-        <Card className="border border-amber-300/40 bg-amber-50/50 rounded-2xl">
-          <CardContent className="p-4 flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-amber-500 flex-shrink-0 mt-0.5" />
-            <div>
-              <p className="text-sm font-semibold text-foreground">Schedule data may be incomplete</p>
-              <p className="text-sm text-muted-foreground mt-0.5">
-                The ATLAS timetable snapshot reports gaps:{" "}
-                <span className="font-medium text-foreground">{meta!.snapshotGaps.join(", ")}</span>
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-      )}
       {meta?.isHistorical && (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Info className="w-4 h-4" />

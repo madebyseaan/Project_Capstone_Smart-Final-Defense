@@ -145,7 +145,7 @@ export default function SF9Form({ data, fullLogoUrl, highlightSubject }: SF9Form
               <td className="p-2 text-center">
                 {data.generalAverage != null && (
                   <span className="block text-xs font-bold text-gray-900">
-                    {data.generalAverage >= 75 ? "Passed" : "Failed"}
+                    {data.generalRemarks ?? (data.generalAverage >= 75 ? "Passed" : "Failed")}
                   </span>
                 )}
                 {data.honors && <span className="block text-foreground text-[11px]">{data.honors}</span>}

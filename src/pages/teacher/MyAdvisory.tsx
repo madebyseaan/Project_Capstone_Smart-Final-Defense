@@ -65,6 +65,7 @@ export default function MyAdvisory() {
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const hasLoadedRef = useRef(false);
+  const requestSeqRef = useRef(0);
 
   const setActiveView = (view: AdvisoryView) => {
     const next = new URLSearchParams(searchParams);
@@ -87,7 +88,7 @@ export default function MyAdvisory() {
       } else {
         setSyncMessage(`Sync complete — ${studentsFound} student${studentsFound !== 1 ? 's' : ''} found for ${foundSection}.`);
       }
-      await fetchAdvisory(true);
+      await fetchAdvisory(true, true);
     } catch {
       setSyncMessage("Sync failed. Please try again.");
     } finally {
@@ -95,12 +96,23 @@ export default function MyAdvisory() {
     }
   };
 
-  const fetchAdvisory = useCallback(async (silent = false) => {
+  const fetchAdvisory = useCallback(async (silent = false, force = false) => {
+    const seq = ++requestSeqRef.current;
     if (!silent) setLoading(true);
     if (!silent) setError(null);
     try {
       const res = await advisoryApi.getMyAdvisory();
-      setData(res.data);
+      // Ignore an out-of-order response from an older request.
+      if (seq !== requestSeqRef.current) return;
+      setData((prev) => {
+        // A silent refresh that suddenly reports "no advisory" is a sync
+        // mid-write, not a real un-assignment — keep the loaded class so the
+        // page doesn't blink out and back.
+        if (silent && !force && prev?.hasAdvisory && res.data?.hasAdvisory === false) {
+          return prev;
+        }
+        return res.data;
+      });
       hasLoadedRef.current = true;
     } catch (err) {
       if (!silent) setError("Failed to load advisory data");

@@ -38,6 +38,8 @@ export interface AdvisorySubjectGrade {
 }
 
 export interface AdvisoryStudentGradesPayload {
+  /** True when the requesting teacher is the class adviser (advisory-only printables). */
+  isAdviser: boolean;
   student: Record<string, unknown>;
   enrollment: {
     sectionName: string;
@@ -450,6 +452,7 @@ export async function buildAdvisoryStudentGrades(options: {
   return {
     ok: true,
     payload: {
+      isAdviser: Boolean(section),
       student: {
         id: student.id,
         lrn: pick("lrn"),

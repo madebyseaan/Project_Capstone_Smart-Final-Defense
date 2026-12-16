@@ -15,6 +15,7 @@ import {
   isConfidentData,
   exceedsRatio,
   computeResolutionConfidence,
+  assessSectionOrphanConfidence,
   MIN_RESOLUTION_COVERAGE,
   MAX_ARCHIVE_RATIO,
   MAX_DEACTIVATION_RATIO,
@@ -184,6 +185,54 @@ describe('teacher deactivation ratio breaker', () => {
 
   it('trips on a partial EP faculty response (30 of 40)', () => {
     expect(exceedsRatio(30, 40, MAX_DEACTIVATION_RATIO)).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Orphaned-section cleanup gate (stale-over-destructive)
+// ---------------------------------------------------------------------------
+
+describe('assessSectionOrphanConfidence', () => {
+  it('allows a small, plausible section closure', () => {
+    expect(
+      assessSectionOrphanConfidence({ epSectionCount: 19, smartSectionCount: 20, orphanCandidateCount: 1 }),
+    ).toEqual({ confident: true, reason: null });
+  });
+
+  it('allows exactly a third', () => {
+    expect(
+      assessSectionOrphanConfidence({ epSectionCount: 10, smartSectionCount: 12, orphanCandidateCount: 4 }),
+    ).toEqual({ confident: true, reason: null });
+  });
+
+  it('refuses a partial EP feed that would drop most sections', () => {
+    const result = assessSectionOrphanConfidence({
+      epSectionCount: 8,
+      smartSectionCount: 20,
+      orphanCandidateCount: 12,
+    });
+    expect(result.confident).toBe(false);
+    expect(result.reason).toContain('12 of 20');
+    expect(result.reason).toContain('60%');
+  });
+
+  it('refuses an empty EP feed when sections would be orphaned', () => {
+    const result = assessSectionOrphanConfidence({
+      epSectionCount: 0,
+      smartSectionCount: 20,
+      orphanCandidateCount: 20,
+    });
+    expect(result.confident).toBe(false);
+    expect(result.reason).toContain('0 sections');
+  });
+
+  it('is a no-op when there is nothing to clean up', () => {
+    expect(
+      assessSectionOrphanConfidence({ epSectionCount: 0, smartSectionCount: 0, orphanCandidateCount: 0 }),
+    ).toEqual({ confident: true, reason: null });
+    expect(
+      assessSectionOrphanConfidence({ epSectionCount: 20, smartSectionCount: 20, orphanCandidateCount: 0 }),
+    ).toEqual({ confident: true, reason: null });
   });
 });
 

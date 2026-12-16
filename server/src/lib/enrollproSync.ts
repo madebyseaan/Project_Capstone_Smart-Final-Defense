@@ -40,7 +40,7 @@ import { resolveAdviserInheritance } from './adviserInheritance';
 import { snapshotForDb, createProfileSnapshot } from './studentSnapshot';
 import { createAuditLog } from './audit';
 import { shouldLogCondition } from './auditThrottle';
-import { isConfidentData, exceedsRatio, MAX_DEACTIVATION_RATIO } from './syncGuard';
+import { assessSectionOrphanConfidence, exceedsRatio, MAX_DEACTIVATION_RATIO } from './syncGuard';
 import { carryForwardRemedialCyclesForStudents } from './remedial';
 import { recordDeparture, reactivateUserAfterRehire, type DepartureReason } from './departure';
 import { classifyEpRow, classifyEpStatus, isEpTerminalStatus, type EpLifecycleStatus } from './enrollproLifecycleStatus';
@@ -212,6 +212,47 @@ export function parseServiceEffectiveDate(value: unknown): Date | null {
 
 export function getEnrollProSyncStatus() {
   return { syncRunning, lastSyncAt, lastSyncResult };
+}
+
+export interface AdviserResolution {
+  /** Adviser to persist on the section. */
+  adviserId: string | null;
+  /** EnrollPro named an adviser that SMART could not map — keep the old link. */
+  unmatched: boolean;
+  /** The mapped teacher is known to have left. */
+  departed: boolean;
+}
+
+/**
+ * Decide the `Section.adviserId` written by the school-wide sync.
+ *
+ * The important case: EnrollPro names an adviser but the employee-ID →
+ * SMART-teacher map has no entry (teacher feed stale/incomplete). That is
+ * "unknown", not "no adviser" — returning null makes the advisory flap
+ * between assigned and unassigned on consecutive syncs.
+ */
+export function resolveSyncedAdviserId(args: {
+  epAdviserTeacherId?: number | string | null;
+  adviserEmployeeId?: string | null;
+  mappedTeacherId?: string | null;
+  existingAdviserId?: string | null;
+  departedTeacherIds?: ReadonlySet<string>;
+}): AdviserResolution {
+  const { epAdviserTeacherId, adviserEmployeeId, mappedTeacherId, existingAdviserId, departedTeacherIds } = args;
+
+  if (!mappedTeacherId) {
+    const namedInEnrollPro = Boolean(epAdviserTeacherId) || Boolean(adviserEmployeeId);
+    if (namedInEnrollPro) {
+      return { adviserId: existingAdviserId ?? null, unmatched: true, departed: false };
+    }
+    return { adviserId: null, unmatched: false, departed: false };
+  }
+
+  if (departedTeacherIds?.has(mappedTeacherId)) {
+    return { adviserId: null, unmatched: false, departed: true };
+  }
+
+  return { adviserId: mappedTeacherId, unmatched: false, departed: false };
 }
 
 async function getLastSuccessfulSyncTimestamp(): Promise<string | undefined> {
@@ -687,23 +728,40 @@ export async function runEnrollProSync() {
           continue;
         }
 
-        // Resolve adviser
-        const epAdviserTeacherId = epSection.advisingTeacher?.id ?? epSection.adviser?.id ?? epSection.adviserId;
-        const adviserEmployeeId = epAdviserTeacherId ? epTeacherIdToEmpId.get(Number(epAdviserTeacherId)) : (epSection.adviser?.employeeId ?? epSection.advisingTeacher?.employeeId);
-        const teacherId = adviserEmployeeId ? (empIdToSmartTeacherId.get(adviserEmployeeId) ?? null) : null;
-        if (teacherId) teachersMatched++;
-        const adviserId = teacherId && departedAdviserTeacherIds.has(teacherId) ? null : teacherId;
-        if (teacherId && !adviserId) {
-          logger.warn(
-            `[EnrollProSync] Section "${epSection.name}": EnrollPro still names a departed teacher as adviser — left unassigned`,
-          );
-        }
-
         const enrollproSectionId = Number(epSection.id);
         const existingById = Number.isInteger(enrollproSectionId) && enrollproSectionId > 0
           ? existingSectionByEnrollproId.get(enrollproSectionId)
           : undefined;
         const existingSection = existingById ?? existingSectionByKey.get(`${epSection.name}:${gradeLevel}`);
+
+        // Resolve adviser
+        const epAdviserTeacherId = epSection.advisingTeacher?.id ?? epSection.adviser?.id ?? epSection.adviserId;
+        const adviserEmployeeId = epAdviserTeacherId ? epTeacherIdToEmpId.get(Number(epAdviserTeacherId)) : (epSection.adviser?.employeeId ?? epSection.advisingTeacher?.employeeId);
+        const mappedTeacherId = adviserEmployeeId ? (empIdToSmartTeacherId.get(adviserEmployeeId) ?? null) : null;
+
+        // EnrollPro named an adviser that SMART cannot map yet (teacher feed
+        // missing/stale). Treat that as "unknown", never as "no adviser" —
+        // nulling here makes the advisory flap between assigned/unassigned.
+        const resolution = resolveSyncedAdviserId({
+          epAdviserTeacherId,
+          adviserEmployeeId,
+          mappedTeacherId,
+          existingAdviserId: existingSection?.adviserId ?? null,
+          departedTeacherIds: departedAdviserTeacherIds,
+        });
+        const adviserId = resolution.adviserId;
+
+        if (mappedTeacherId) teachersMatched++;
+        if (resolution.unmatched) {
+          logger.warn(
+            `[EnrollProSync] Section "${epSection.name}": adviser ${adviserEmployeeId ?? epAdviserTeacherId} not mapped in SMART — keeping ${existingSection?.adviserId ?? "unassigned"}`,
+          );
+        } else if (resolution.departed) {
+          logger.warn(
+            `[EnrollProSync] Section "${epSection.name}": EnrollPro still names a departed teacher as adviser — left unassigned`,
+          );
+        }
+
         const inheritance = resolveAdviserInheritance({
           previous: existingSection
             ? {
@@ -1414,16 +1472,25 @@ export async function runEnrollProSync() {
         );
         const orphanedSectionIds = orphanedSections.map((s) => s.id);
 
-        if (!isConfidentData(epSections.length) && orphanedSectionIds.length > 0) {
-          // Fail-closed: an empty EP sections feed must never make every SMART
-          // section look orphaned (would drop enrollments + delete sections).
-          logger.warn('[EnrollProSync] Orphaned-section cleanup skipped — EnrollPro returned 0 sections (fail-closed)');
+        const orphanConfidence = assessSectionOrphanConfidence({
+          epSectionCount: epSections.length,
+          smartSectionCount: allSmartSections.length,
+          orphanCandidateCount: orphanedSectionIds.length,
+        });
+
+        if (!orphanConfidence.confident) {
+          // Fail-closed: a degraded/partial EP sections feed must never make
+          // most SMART sections look orphaned (would drop enrollments + delete
+          // sections). Keep the last-known structure instead.
+          logger.warn(
+            `[EnrollProSync] Orphaned-section cleanup skipped (fail-closed): ${orphanConfidence.reason}. No enrollments dropped and no sections deleted.`,
+          );
           await createAuditLog(
             AuditAction.UPDATE,
             { id: null, role: 'SYSTEM', firstName: 'EnrollPro', lastName: 'Sync' },
             'Section',
             'SYNC',
-            'Orphaned-section cleanup skipped (fail-closed): EnrollPro returned 0 sections for this school year. No enrollments dropped and no sections deleted.',
+            `Orphaned-section cleanup skipped (fail-closed): ${orphanConfidence.reason}. No enrollments dropped and no sections deleted.`,
             undefined,
             AuditSeverity.WARNING,
           ).catch(() => {});

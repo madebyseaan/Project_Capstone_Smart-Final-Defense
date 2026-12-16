@@ -138,6 +138,7 @@ interface MasteryDistribution {
     didNotMeet: number;
   };
   totalStudents: number;
+  totalGrades: number;
   filters: {
     gradeLevels: string[];
     sections: { id: string; name: string; gradeLevel: string }[];
@@ -312,35 +313,35 @@ export default function TeacherDashboard() {
     {
       name: "Advancing",
       range: "90-100",
-      students: masteryData.distribution.outstanding,
+      learners: masteryData.distribution.outstanding,
       fill: "#10b981", // Emerald 500
       secondary: "#059669" // Emerald 600
     },
     {
       name: "Benchmarking",
       range: "80-89",
-      students: masteryData.distribution.verySatisfactory,
+      learners: masteryData.distribution.verySatisfactory,
       fill: "#3b82f6", // Blue 500
       secondary: "#2563eb" // Blue 600
     },
     {
       name: "Connecting",
       range: "75-79",
-      students: masteryData.distribution.satisfactory,
+      learners: masteryData.distribution.satisfactory,
       fill: "#f59e0b", // Amber 500
       secondary: "#d97706" // Amber 600
     },
     {
       name: "Developing",
       range: "65-74",
-      students: masteryData.distribution.fairlySatisfactory,
+      learners: masteryData.distribution.fairlySatisfactory,
       fill: "#f97316", // Orange 500
       secondary: "#ea580c" // Orange 600
     },
     {
       name: "Emerging",
       range: "0-64",
-      students: masteryData.distribution.didNotMeet,
+      learners: masteryData.distribution.didNotMeet,
       fill: "#ef4444", // Red 500
       secondary: "#dc2626" // Red 600
     },
@@ -697,7 +698,7 @@ export default function TeacherDashboard() {
                     <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: entry.fill }} />
                     <span className="truncate text-[11px] font-medium text-muted-foreground">{entry.name}</span>
                   </div>
-                  <p className="mt-1 text-xl font-bold text-foreground">{entry.students}</p>
+                  <p className="mt-1 text-xl font-bold text-foreground">{entry.learners}</p>
                   <p className="text-[10px] text-muted-foreground">{entry.range}</p>
                 </div>
               ))}
@@ -745,7 +746,7 @@ export default function TeacherDashboard() {
                     }}
                     itemStyle={{ fontWeight: 900, fontSize: '14px' }}
                   />
-                  <Bar dataKey="students" radius={[12, 12, 0, 0]} maxBarSize={60}>
+                  <Bar dataKey="learners" name="Learners" radius={[12, 12, 0, 0]} maxBarSize={60}>
                     {chartData.map((_, index) => (
                       <Cell key={`cell-${index}`} fill={`url(#barGradient-${index})`} />
                     ))}
@@ -753,6 +754,13 @@ export default function TeacherDashboard() {
                 </BarChart>
               </ResponsiveContainer>
             </div>
+
+            <p className="mt-4 text-[11px] text-muted-foreground">
+              Each learner is counted once — the rating is their average across your subjects this term
+              {masteryData && masteryData.totalGrades > 0
+                ? ` (${masteryData.totalStudents} learner${masteryData.totalStudents === 1 ? "" : "s"} from ${masteryData.totalGrades} grade records).`
+                : "."}
+            </p>
           </CardContent>
         </Card>
 

@@ -780,17 +780,33 @@ export default function registerDashboard(router: Router): void {
           ? classAssignments.filter((ca: any) => ca.section.gradeLevel === gradeLevel)
           : classAssignments;
 
-        const allGrades = filteredAssignments.flatMap((ca: any) => {
-          if (isHomeroomGuidanceSubjectCode(ca.subject?.code)) return [];
-          return ca.grades.filter((g: any) => g.quarterlyGrade !== null).map((g: any) => g.quarterlyGrade);
-        });
+        // Distribution is per learner, not per grade row. A learner taught two
+        // subjects by this teacher used to be counted twice (e.g. 46 learners
+        // showing as 72 "students"). Each learner gets one rating: their term
+        // average across this teacher's subjects, matching the advisory GWA.
+        const learnerGrades = new Map<string, number[]>();
+        let gradeRecordCount = 0;
+        for (const ca of filteredAssignments) {
+          if (isHomeroomGuidanceSubjectCode(ca.subject?.code)) continue;
+          for (const g of ca.grades) {
+            if (g.quarterlyGrade === null) continue;
+            gradeRecordCount += 1;
+            const list = learnerGrades.get(g.studentId);
+            if (list) list.push(g.quarterlyGrade);
+            else learnerGrades.set(g.studentId, [g.quarterlyGrade]);
+          }
+        }
+
+        const learnerRatings = [...learnerGrades.values()].map(
+          (list) => list.reduce((sum, value) => sum + value, 0) / list.length,
+        );
 
         const distribution = {
-          outstanding: allGrades.filter((g: number) => g >= 90 && g <= 100).length,
-          verySatisfactory: allGrades.filter((g: number) => g >= 80 && g <= 89).length,
-          satisfactory: allGrades.filter((g: number) => g >= 75 && g <= 79).length,
-          fairlySatisfactory: allGrades.filter((g: number) => g >= 65 && g <= 74).length,
-          didNotMeet: allGrades.filter((g: number) => g < 65).length,
+          outstanding: learnerRatings.filter((g) => g >= 90).length,
+          verySatisfactory: learnerRatings.filter((g) => g >= 80 && g < 90).length,
+          satisfactory: learnerRatings.filter((g) => g >= 75 && g < 80).length,
+          fairlySatisfactory: learnerRatings.filter((g) => g >= 65 && g < 75).length,
+          didNotMeet: learnerRatings.filter((g) => g < 65).length,
         };
 
         const allSections = await prisma.classAssignment.findMany({
@@ -813,7 +829,8 @@ export default function registerDashboard(router: Router): void {
 
         res.json({
           distribution,
-          totalStudents: allGrades.length,
+          totalStudents: learnerRatings.length,
+          totalGrades: gradeRecordCount,
           filters: {
             gradeLevels,
             sections,

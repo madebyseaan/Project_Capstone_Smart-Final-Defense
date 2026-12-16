@@ -1,0 +1,20 @@
+
+Running 14 tests using 1 worker
+
+  -   1 e2e\advisory-printables.spec.ts:75:3 ΓÇ║ advisory printables (read-only) ΓÇ║ E-01 print center loads without console/API errors
+  -   2 e2e\advisory-printables.spec.ts:85:3 ΓÇ║ advisory printables (read-only) ΓÇ║ E-02 MyAdvisory entry point opens the print center
+  -   3 e2e\advisory-printables.spec.ts:99:3 ΓÇ║ advisory printables (read-only) ΓÇ║ E-03/E-04 SF9 bulk print clones the selection and cleans up
+  -   4 e2e\advisory-printables.spec.ts:123:3 ΓÇ║ advisory printables (read-only) ΓÇ║ E-05/E-06 term card is one term, temporary, and status-consistent
+  -   5 e2e\advisory-printables.spec.ts:149:3 ΓÇ║ advisory printables (read-only) ΓÇ║ E-07 term card bulk print clones the selection
+  -   6 e2e\advisory-printables.spec.ts:171:3 ΓÇ║ advisory printables (read-only) ΓÇ║ E-08/E-09 single learner SF9 and term card from the profile page
+  -   7 e2e\advisory-printables.spec.ts:209:3 ΓÇ║ advisory printables (read-only) ΓÇ║ E-16 print pagination: term card is one page, SF9 is two pages
+  -   8 e2e\advisory-printables.spec.ts:239:3 ΓÇ║ advisory printables (read-only) ΓÇ║ E-17 legacy printables URL redirects into My Advisory
+  ok  9 e2e\advisory-printables.spec.ts:254:3 ΓÇ║ advisory printables (read-only) ΓÇ║ E-10 registrar cannot open the teacher print center (2.3s)
+  -  10 e2e\advisory-printables.spec.ts:274:3 ΓÇ║ advisory printables (read-only) ΓÇ║ E-11/E-12/E-13/E-14 API contract and role separation
+  -  11 e2e\advisory-printables.spec.ts:345:3 ΓÇ║ advisory printables (read-only) ΓÇ║ E-15 non-adviser teacher cannot fetch another adviser's learner
+  -  12 e2e\grades-alignment.spec.ts:38:1 ΓÇ║ Advisory, SF9 and SF10 show identical grades (read-only)
+  ok 13 e2e\sf1-exit-remark.spec.ts:79:3 ΓÇ║ SF1 ΓÇö recorded exit ΓÇ║ the deceased learner renders on the register with DRP (2.4s)
+  ok 14 e2e\teacher-ux-guard.spec.ts:11:1 ΓÇ║ teacher schedule and class records never expose raw upstream errors (17.7s)
+
+  11 skipped
+  3 passed (3.8m)

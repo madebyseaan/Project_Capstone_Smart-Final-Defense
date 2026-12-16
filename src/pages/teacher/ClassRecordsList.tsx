@@ -140,8 +140,8 @@ function AssignmentCard({
                   {archived ? (isDeparted ? "DEPARTED" : isTransferred ? "TRANSFERRED" : "ARCHIVED") : gradeLevelLabels[assignment.section.gradeLevel]}
                 </Badge>
                 {!archived && (assignment.subject as any).rotationTermRank && (
-                  <Badge className="bg-amber-50 text-amber-700 border-amber-200 text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full" title={`Rotating subject â€” taught in one term only. Other terms are separate class records for this section.`}>
-                    Rotating Â· {["Term 1", "Term 2", "Term 3"][(assignment.subject as any).rotationTermRank - 1] ?? `Term ${(assignment.subject as any).rotationTermRank}`}
+                  <Badge className="bg-amber-50 text-amber-700 border-amber-200 text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full" title={`Rotating subject — taught in one term only. Other terms are separate class records for this section.`}>
+                    Rotating · {["Term 1", "Term 2", "Term 3"][(assignment.subject as any).rotationTermRank - 1] ?? `Term ${(assignment.subject as any).rotationTermRank}`}
                   </Badge>
                 )}
                 {!archived && assignment.cover && <CoverBadge cover={assignment.cover} />}
@@ -247,7 +247,7 @@ function AssignmentCard({
                 {!archived && !isOffTerm && assignment.aimsCourseId && (
                   <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full bg-[var(--ledger-aims-bg)] text-[var(--ledger-aims)] border border-[var(--ledger-aims)]/20" title="AIMS course connected">
                     <Plug className="w-3 h-3" />
-                    AIMS âœ“
+                    AIMS ✓
                   </span>
                 )}
               </div>
@@ -303,7 +303,7 @@ export default function ClassRecordsList() {
     setSyncMessage(null);
     try {
       await advisoryApi.syncFromEnrollPro();
-      setSyncMessage("Sync complete â€” class records updated.");
+      setSyncMessage("Sync complete — class records updated.");
       // Re-fetch classes
       const classesRes = await gradesApi.getMyClasses();
       setClasses(classesRes.data);
@@ -314,7 +314,7 @@ export default function ClassRecordsList() {
     }
   };
 
-  // Silent background sync on every page load â€” pulls teaching loads (ATLAS) + rosters (EnrollPro)
+  // Silent background sync on every page load — pulls teaching loads (ATLAS) + rosters (EnrollPro)
   useEffect(() => {
     advisoryApi.syncFromEnrollPro().catch(() => {/* silent fallback */});
   }, []);
@@ -621,8 +621,8 @@ export default function ClassRecordsList() {
                             {gradeLevelLabels[assignment.section.gradeLevel]}
                           </Badge>
                           {(assignment.subject as any).rotationTermRank && (
-                            <Badge className={`${isListOffTerm ? "bg-amber-50 text-amber-700 border-amber-200" : "bg-emerald-50 text-emerald-700 border-emerald-200"} text-[10px] font-bold uppercase tracking-widest px-3`} title="Rotating subject â€” taught in one term only. Other terms are separate class records for this section.">
-                    Rotating Â· {["Term 1", "Term 2", "Term 3"][(assignment.subject as any).rotationTermRank - 1] ?? `Term ${(assignment.subject as any).rotationTermRank}`}
+                            <Badge className={`${isListOffTerm ? "bg-amber-50 text-amber-700 border-amber-200" : "bg-emerald-50 text-emerald-700 border-emerald-200"} text-[10px] font-bold uppercase tracking-widest px-3`} title="Rotating subject — taught in one term only. Other terms are separate class records for this section.">
+                    Rotating · {["Term 1", "Term 2", "Term 3"][(assignment.subject as any).rotationTermRank - 1] ?? `Term ${(assignment.subject as any).rotationTermRank}`}
                             </Badge>
                           )}
                         </div>
@@ -663,7 +663,7 @@ export default function ClassRecordsList() {
                         {!isListOffTerm && assignment.aimsCourseId && (
                           <span className="hidden sm:inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest px-3 py-1.5 rounded-full bg-[var(--ledger-aims-bg)] text-[var(--ledger-aims)] border border-[var(--ledger-aims)]/20" title="AIMS course connected">
                             <Plug className="w-3 h-3" />
-                            AIMS âœ“
+                            AIMS ✓
                           </span>
                         )}
 

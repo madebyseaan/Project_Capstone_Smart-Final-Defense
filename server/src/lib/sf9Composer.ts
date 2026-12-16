@@ -119,6 +119,7 @@ export interface Sf9FullPayload {
   attendance: Sf9Attendance;
   values: Sf9ValueRow[];
   generalAverage?: number | null;
+  generalRemarks?: "Passed" | "Failed" | null;
   honors?: string | null;
   promotionStatus?: string | null;
   schoolSettings?: Sf9SchoolSettings;
@@ -414,6 +415,29 @@ function buildSubjectRows(
   }
 
   return { rows: Array.from(rowsByArea.values()), includedAssignmentIds };
+}
+
+/**
+ * Remarks for the SF9 "General Average" row.
+ *
+ * A passing average is not enough: a learner carrying a failed learning area
+ * cannot be marked "Passed". Deriving this server-side keeps the screen and the
+ * printed form in agreement.
+ */
+export function deriveGeneralRemarks(args: {
+  generalAverage: number | null;
+  /** Final ratings for the learning areas shown in the SF9 table. */
+  subjectFinals: Array<number | null>;
+}): "Passed" | "Failed" | null {
+  const { generalAverage, subjectFinals } = args;
+  if (generalAverage === null) return null;
+
+  const hasFailingArea = subjectFinals.some(
+    (grade) => grade !== null && grade < PASSING_GRADE,
+  );
+  if (hasFailingArea) return "Failed";
+
+  return generalAverage >= PASSING_GRADE ? "Passed" : "Failed";
 }
 
 function toSubjectFinalRows(rows: SubjectRow[]): SubjectFinalRow[] {
@@ -757,6 +781,11 @@ export async function composeSf9Section(options: ComposeSf9SectionOptions): Prom
         ? roundAverage(finalGrades)
         : null;
 
+      const generalRemarks = deriveGeneralRemarks({
+        generalAverage,
+        subjectFinals: rows.map((row) => row.finalGrade),
+      });
+
       const honors = generalAverage === null
         ? null
         : generalAverage >= 98
@@ -795,6 +824,7 @@ export async function composeSf9Section(options: ComposeSf9SectionOptions): Prom
           }),
         ),
         generalAverage,
+        generalRemarks,
         honors,
         promotionStatus,
         schoolSettings,

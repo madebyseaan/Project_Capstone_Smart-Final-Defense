@@ -28,6 +28,12 @@ import { assertTermWriteAction, sendTermWriteDenial } from "../../lib/termWriteG
 import { importAimsScoresToGrades } from "../../lib/aimsImport";
 import { applyAimsUpdates, computeAimsDrift, countPendingAimsUpdates } from "../../lib/aimsResync";
 import { computeCourseWarnings, rankCoursesForAssignment } from "../../lib/aimsCourseMatch";
+import {
+  computePendingAssessments,
+  ledgerAimsAssessmentIds,
+  overCapacityAssessments,
+} from "../../lib/aimsLedgerState";
+import { MAX_PT_COLUMNS, MAX_WW_COLUMNS } from "../../lib/assessmentColumns";
 
 const VALID_TERMS = ["T1", "T2", "T3"] as const;
 
@@ -127,6 +133,10 @@ export async function resolveAimsWriteContext(
 
 export default function registerAims(router: Router): void {
 
+  // One import per class+term at a time. Allocation is computed from a snapshot,
+  // so concurrent imports (two tabs, owner + cover teacher) could interleave.
+  const activeAimsImports = new Set<string>();
+
   // GET /aims-scores/:classAssignmentId?term=T1
   router.get(
     "/aims-scores/:classAssignmentId",
@@ -162,6 +172,9 @@ export default function registerAims(router: Router): void {
             linked: false, course: null, weights: null, lastSyncedAt: null,
             aimsOffline: !isAimsConfigured(), unmatchedStudents: [], assessments: [], rows: [], warnings: [],
             pendingUpdates: 0,
+            pendingAssessmentCount: 0,
+            overCapacityAssessmentIds: [],
+            assessmentCapacity: { ww: MAX_WW_COLUMNS, pt: MAX_PT_COLUMNS },
           });
           return;
         }
@@ -198,6 +211,31 @@ export default function registerAims(router: Router): void {
           orderBy: { assessmentTitle: "asc" },
         });
 
+        // Ledger-derived import state: `importedAt` is provenance only, so a
+        // removed column / cleared cell / deleted grade row must not keep
+        // reporting the score as imported.
+        const ledgerGrades = await prisma.grade.findMany({
+          where: { classAssignmentId, term },
+          select: {
+            studentId: true,
+            writtenWorkScores: true,
+            perfTaskScores: true,
+            quarterlyAssessScore: true,
+            qaSource: true,
+            qaAssessmentId: true,
+          },
+        });
+        const ledgerByStudent = new Map(ledgerGrades.map((g) => [g.studentId, g]));
+        const expectedPointsByAssessment = new Map<string, number | null>();
+        for (const s of scores) {
+          if (!expectedPointsByAssessment.has(s.assessmentId) || expectedPointsByAssessment.get(s.assessmentId) === null) {
+            expectedPointsByAssessment.set(s.assessmentId, s.importedPointsEarned);
+          }
+        }
+        const ledgerIdsByStudent = new Map(
+          ledgerGrades.map((g) => [g.studentId, ledgerAimsAssessmentIds(g, expectedPointsByAssessment)]),
+        );
+
         const assessmentMap = new Map<string, { assessmentId: string; title: string; type: string; category: string; maxPoints: number }>();
         for (const s of scores) {
           if (!assessmentMap.has(s.assessmentId)) {
@@ -214,6 +252,8 @@ export default function registerAims(router: Router): void {
 
         const studentMap = new Map<string, { studentId: string; firstName: string; lastName: string; scores: any[] }>();
         for (const s of scores) {
+          const ledgerIds = ledgerIdsByStudent.get(s.studentId);
+          const inLedger = ledgerIds?.has(s.assessmentId) ?? false;
           let entry = studentMap.get(s.studentId);
           if (!entry) {
             entry = { studentId: s.studentId, firstName: s.student.firstName, lastName: s.student.lastName, scores: [] };
@@ -222,10 +262,24 @@ export default function registerAims(router: Router): void {
           entry.scores.push({
             assessmentId: s.assessmentId, pointsEarned: s.pointsEarned, maxPoints: s.maxPoints,
             score: s.score, isRemedial: s.isRemedial, attemptNumber: s.attemptNumber,
-            gradedAt: s.gradedAt?.toISOString() ?? null, importedAt: s.importedAt?.toISOString() ?? null,
+            gradedAt: s.gradedAt?.toISOString() ?? null,
+            // Derived: present in the ledger ⇒ imported (fall back to the sync
+            // time for rows written before stamping existed).
+            importedAt: inLedger ? (s.importedAt?.toISOString() ?? s.syncedAt.toISOString()) : null,
           });
         }
         const rows = Array.from(studentMap.values());
+
+        const pendingAssessments = computePendingAssessments(scores, ledgerByStudent, expectedPointsByAssessment);
+        // Capacity is class-wide: count every staged assessment in the
+        // category, then report only those still missing from at least one
+        // learner's ledger. Filtering the input to missing rows first would
+        // make 2 over-cap rows look like they fit under the cap of 5.
+        const pendingIds = new Set(pendingAssessments.map((a) => a.assessmentId));
+        const overCapacityAssessmentIds = overCapacityAssessments(scores, {
+          ww: MAX_WW_COLUMNS,
+          pt: MAX_PT_COLUMNS,
+        }).filter((id) => pendingIds.has(id));
 
         const lastSyncAgg = await prisma.aimsScore.aggregate({
           where: { classAssignmentId },
@@ -254,6 +308,9 @@ export default function registerAims(router: Router): void {
           weights: courseWeights, lastSyncedAt,
           aimsOffline: !isAimsConfigured() || (lastResult?.aims?.status === "offline"),
           unmatchedStudents, assessments, rows, warnings, pendingUpdates,
+          pendingAssessmentCount: pendingAssessments.length,
+          overCapacityAssessmentIds,
+          assessmentCapacity: { ww: MAX_WW_COLUMNS, pt: MAX_PT_COLUMNS },
         });
       } catch (error) {
         logger.error("Error fetching AIMS scores:", error);
@@ -407,12 +464,20 @@ export default function registerAims(router: Router): void {
           );
         }
 
-        // P2-1: Trigger immediate single-course sync (not full cycle)
-        import("../../lib/aimsScoreSync").then(({ syncAimsScoresForAssignment }) => {
-          syncAimsScoresForAssignment(classAssignmentId).catch((err: any) => logger.warn(`[AIMS Link] Immediate sync failed: ${err.message}`));
-        });
+        // P2-1: Sync staging rows before responding. The teacher is taken
+        // straight to the import step after linking, so the assessments must
+        // already exist — a fire-and-forget sync raced that refetch and left
+        // the import list empty.
+        let syncedScores = 0;
+        try {
+          const { syncAimsScoresForAssignment } = await import("../../lib/aimsScoreSync");
+          const syncResult = await syncAimsScoresForAssignment(classAssignmentId);
+          syncedScores = syncResult.scoresUpserted;
+        } catch (err: any) {
+          logger.warn(`[AIMS Link] Immediate sync failed: ${err.message}`);
+        }
 
-        res.json({ success: true, warnings });
+        res.json({ success: true, warnings, syncedScores });
       } catch (error) {
         logger.error("Error linking AIMS course:", error);
         res.status(500).json({ message: "Internal server error" });
@@ -466,10 +531,19 @@ export default function registerAims(router: Router): void {
     authorizeRoles("TEACHER"),
     validate(aimsImportSchema),
     async (req: AuthRequest, res: Response): Promise<void> => {
-      try {
-        const classAssignmentId = String(req.params.classAssignmentId);
-        const { term, assessmentIds } = req.body as { term: Term; assessmentIds?: string[] };
+      const classAssignmentId = String(req.params.classAssignmentId);
+      const { term, assessmentIds } = req.body as { term: Term; assessmentIds?: string[] };
 
+      const importKey = `${classAssignmentId}:${term}`;
+      if (activeAimsImports.has(importKey)) {
+        res.status(409).json({
+          message: "An AIMS import is already running for this class and term. Wait for it to finish.",
+        });
+        return;
+      }
+      activeAimsImports.add(importKey);
+
+      try {
         const ctx = await resolveAimsWriteContext(req, classAssignmentId, term);
         if ("error" in ctx) { res.status(ctx.error.status).json(ctx.error.body); return; }
 
@@ -486,6 +560,8 @@ export default function registerAims(router: Router): void {
       } catch (error) {
         logger.error("Error importing AIMS scores:", error);
         res.status(500).json({ message: "Internal server error" });
+      } finally {
+        activeAimsImports.delete(importKey);
       }
     }
   );

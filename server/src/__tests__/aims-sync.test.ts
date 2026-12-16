@@ -414,11 +414,141 @@ describe("importAimsScoresToGrades", () => {
   });
 
   it("idempotency: second import appends nothing", async () => {
-    await prisma.aimsScore.create({ data: { classAssignmentId: caId, studentId: stId, term: "T1", assessmentId: "IMP:idem", assessmentTitle: "IQ", type: "QUIZ", category: "WW", score: 80, pointsEarned: 80, maxPoints: 100, attemptNumber: 1, gradedAt: new Date("2026-09-15"), importedAt: new Date() } });
-    const r = await importAimsScoresToGrades({ classAssignmentId: caId, term: "T1", teacherId: tid, teacherUserId: uid });
-    expect(r.skipped.alreadyImported).toBe(1);
-    expect(r.savedCount).toBe(0);
+    await prisma.aimsScore.create({ data: { classAssignmentId: caId, studentId: stId, term: "T1", assessmentId: "IMP:idem", assessmentTitle: "IQ", type: "QUIZ", category: "WW", score: 80, pointsEarned: 80, maxPoints: 100, attemptNumber: 1, gradedAt: new Date("2026-09-15") } });
+    const first = await importAimsScoresToGrades({ classAssignmentId: caId, term: "T1", teacherId: tid, teacherUserId: uid });
+    expect(first.savedCount).toBe(1);
+    expect(first.importedAssessments).toContain("IMP:idem");
+
+    const second = await importAimsScoresToGrades({ classAssignmentId: caId, term: "T1", teacherId: tid, teacherUserId: uid });
+    expect(second.savedCount).toBe(0);
+    expect(second.skipped.alreadyImported).toBe(1);
+
+    const grade = await prisma.grade.findUnique({
+      where: { studentId_classAssignmentId_term: { studentId: stId, classAssignmentId: caId, term: "T1" } },
+    });
+    const ww = grade!.writtenWorkScores as any[];
+    expect(ww.filter((i) => i.assessmentId === "IMP:idem")).toHaveLength(1);
+
     await prisma.aimsScore.deleteMany({ where: { classAssignmentId: caId, assessmentId: "IMP:idem" } });
+    await prisma.gradeSnapshot.deleteMany({ where: { gradeId: grade!.id } });
+    await prisma.grade.delete({ where: { id: grade!.id } });
+  });
+
+  it("regression: a removed AIMS column is re-imported", async () => {
+    await prisma.aimsScore.create({ data: { classAssignmentId: caId, studentId: stId, term: "T1", assessmentId: "IMP:removed", assessmentTitle: "Removed WW", type: "QUIZ", category: "WW", score: 70, pointsEarned: 70, maxPoints: 100, attemptNumber: 1, gradedAt: new Date("2026-09-15") } });
+    const first = await importAimsScoresToGrades({ classAssignmentId: caId, term: "T1", teacherId: tid, teacherUserId: uid });
+    expect(first.importedAssessments).toContain("IMP:removed");
+
+    const grade = await prisma.grade.findUnique({
+      where: { studentId_classAssignmentId_term: { studentId: stId, classAssignmentId: caId, term: "T1" } },
+    });
+    // Simulate the column trash icon: the ledger item disappears, the stamp survives.
+    await prisma.grade.update({
+      where: { id: grade!.id },
+      data: { writtenWorkScores: (grade!.writtenWorkScores as any[]).filter((i) => i.assessmentId !== "IMP:removed") },
+    });
+    expect(
+      (await prisma.aimsScore.findFirst({ where: { classAssignmentId: caId, assessmentId: "IMP:removed" } }))!.importedAt,
+    ).not.toBeNull();
+
+    const second = await importAimsScoresToGrades({ classAssignmentId: caId, term: "T1", teacherId: tid, teacherUserId: uid });
+    expect(second.savedCount).toBe(1);
+    const refreshed = await prisma.grade.findUnique({ where: { id: grade!.id } });
+    const restored = (refreshed!.writtenWorkScores as any[]).filter((i) => i.assessmentId === "IMP:removed");
+    expect(restored).toHaveLength(1);
+    expect(restored[0].score).toBe(70);
+
+    await prisma.aimsScore.deleteMany({ where: { classAssignmentId: caId, assessmentId: "IMP:removed" } });
+    await prisma.gradeSnapshot.deleteMany({ where: { classAssignmentId: caId } });
+    await prisma.grade.deleteMany({ where: { classAssignmentId: caId } });
+  });
+
+  it("regression: a cleared AIMS cell is re-imported", async () => {
+    await prisma.aimsScore.create({ data: { classAssignmentId: caId, studentId: stId, term: "T1", assessmentId: "IMP:cleared", assessmentTitle: "Cleared WW", type: "QUIZ", category: "WW", score: 65, pointsEarned: 65, maxPoints: 100, attemptNumber: 1, gradedAt: new Date("2026-09-15") } });
+    await importAimsScoresToGrades({ classAssignmentId: caId, term: "T1", teacherId: tid, teacherUserId: uid });
+
+    const grade = await prisma.grade.findUnique({
+      where: { studentId_classAssignmentId_term: { studentId: stId, classAssignmentId: caId, term: "T1" } },
+    });
+    await prisma.grade.update({
+      where: { id: grade!.id },
+      data: {
+        writtenWorkScores: (grade!.writtenWorkScores as any[]).map((i) =>
+          i.assessmentId === "IMP:cleared" ? { ...i, score: 0 } : i,
+        ),
+      },
+    });
+
+    const second = await importAimsScoresToGrades({ classAssignmentId: caId, term: "T1", teacherId: tid, teacherUserId: uid });
+    expect(second.savedCount).toBe(1);
+    const refreshed = await prisma.grade.findUnique({ where: { id: grade!.id } });
+    const restored = (refreshed!.writtenWorkScores as any[]).find((i) => i.assessmentId === "IMP:cleared");
+    expect(restored.score).toBe(65);
+
+    await prisma.aimsScore.deleteMany({ where: { classAssignmentId: caId, assessmentId: "IMP:cleared" } });
+    await prisma.gradeSnapshot.deleteMany({ where: { classAssignmentId: caId } });
+    await prisma.grade.deleteMany({ where: { classAssignmentId: caId } });
+  });
+
+  it("regression: a deleted grade row is re-created on import", async () => {
+    await prisma.aimsScore.create({ data: { classAssignmentId: caId, studentId: stId, term: "T1", assessmentId: "IMP:deleted", assessmentTitle: "Deleted WW", type: "QUIZ", category: "WW", score: 55, pointsEarned: 55, maxPoints: 100, attemptNumber: 1, gradedAt: new Date("2026-09-15") } });
+    await importAimsScoresToGrades({ classAssignmentId: caId, term: "T1", teacherId: tid, teacherUserId: uid });
+
+    const grade = await prisma.grade.findUnique({
+      where: { studentId_classAssignmentId_term: { studentId: stId, classAssignmentId: caId, term: "T1" } },
+    });
+    await prisma.gradeSnapshot.deleteMany({ where: { gradeId: grade!.id } });
+    await prisma.grade.delete({ where: { id: grade!.id } });
+
+    const second = await importAimsScoresToGrades({ classAssignmentId: caId, term: "T1", teacherId: tid, teacherUserId: uid });
+    expect(second.savedCount).toBe(1);
+    const recreated = await prisma.grade.findUnique({
+      where: { studentId_classAssignmentId_term: { studentId: stId, classAssignmentId: caId, term: "T1" } },
+    });
+    const restored = (recreated!.writtenWorkScores as any[]).find((i) => i.assessmentId === "IMP:deleted");
+    expect(restored.score).toBe(55);
+
+    await prisma.aimsScore.deleteMany({ where: { classAssignmentId: caId, assessmentId: "IMP:deleted" } });
+    await prisma.gradeSnapshot.deleteMany({ where: { classAssignmentId: caId } });
+    await prisma.grade.deleteMany({ where: { classAssignmentId: caId } });
+  });
+
+  it("regression: import pads every row to the same column width", async () => {
+    const st2 = await prisma.student.create({ data: { lrn: `IL2-${TS}`, firstName: "J", lastName: "S" } });
+    await prisma.enrollment.create({ data: { studentId: st2.id, sectionId: sid, schoolYear: SY, status: "ENROLLED" } });
+    await prisma.grade.create({
+      data: {
+        studentId: st2.id,
+        classAssignmentId: caId,
+        term: "T1",
+        writtenWorkScores: [{ name: "Manual WW", score: 8, maxScore: 10 }],
+        perfTaskScores: [],
+      },
+    });
+    await prisma.aimsScore.create({ data: { classAssignmentId: caId, studentId: stId, term: "T1", assessmentId: "IMP:width", assessmentTitle: "AIMS WW", type: "QUIZ", category: "WW", score: 80, pointsEarned: 80, maxPoints: 100, attemptNumber: 1, gradedAt: new Date("2026-09-15") } });
+
+    await importAimsScoresToGrades({ classAssignmentId: caId, term: "T1", teacherId: tid, teacherUserId: uid });
+
+    const g1 = await prisma.grade.findUnique({
+      where: { studentId_classAssignmentId_term: { studentId: stId, classAssignmentId: caId, term: "T1" } },
+    });
+    const g2 = await prisma.grade.findUnique({
+      where: { studentId_classAssignmentId_term: { studentId: st2.id, classAssignmentId: caId, term: "T1" } },
+    });
+    const ww1 = g1!.writtenWorkScores as any[];
+    const ww2 = g2!.writtenWorkScores as any[];
+    // The learner with no AIMS row is padded to the same width...
+    expect(ww2).toHaveLength(ww1.length);
+    // ...and their manual score keeps its position and value.
+    expect(ww2[0]).toMatchObject({ name: "Manual WW", score: 8 });
+
+    await prisma.aimsScore.deleteMany({ where: { classAssignmentId: caId, assessmentId: "IMP:width" } });
+    await prisma.gradeSnapshot.deleteMany({ where: { classAssignmentId: caId } });
+    // The import also creates/updates stId's T1 grade — remove every grade for
+    // this assignment so later tests creating a fresh T1 row don't collide.
+    await prisma.grade.deleteMany({ where: { classAssignmentId: caId } });
+    await prisma.enrollment.deleteMany({ where: { studentId: st2.id } });
+    await prisma.student.delete({ where: { id: st2.id } });
   });
 
   it("append-only: manual items preserved + AIMS appended + grades recomputed", async () => {

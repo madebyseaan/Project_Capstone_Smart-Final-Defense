@@ -1,0 +1,48 @@
+FIX-08 gates � 2026-12-16T21:27:26.0264220+08:00
+
+[typecheck] pnpm run typecheck
+pnpm.exe : $ tsc -b
+At C:\Users\Sean\AppData\Roaming\npm\pnpm.ps1:14 char:3
++   & "$basedir/node_modules/pnpm/pnpm.exe"   $args
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ($ tsc -b:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+exit=0
+
+[server_build] pnpm -C server run build
+pnpm.exe : $ tsc
+At C:\Users\Sean\AppData\Roaming\npm\pnpm.ps1:14 char:3
++   & "$basedir/node_modules/pnpm/pnpm.exe"   $args
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ($ tsc:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+exit=0
+
+[root_build] pnpm run build
+dist/assets/ClassRecordView-DEG3hQTP.js           187.98 kB G�� gzip:  46.33 kB
+dist/assets/CartesianChart-D6R5-Bha.js            310.40 kB G�� gzip:  92.91 kB
+dist/assets/index-_tqcmy74.js                     461.02 kB G�� gzip: 140.73 kB
+
+[32mG�� built in 2.33s[39m
+
+PWA v2.0.0
+mode      generateSW
+precache  192 entries (3288.98 KiB)
+files generated
+  dist/sw.js
+  dist/workbox-9c191d2f.js
+
+exit=0
+
+[lint] pnpm run lint
+C:\Users\Sean\Desktop\SMART_FINAL_CAPSTONE\src\pages\teacher\hooks\useScoreWriteQueue.ts
+  98:25  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+G�� 1439 problems (0 errors, 1439 warnings)
+
+
+exit=0

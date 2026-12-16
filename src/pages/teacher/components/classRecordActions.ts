@@ -5,6 +5,22 @@ import { MAX_PT_TASKS, MAX_WW_TASKS } from "./classRecordLimits";
 
 export type ScoreCategory = "WW" | "PT" | "QA" | "EX";
 
+/**
+ * Pad a column array to the class-wide width before a positional edit.
+ * Rows shorter than the class width would otherwise lose a different
+ * assessment when the last column is removed.
+ */
+function padToClassWidth(scores: ScoreItem[], width: number, category: "WW" | "PT"): ScoreItem[] {
+  if (scores.length >= width) return scores;
+  const out = [...scores];
+  const fallbackMax = Number(out[out.length - 1]?.maxScore) || 10;
+  while (out.length < width) {
+    const n = out.length + 1;
+    out.push({ name: `${category} ${n}`, description: `${category} ${n}`, score: 0, maxScore: fallbackMax });
+  }
+  return out;
+}
+
 /** Normalize a grade's examScores to exactly 3 items (ST1/ST2/TE) with defaults. */
 function ensureExamScores(existing: unknown): ScoreItem[] {
   const arr = Array.isArray(existing) ? (existing as ScoreItem[]) : [];
@@ -596,13 +612,13 @@ export async function executeRemoveTask({
       if (gradeIdx === -1) return newRecord;
 
       const targetGrade = { ...newRecord.grades[gradeIdx] } as any;
-      if (category === "WW") {
-        const scores = [...((targetGrade.writtenWorkScores || []) as ScoreItem[])];
-        targetGrade.writtenWorkScores = scores.slice(0, Math.max(0, scores.length - 1));
-      } else {
-        const scores = [...((targetGrade.perfTaskScores || []) as ScoreItem[])];
-        targetGrade.perfTaskScores = scores.slice(0, Math.max(0, scores.length - 1));
-      }
+      const field = category === "WW" ? "writtenWorkScores" : "perfTaskScores";
+      const padded = padToClassWidth(
+        [...((targetGrade[field] || []) as ScoreItem[])],
+        currentCount,
+        category,
+      );
+      targetGrade[field] = padded.slice(0, Math.max(0, currentCount - 1));
 
       // Null out server-derived fields so the table falls through to client-side calc
       targetGrade.writtenWorkPS = null;
@@ -620,14 +636,17 @@ export async function executeRemoveTask({
     // Build updates for batch
     const updates = classRecord.map((record) => {
       const grade = record.grades.find((g) => g.term === selectedTerm);
-      const wwScores = [...((grade?.writtenWorkScores || []) as ScoreItem[])];
-      const ptScores = [...((grade?.perfTaskScores || []) as ScoreItem[])];
+      const classWidth = category === "WW" ? wwCount : ptCount;
+      const targetCount = Math.max(0, classWidth - 1);
 
-      if (category === "WW") {
-        wwScores.splice(Math.max(0, wwScores.length - 1), 1);
-      } else {
-        ptScores.splice(Math.max(0, ptScores.length - 1), 1);
-      }
+      const wwScores =
+        category === "WW"
+          ? padToClassWidth([...((grade?.writtenWorkScores || []) as ScoreItem[])], classWidth, "WW").slice(0, targetCount)
+          : [...((grade?.writtenWorkScores || []) as ScoreItem[])];
+      const ptScores =
+        category === "PT"
+          ? padToClassWidth([...((grade?.perfTaskScores || []) as ScoreItem[])], classWidth, "PT").slice(0, targetCount)
+          : [...((grade?.perfTaskScores || []) as ScoreItem[])];
 
       const wwScoresWithMeta = applyMetaToScores(wwScores, "WW");
       const ptScoresWithMeta = applyMetaToScores(ptScores, "PT");

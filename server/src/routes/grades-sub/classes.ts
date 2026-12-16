@@ -1302,14 +1302,21 @@ export default function registerClasses(router: Router): void {
           },
         });
 
-        // Reset importedAt on AimsScore staging rows so re-import is self-service
+        // Reset importedAt + provenance snapshots on AimsScore staging rows so
+        // re-import is self-service and drift baselines don't survive the wipe.
         const { count: resetCount } = await prisma.aimsScore.updateMany({
           where: {
             classAssignmentId,
             term: term as any,
             importedAt: { not: null },
           },
-          data: { importedAt: null },
+          data: {
+            importedAt: null,
+            importedPointsEarned: null,
+            importedMaxPoints: null,
+            importedAttemptNumber: null,
+            importedTerm: null,
+          },
         });
 
         const teacherUser = await prisma.user.findUnique({

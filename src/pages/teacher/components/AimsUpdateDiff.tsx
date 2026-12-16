@@ -99,7 +99,7 @@ export function AimsUpdateDiff({
     <>
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2">
-          AIMS Score Changes
+          AIMS score changes
           <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[var(--ledger-aims-bg)] text-[var(--ledger-aims)]">
             Review
           </span>

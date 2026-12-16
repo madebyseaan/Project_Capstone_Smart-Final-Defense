@@ -184,6 +184,7 @@ export default function StudentGradeProfilePage() {
   }
 
   const { student, enrollment, subjectGrades, summary } = data;
+  const isAdviser = data.isAdviser !== false;
   const fullName = `${student.lastName}, ${student.firstName} ${student.middleName ? `${student.middleName.charAt(0)}.` : ""} ${student.suffix || ""}`.trim();
 
   return (
@@ -240,7 +241,9 @@ export default function StudentGradeProfilePage() {
             <div className="min-w-0">
               <p className="text-sm font-semibold text-foreground">Printables</p>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                Print the official SF9 or a temporary card for one term.
+                {isAdviser
+                  ? "Print the official SF9 or a temporary card for one term."
+                  : "You teach a subject in this section. The SF9 and term cards are printed by the class adviser."}
               </p>
             </div>
           </div>
@@ -263,7 +266,8 @@ export default function StudentGradeProfilePage() {
               <Button
                 data-testid="print-student-sf9"
                 onClick={() => openPrint("sf9")}
-                disabled={printLoading !== null}
+                disabled={printLoading !== null || !isAdviser}
+                title={!isAdviser ? "Only the class adviser can print the SF9" : undefined}
                 className="h-11 gap-2 rounded-xl text-xs font-semibold"
               >
                 <Printer className="h-4 w-4" />
@@ -273,7 +277,8 @@ export default function StudentGradeProfilePage() {
                 data-testid="print-student-term"
                 variant="outline"
                 onClick={() => openPrint("term")}
-                disabled={printLoading !== null}
+                disabled={printLoading !== null || !isAdviser}
+                title={!isAdviser ? "Only the class adviser can print term cards" : undefined}
                 className="h-11 gap-2 rounded-xl text-xs font-semibold"
               >
                 <Printer className="h-4 w-4 text-muted-foreground" />

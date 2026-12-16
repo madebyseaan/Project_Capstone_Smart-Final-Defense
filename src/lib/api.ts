@@ -594,6 +594,7 @@ export const gradesApi = {
         didNotMeet: number;
       };
       totalStudents: number;
+      totalGrades: number;
       filters: {
         gradeLevels: string[];
         sections: { id: string; name: string; gradeLevel: string }[];
@@ -648,13 +649,23 @@ export const gradesApi = {
     api.get<AimsScoresResponse>(`/grades/aims-scores/${classAssignmentId}`, { params: { term } }),
 
   linkAims: (classAssignmentId: string, aimsCourseId: string) =>
-    api.post<{ success: boolean; warnings: string[] }>(`/grades/aims-link/${classAssignmentId}`, { aimsCourseId }),
+    api.post<{ success: boolean; warnings: string[]; syncedScores?: number }>(
+      `/grades/aims-link/${classAssignmentId}`,
+      { aimsCourseId },
+    ),
 
   unlinkAims: (classAssignmentId: string) =>
     api.delete<{ success: boolean }>(`/grades/aims-link/${classAssignmentId}`),
 
   importAims: (classAssignmentId: string, term: string, assessmentIds?: string[]) =>
-    api.post<{ savedCount: number; skipped: { finalized: number; notFound: number; alreadyImported: number; archived: number }; importedAssessments: string[]; qaSkippedOccupied: number }>(
+    api.post<{
+      savedCount: number;
+      skipped: { finalized: number; notFound: number; alreadyImported: number; archived: number };
+      importedAssessments: string[];
+      qaSkippedOccupied: number;
+      overCapacity: { assessmentIds: string[]; ww: number; pt: number };
+      reason?: "no_staging_rows";
+    }>(
       `/grades/aims-import/${classAssignmentId}`,
       { term, assessmentIds },
     ),
@@ -751,6 +762,11 @@ export interface AimsScoresResponse {
   }[];
   warnings: string[];
   pendingUpdates: number;
+  /** Assessments at least one learner still needs imported (ledger-derived). */
+  pendingAssessmentCount: number;
+  /** Assessments that cannot fit the WW/PT column caps. */
+  overCapacityAssessmentIds: string[];
+  assessmentCapacity: { ww: number; pt: number };
 }
 
 export interface AimsScoreDiffSide {
@@ -941,6 +957,8 @@ export interface SubjectGrade {
 }
 
 export interface StudentGradeProfile {
+  /** False when the teacher only teaches a subject in the section (not the adviser). */
+  isAdviser?: boolean;
   student: {
     id: string;
     lrn: string;
@@ -1461,6 +1479,7 @@ export interface FullSf9Payload {
   attendance: Sf9AttendanceData;
   values: Sf9ValueRow[];
   generalAverage?: number | null;
+  generalRemarks?: "Passed" | "Failed" | null;
   honors?: string | null;
   promotionStatus?: string | null;
   schoolSettings?: Sf9SchoolSettings;
